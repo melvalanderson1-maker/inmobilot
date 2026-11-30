@@ -1,93 +1,178 @@
-<div class="aud-page">
+<div class="aud">
+
+  <!-- ============ ENCABEZADO ============ -->
   <header class="aud-head">
-    <h1>Auditoría</h1>
-    <p>Quién hizo qué, cuándo y qué valores cambiaron.</p>
+    <div class="aud-head-txt">
+      <span class="aud-eyebrow">Trazabilidad</span>
+      <h1>Auditoría</h1>
+      <p>Quién hizo qué, cuándo y qué valores cambiaron.</p>
+    </div>
+    <div class="aud-head-side">
+      <div class="aud-total">
+        <strong>{{ total() }}</strong>
+        <span>registros</span>
+      </div>
+      <button type="button" class="aud-btn aud-btn-filtros" (click)="filtrosAbiertos.set(!filtrosAbiertos())"
+              [attr.aria-expanded]="filtrosAbiertos()">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18l-7 8v6l-4-2v-4L3 5z"/></svg>
+        Filtros
+        @if (filtrosActivos > 0) { <span class="aud-badge">{{ filtrosActivos }}</span> }
+      </button>
+    </div>
   </header>
 
-  <section class="aud-filtros">
-    <label>Desde <input type="date" [(ngModel)]="filtros.desde" /></label>
-    <label>Hasta <input type="date" [(ngModel)]="filtros.hasta" /></label>
-    <label>Usuario
-      <select [(ngModel)]="filtros.id_usuario">
-        <option value="">Todos</option>
-        @for (u of opciones().usuarios; track u.id) { <option [value]="u.id">{{ u.nombre }}</option> }
-      </select>
-    </label>
-    <label>Registro
-      <select [(ngModel)]="filtros.entidad">
-        <option value="">Todos</option>
-        @for (e of opciones().entidades; track e.valor) { <option [value]="e.valor">{{ e.etiqueta }}</option> }
-      </select>
-    </label>
-    <label>Acción
-      <select [(ngModel)]="filtros.accion">
-        <option value="">Todas</option>
-        @for (a of opciones().acciones; track a.valor) { <option [value]="a.valor">{{ a.etiqueta }}</option> }
-      </select>
-    </label>
-    <label>N° de registro <input type="number" [(ngModel)]="filtros.id_entidad" placeholder="ej. 50" /></label>
-    <div class="aud-botones">
-      <button type="button" class="aud-btn aud-btn-ok" (click)="buscar()">Buscar</button>
+  <!-- ============ FILTROS ============ -->
+  <section class="aud-filtros" [class.abierto]="filtrosAbiertos()">
+    <div class="aud-rapidos" role="group" aria-label="Atajos de fecha">
+      <span>Periodo:</span>
+      <button type="button" class="aud-chip" (click)="rapido(0)">Hoy</button>
+      <button type="button" class="aud-chip" (click)="rapido(7)">7 días</button>
+      <button type="button" class="aud-chip" (click)="rapido(30)">30 días</button>
+    </div>
+
+    <div class="aud-grid">
+      <label class="aud-campo-f">
+        <span>Desde</span>
+        <input type="date" [(ngModel)]="filtros.desde" />
+      </label>
+      <label class="aud-campo-f">
+        <span>Hasta</span>
+        <input type="date" [(ngModel)]="filtros.hasta" />
+      </label>
+      <label class="aud-campo-f">
+        <span>Usuario</span>
+        <select [(ngModel)]="filtros.id_usuario">
+          <option value="">Todos</option>
+          @for (u of opciones().usuarios; track u.id) { <option [value]="u.id">{{ u.nombre }}</option> }
+        </select>
+      </label>
+      <label class="aud-campo-f">
+        <span>Tipo de registro</span>
+        <select [(ngModel)]="filtros.entidad">
+          <option value="">Todos</option>
+          @for (e of opciones().entidades; track e.valor) { <option [value]="e.valor">{{ e.etiqueta }}</option> }
+        </select>
+      </label>
+      <label class="aud-campo-f">
+        <span>Acción</span>
+        <select [(ngModel)]="filtros.accion">
+          <option value="">Todas</option>
+          @for (a of opciones().acciones; track a.valor) { <option [value]="a.valor">{{ a.etiqueta }}</option> }
+        </select>
+      </label>
+      <label class="aud-campo-f">
+        <span>N° de registro</span>
+        <input type="number" inputmode="numeric" [(ngModel)]="filtros.id_entidad" placeholder="Ej. 50" />
+      </label>
+    </div>
+
+    <div class="aud-acciones">
       <button type="button" class="aud-btn" (click)="limpiar()">Limpiar</button>
+      <button type="button" class="aud-btn aud-btn-primario" (click)="aplicar()">Aplicar filtros</button>
     </div>
   </section>
 
+  <!-- ============ LISTADO ============ -->
   @if (cargando()) {
-    <div class="aud-estado">Cargando auditoría...</div>
-  } @else if (registros().length === 0) {
-    <div class="aud-estado">No hay registros para estos filtros.</div>
-  } @else {
-    <div class="aud-tabla-wrap">
-      <table class="aud-tabla">
-        <thead>
-          <tr><th>Fecha</th><th>Usuario</th><th>Acción</th><th>Registro</th><th></th></tr>
-        </thead>
-        <tbody>
-          @for (r of registros(); track r.id) {
-            <tr>
-              <td>{{ fmtFecha(r.fecha) }}</td>
-              <td>{{ r.usuario || '—' }}</td>
-              <td><strong>{{ r.accion_texto }}</strong></td>
-              <td>{{ r.referencia }}</td>
-              <td><button type="button" class="aud-btn" (click)="alternar(r.id)">{{ abierto() === r.id ? 'Ocultar' : 'Detalle' }}</button></td>
-            </tr>
-            @if (abierto() === r.id) {
-              <tr class="aud-detalle">
-                <td colspan="5">
-                  @for (d of detalle(r.cambios); track d.campo) {
-                    <div class="aud-linea">
-                      <span class="aud-campo">{{ d.campo }}</span>
-                      @if (d.cambio) {
-                        <span class="aud-antes">
-                          @if (esUrl(d.antes)) { <a [href]="d.antes" target="_blank" rel="noopener">ver anterior ↗</a> } @else { {{ d.antes }} }
-                        </span>
-                        <span class="aud-flecha">→</span>
-                        <span class="aud-despues">
-                          @if (esUrl(d.despues)) { <a [href]="d.despues" target="_blank" rel="noopener">ver nuevo ↗</a> } @else { {{ d.despues }} }
-                        </span>
-                      } @else {
-                        <span class="aud-despues">
-                          @if (esUrl(d.despues)) { <a [href]="d.despues" target="_blank" rel="noopener">abrir ↗</a> } @else { {{ d.despues }} }
-                        </span>
-                      }
-                    </div>
-                  } @empty {
-                    <span class="aud-campo">Sin detalle adicional.</span>
-                  }
-                </td>
-              </tr>
-            }
-          }
-        </tbody>
-      </table>
+    <div class="aud-lista" aria-busy="true">
+      @for (n of esqueleto; track n) {
+        <div class="aud-sk">
+          <span class="sk sk-ico"></span>
+          <div class="sk-col"><span class="sk sk-l1"></span><span class="sk sk-l2"></span></div>
+        </div>
+      }
     </div>
+  } @else if (registros().length === 0) {
+    <div class="aud-vacio">
+      <div class="aud-vacio-ico">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+      </div>
+      <strong>Sin resultados</strong>
+      <p>No hay registros de auditoría para estos filtros.</p>
+      @if (filtrosActivos > 0) { <button type="button" class="aud-btn" (click)="limpiar()">Quitar filtros</button> }
+    </div>
+  } @else {
+    <ol class="aud-lista">
+      @for (r of registros(); track r.id) {
+        <li class="aud-item" [class.abierto]="abierto() === r.id" [attr.data-tono]="tono(r.accion)">
+          <div class="aud-fila">
 
+            <span class="aud-ico" aria-hidden="true">
+              @switch (tono(r.accion)) {
+                @case ('ok') { <svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg> }
+                @case ('peligro') { <svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg> }
+                @case ('aviso') { <svg viewBox="0 0 24 24"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg> }
+                @default { <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v4M12 16h.01"/></svg> }
+              }
+            </span>
+
+            <div class="aud-main">
+              <strong class="aud-accion">{{ r.accion_texto }}</strong>
+              <span class="aud-ref">{{ r.referencia }}</span>
+            </div>
+
+            <div class="aud-user">
+              <span class="aud-avatar" aria-hidden="true">{{ iniciales(r.usuario) }}</span>
+              <span class="aud-user-nombre">{{ r.usuario || '—' }}</span>
+            </div>
+
+            <div class="aud-fecha">
+              <span>{{ fecha(r.fecha) }}</span>
+              <small>{{ hora(r.fecha) }}</small>
+            </div>
+
+            <button type="button" class="aud-toggle" (click)="alternar(r.id)"
+                    [attr.aria-expanded]="abierto() === r.id" aria-label="Ver detalle">
+              <span class="aud-toggle-txt">{{ abierto() === r.id ? 'Ocultar' : 'Detalle' }}</span>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+            </button>
+          </div>
+
+          @if (abierto() === r.id) {
+            <div class="aud-detalle">
+              @for (d of detalle(r.cambios); track d.campo) {
+                <div class="aud-d-item">
+                  <span class="aud-d-campo">{{ d.campo }}</span>
+
+                  @if (d.cambio) {
+                    <div class="aud-d-cambio">
+                      <div class="aud-d-bloque antes">
+                        <small>Antes</small>
+                        @if (esUrl(d.antes)) {
+                          <a [href]="d.antes" target="_blank" rel="noopener">Abrir archivo ↗</a>
+                        } @else { <span>{{ d.antes }}</span> }
+                      </div>
+                      <svg class="aud-d-flecha" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+                      <div class="aud-d-bloque despues">
+                        <small>Después</small>
+                        @if (esUrl(d.despues)) {
+                          <a [href]="d.despues" target="_blank" rel="noopener">Abrir archivo ↗</a>
+                        } @else { <span>{{ d.despues }}</span> }
+                      </div>
+                    </div>
+                  } @else {
+                    <div class="aud-d-valor">
+                      @if (esUrl(d.despues)) {
+                        <a [href]="d.despues" target="_blank" rel="noopener">Abrir archivo ↗</a>
+                      } @else { <span>{{ d.despues }}</span> }
+                    </div>
+                  }
+                </div>
+              } @empty {
+                <p class="aud-d-vacio">Esta acción no guardó datos adicionales.</p>
+              }
+            </div>
+          }
+        </li>
+      }
+    </ol>
+
+    <!-- ============ PAGINACIÓN ============ -->
     <footer class="aud-pie">
-      <span>{{ total() }} registros</span>
-      <div>
-        <button type="button" class="aud-btn" [disabled]="pagina() <= 1" (click)="buscar(pagina() - 1)">Anterior</button>
-        <span>Página {{ pagina() }} de {{ totalPaginas() }}</span>
-        <button type="button" class="aud-btn" [disabled]="pagina() >= totalPaginas()" (click)="buscar(pagina() + 1)">Siguiente</button>
+      <span class="aud-pie-info">Página {{ pagina() }} de {{ totalPaginas() }} · {{ total() }} registros</span>
+      <div class="aud-pie-btns">
+        <button type="button" class="aud-btn" [disabled]="pagina() <= 1" (click)="buscar(pagina() - 1)">← Anterior</button>
+        <button type="button" class="aud-btn" [disabled]="pagina() >= totalPaginas()" (click)="buscar(pagina() + 1)">Siguiente →</button>
       </div>
     </footer>
   }

@@ -657,6 +657,25 @@ export class ContratosListComponent implements OnInit, OnDestroy {
     return { amortizacion: r(financiado), interes: r(Math.max(cuota - financiado, 0)), cuota };
   });
 
+  /** "Katherine Galvez Villanes" -> "Katherine Galvez". Con 4 palabras toma nombre + primer apellido. */
+  nombreCorto(n?: string | null): string {
+    const p = (n ?? '').trim().split(/\s+/).filter(Boolean);
+    if (p.length === 0) return '—';
+    if (p.length >= 4) return `${p[0]} ${p[2]}`;
+    return p.slice(0, 2).join(' ');
+  }
+
+  /** Iniciales para el avatar: "Katherine Galvez" -> "KG" */
+  iniciales(n?: string | null): string {
+    const c = this.nombreCorto(n);
+    if (c === '—') return '?';
+    return c
+      .split(' ')
+      .map((x) => x.charAt(0))
+      .join('')
+      .toUpperCase();
+  }
+
   private readonly MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 
   /** "2026-10-26" -> "26 oct 2026". Fecha pura: no se convierte de zona horaria. */

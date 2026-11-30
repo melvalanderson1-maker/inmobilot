@@ -336,113 +336,133 @@
             <p class="texto-tenue">Todavía no se ha registrado ningún pago.</p>
           } @else {
             <div class="tabla-scroll">
-              <table class="tabla-historial">
+              <table class="tabla-historial hist-pro">
+                <colgroup>
+                  <col style="width:12%">
+                  <col style="width:12%">
+                  <col style="width:9%">
+                  <col style="width:15%">
+                  <col style="width:15%">
+                  <col style="width:15%">
+                  <col style="width:13%">
+                  <col style="width:9%">
+                </colgroup>
                 <thead>
                   <tr>
                     <th>Concepto</th>
-                    <th>Fechas</th>
-                    <th class="th-derecha">Monto</th>
-                    <th>Voucher del cliente</th>
-                    <th>Comprobante emitido</th>
-                    <th>Estado</th>
+                    <th>Monto</th>
+                    <th title="Fecha en que el cliente realizó el pago (la del voucher)"><span class="th-dot dot-pago"></span>Fecha de pago</th>
+                    <th title="Cuándo y quién cargó el pago en el sistema"><span class="th-dot dot-registro"></span>Registro</th>
+                    <th class="th-caja"><span class="th-dot dot-caja"></span>Caja</th>
+                    <th class="th-fact"><span class="th-dot dot-fact"></span>Facturación</th>
+                    <th>Documentos</th>
                     <th></th>
                   </tr>
                 </thead>
                 <tbody>
                   @for (pago of pagosPorContrato()[ct.id]; track pago.id) {
                     <tr>
-                      <td data-label="Concepto">{{ conceptoPago(pago) }}</td>
+                      <!-- Concepto + estado -->
+                      <td data-label="Concepto">
+                        <span class="h-conc">{{ conceptoPago(pago) }}</span>
+                        <span class="chip" [ngClass]="'chip-pago-' + pago.estado" [attr.title]="pago.motivo_rechazo ?? ''">{{ etiquetaPago(pago.estado) }}</span>
+                        @if (pago.estado === 'rechazado' && pago.motivo_rechazo) {
+                          <span class="h-motivo">{{ pago.motivo_rechazo }}</span>
+                        }
+                      </td>
 
-                      <td data-label="Fechas" class="celda-hist">
-                        <div class="evh evh-pago" title="Fecha en que el cliente realizó el pago (la del voucher)">
-                          <span class="evh-ico">
-                            <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></svg>
+                      <!-- Monto + método -->
+                      <td data-label="Monto">
+                        <strong class="h-monto">S/ {{ pago.monto | number:'1.2-2' }}</strong>
+                        <span class="h-sub">
+                          <span class="capitalizado">{{ pago.metodo_pago ?? '—' }}</span>@if (pago.numero_operacion) { · N° {{ pago.numero_operacion }} }
+                        </span>
+                      </td>
+
+                      <!-- Fecha del pago -->
+                      <td data-label="Fecha de pago">
+                        <div class="h-fp">
+                          <span class="h-cal" aria-hidden="true">
+                            <svg class="ico" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></svg>
                           </span>
-                          <div class="evh-txt">
-                            <span class="evh-lbl">Fecha del pago</span>
-                            <span class="evh-fecha">{{ fechaCorta(pago.fecha_pago) }}</span>
-                          </div>
+                          <span class="h-fp-txt">{{ fechaCorta(pago.fecha_pago) }}</span>
                         </div>
-                        <div class="evh evh-registro" title="Momento exacto en que se cargó el pago en el sistema">
-                          <span class="evh-ico">
-                            <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
-                          </span>
-                          <div class="evh-txt">
-                            <span class="evh-lbl">Registrado en el sistema</span>
+                      </td>
+
+                      <!-- Registro en el sistema -->
+                      <td data-label="Registro">
+                        <div class="ev ev-registro">
+                          <span class="ev-av" aria-hidden="true">{{ iniciales(pago.registrado_por_nombre) }}</span>
+                          <div class="ev-tx">
+                            <span class="ev-nom" [attr.title]="pago.registrado_por_nombre ?? ''">{{ nombreCorto(pago.registrado_por_nombre) }}</span>
                             @if (momentoPartes(pago, 'created_at'); as r) {
-                              <span class="evh-fecha">{{ r.fecha }} <span class="hora">{{ r.hora }}</span></span>
+                              <span class="ev-dt">{{ r.fecha }} · <b>{{ r.hora }}</b></span>
                             }
-                            <span class="evh-quien">por {{ pago.registrado_por_nombre ?? '—' }}</span>
                           </div>
                         </div>
                       </td>
 
-                      <td data-label="Monto" class="num celda-cuota">S/ {{ pago.monto }}</td>
+                      <!-- Caja -->
+                      <td data-label="Caja">
+                        @if (pago.validado_por_nombre && pago.estado !== 'rechazado') {
+                          <div class="ev ev-caja">
+                            <span class="ev-av" aria-hidden="true">{{ iniciales(pago.validado_por_nombre) }}</span>
+                            <div class="ev-tx">
+                              <span class="ev-nom" [attr.title]="pago.validado_por_nombre">{{ nombreCorto(pago.validado_por_nombre) }}</span>
+                              @if (momentoPartes(pago, 'validado_at'); as v) {
+                                <span class="ev-dt">{{ v.fecha }} · <b>{{ v.hora }}</b></span>
+                              }
+                            </div>
+                          </div>
+                        } @else if (pago.estado === 'pendiente_caja') {
+                          <span class="ev-pend ev-pend-caja">Pendiente</span>
+                        } @else {
+                          <span class="sin-comprobante">—</span>
+                        }
+                      </td>
 
-                      <td data-label="Voucher del cliente" class="celda-hist">
-                        <span class="evh-fecha capitalizado">{{ pago.metodo_pago ?? '—' }}</span>
-                        <span class="evh-quien">N° op.: {{ pago.numero_operacion ?? '—' }}</span>
+                      <!-- Facturación -->
+                      <td data-label="Facturación">
+                        @if (pago.facturado_por_nombre) {
+                          <div class="ev ev-fact">
+                            <span class="ev-av" aria-hidden="true">{{ iniciales(pago.facturado_por_nombre) }}</span>
+                            <div class="ev-tx">
+                              <span class="ev-nom" [attr.title]="pago.facturado_por_nombre">{{ nombreCorto(pago.facturado_por_nombre) }}</span>
+                              @if (momentoPartes(pago, 'facturado_at'); as f) {
+                                <span class="ev-dt">{{ f.fecha }} · <b>{{ f.hora }}</b></span>
+                              }
+                              @if (pago.corregido_por_nombre) {
+                                <span class="ev-corr" [attr.title]="pago.corregido_por_nombre">Corregido: {{ nombreCorto(pago.corregido_por_nombre) }}</span>
+                              }
+                            </div>
+                          </div>
+                        } @else if (pago.estado === 'pendiente_facturacion') {
+                          <span class="ev-pend ev-pend-fact">Pendiente</span>
+                        } @else {
+                          <span class="sin-comprobante">—</span>
+                        }
+                      </td>
+
+                      <!-- Documentos -->
+                      <td data-label="Documentos" class="h-docs">
                         @if (pago.comprobante_url) {
-                          <button type="button" class="btn-doc" (click)="abrirComprobante(pago.comprobante_url)">
+                          <button type="button" class="btn-doc" (click)="abrirComprobante(pago.comprobante_url)" title="Ver el voucher del cliente">
                             <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg>
-                            Ver voucher
+                            <span class="btn-doc-txt">Voucher</span>
                           </button>
                         } @else {
                           <span class="sin-comprobante">Sin voucher</span>
                         }
-                      </td>
-
-                      <td data-label="Comprobante emitido" class="celda-hist">
                         @if (pago.factura_numero) {
-                          <button type="button" class="btn-doc btn-doc-fact" (click)="abrirComprobante(pago.factura_url ?? undefined)" [disabled]="!pago.factura_url">
+                          <button type="button" class="btn-doc btn-doc-fact" (click)="abrirComprobante(pago.factura_url ?? undefined)" [disabled]="!pago.factura_url"
+                                  [attr.title]="(pago.factura_tipo | titlecase) + ' ' + pago.factura_numero">
                             <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/></svg>
-                            {{ pago.factura_tipo | titlecase }} {{ pago.factura_numero }}
+                            <span class="btn-doc-txt">{{ pago.factura_tipo | titlecase }} {{ pago.factura_numero }}</span>
                           </button>
-                          @if (pago.facturado_por_nombre) {
-                            <div class="evh evh-fact">
-                              <span class="evh-ico">
-                                <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/></svg>
-                              </span>
-                              <div class="evh-txt">
-                                <span class="evh-lbl">Facturación emitió</span>
-                                <span class="evh-quien">{{ pago.facturado_por_nombre }}</span>
-                                @if (momentoPartes(pago, 'facturado_at'); as f) {
-                                  <span class="evh-fecha">{{ f.fecha }} <span class="hora">{{ f.hora }}</span></span>
-                                }
-                              </div>
-                            </div>
-                          }
-                          @if (pago.corregido_por_nombre) {
-                            <span class="evh-quien">Corregido por {{ pago.corregido_por_nombre }}</span>
-                          }
-                        } @else {
-                          <span class="sin-comprobante">{{ pago.estado === 'pendiente_facturacion' ? 'Pendiente de Facturación' : '—' }}</span>
                         }
                       </td>
 
-                      <td data-label="Estado" class="celda-hist">
-                        <span class="chip" [ngClass]="'chip-pago-' + pago.estado" [attr.title]="pago.motivo_rechazo ?? ''">
-                          {{ etiquetaPago(pago.estado) }}
-                        </span>
-                        @if (pago.estado === 'rechazado' && pago.motivo_rechazo) {
-                          <span class="evh-quien">{{ pago.motivo_rechazo }}</span>
-                        }
-                        @if (pago.validado_por_nombre && pago.estado !== 'rechazado') {
-                          <div class="evh evh-caja">
-                            <span class="evh-ico">
-                              <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.7 2.7L16 9.5"/></svg>
-                            </span>
-                            <div class="evh-txt">
-                              <span class="evh-lbl">Caja validó</span>
-                              <span class="evh-quien">{{ pago.validado_por_nombre }}</span>
-                              @if (momentoPartes(pago, 'validado_at'); as v) {
-                                <span class="evh-fecha">{{ v.fecha }} <span class="hora">{{ v.hora }}</span></span>
-                              }
-                            </div>
-                          </div>
-                        }
-                      </td>
-
+                      <!-- Acción -->
                       <td data-label="" class="celda-accion">
                         @if (puedeEditarPago(pago)) {
                           <button type="button" class="btn-secundario-sm" (click)="abrirEditarPago(ct.id, pago)">{{ pago.estado === 'rechazado' ? 'Corregir' : 'Editar' }}</button>
@@ -642,113 +662,133 @@
               <p class="texto-tenue">Todavía no se ha registrado ningún pago.</p>
             } @else {
               <div class="tabla-scroll">
-                <table class="tabla-historial">
+                <table class="tabla-historial hist-pro">
+                  <colgroup>
+                    <col style="width:12%">
+                    <col style="width:12%">
+                    <col style="width:9%">
+                    <col style="width:15%">
+                    <col style="width:15%">
+                    <col style="width:15%">
+                    <col style="width:13%">
+                    <col style="width:9%">
+                  </colgroup>
                   <thead>
                     <tr>
                       <th>Concepto</th>
-                      <th>Fechas</th>
-                      <th class="th-derecha">Monto</th>
-                      <th>Voucher del cliente</th>
-                      <th>Comprobante emitido</th>
-                      <th>Estado</th>
+                      <th>Monto</th>
+                      <th title="Fecha en que el cliente realizó el pago (la del voucher)"><span class="th-dot dot-pago"></span>Fecha de pago</th>
+                      <th title="Cuándo y quién cargó el pago en el sistema"><span class="th-dot dot-registro"></span>Registro</th>
+                      <th class="th-caja"><span class="th-dot dot-caja"></span>Caja</th>
+                      <th class="th-fact"><span class="th-dot dot-fact"></span>Facturación</th>
+                      <th>Documentos</th>
                       <th></th>
                     </tr>
                   </thead>
                   <tbody>
                     @for (pago of pagosPorContrato()[ct.id]; track pago.id) {
                       <tr>
-                        <td data-label="Concepto">{{ conceptoPago(pago) }}</td>
+                        <!-- Concepto + estado -->
+                        <td data-label="Concepto">
+                          <span class="h-conc">{{ conceptoPago(pago) }}</span>
+                          <span class="chip" [ngClass]="'chip-pago-' + pago.estado" [attr.title]="pago.motivo_rechazo ?? ''">{{ etiquetaPago(pago.estado) }}</span>
+                          @if (pago.estado === 'rechazado' && pago.motivo_rechazo) {
+                            <span class="h-motivo">{{ pago.motivo_rechazo }}</span>
+                          }
+                        </td>
 
-                        <td data-label="Fechas" class="celda-hist">
-                          <div class="evh evh-pago" title="Fecha en que el cliente realizó el pago (la del voucher)">
-                            <span class="evh-ico">
-                              <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></svg>
+                        <!-- Monto + método -->
+                        <td data-label="Monto">
+                          <strong class="h-monto">S/ {{ pago.monto | number:'1.2-2' }}</strong>
+                          <span class="h-sub">
+                            <span class="capitalizado">{{ pago.metodo_pago ?? '—' }}</span>@if (pago.numero_operacion) { · N° {{ pago.numero_operacion }} }
+                          </span>
+                        </td>
+
+                        <!-- Fecha del pago -->
+                        <td data-label="Fecha de pago">
+                          <div class="h-fp">
+                            <span class="h-cal" aria-hidden="true">
+                              <svg class="ico" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></svg>
                             </span>
-                            <div class="evh-txt">
-                              <span class="evh-lbl">Fecha del pago</span>
-                              <span class="evh-fecha">{{ fechaCorta(pago.fecha_pago) }}</span>
-                            </div>
+                            <span class="h-fp-txt">{{ fechaCorta(pago.fecha_pago) }}</span>
                           </div>
-                          <div class="evh evh-registro" title="Momento exacto en que se cargó el pago en el sistema">
-                            <span class="evh-ico">
-                              <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
-                            </span>
-                            <div class="evh-txt">
-                              <span class="evh-lbl">Registrado en el sistema</span>
+                        </td>
+
+                        <!-- Registro en el sistema -->
+                        <td data-label="Registro">
+                          <div class="ev ev-registro">
+                            <span class="ev-av" aria-hidden="true">{{ iniciales(pago.registrado_por_nombre) }}</span>
+                            <div class="ev-tx">
+                              <span class="ev-nom" [attr.title]="pago.registrado_por_nombre ?? ''">{{ nombreCorto(pago.registrado_por_nombre) }}</span>
                               @if (momentoPartes(pago, 'created_at'); as r) {
-                                <span class="evh-fecha">{{ r.fecha }} <span class="hora">{{ r.hora }}</span></span>
+                                <span class="ev-dt">{{ r.fecha }} · <b>{{ r.hora }}</b></span>
                               }
-                              <span class="evh-quien">por {{ pago.registrado_por_nombre ?? '—' }}</span>
                             </div>
                           </div>
                         </td>
 
-                        <td data-label="Monto" class="num celda-cuota">S/ {{ pago.monto }}</td>
+                        <!-- Caja -->
+                        <td data-label="Caja">
+                          @if (pago.validado_por_nombre && pago.estado !== 'rechazado') {
+                            <div class="ev ev-caja">
+                              <span class="ev-av" aria-hidden="true">{{ iniciales(pago.validado_por_nombre) }}</span>
+                              <div class="ev-tx">
+                                <span class="ev-nom" [attr.title]="pago.validado_por_nombre">{{ nombreCorto(pago.validado_por_nombre) }}</span>
+                                @if (momentoPartes(pago, 'validado_at'); as v) {
+                                  <span class="ev-dt">{{ v.fecha }} · <b>{{ v.hora }}</b></span>
+                                }
+                              </div>
+                            </div>
+                          } @else if (pago.estado === 'pendiente_caja') {
+                            <span class="ev-pend ev-pend-caja">Pendiente</span>
+                          } @else {
+                            <span class="sin-comprobante">—</span>
+                          }
+                        </td>
 
-                        <td data-label="Voucher del cliente" class="celda-hist">
-                          <span class="evh-fecha capitalizado">{{ pago.metodo_pago ?? '—' }}</span>
-                          <span class="evh-quien">N° op.: {{ pago.numero_operacion ?? '—' }}</span>
+                        <!-- Facturación -->
+                        <td data-label="Facturación">
+                          @if (pago.facturado_por_nombre) {
+                            <div class="ev ev-fact">
+                              <span class="ev-av" aria-hidden="true">{{ iniciales(pago.facturado_por_nombre) }}</span>
+                              <div class="ev-tx">
+                                <span class="ev-nom" [attr.title]="pago.facturado_por_nombre">{{ nombreCorto(pago.facturado_por_nombre) }}</span>
+                                @if (momentoPartes(pago, 'facturado_at'); as f) {
+                                  <span class="ev-dt">{{ f.fecha }} · <b>{{ f.hora }}</b></span>
+                                }
+                                @if (pago.corregido_por_nombre) {
+                                  <span class="ev-corr" [attr.title]="pago.corregido_por_nombre">Corregido: {{ nombreCorto(pago.corregido_por_nombre) }}</span>
+                                }
+                              </div>
+                            </div>
+                          } @else if (pago.estado === 'pendiente_facturacion') {
+                            <span class="ev-pend ev-pend-fact">Pendiente</span>
+                          } @else {
+                            <span class="sin-comprobante">—</span>
+                          }
+                        </td>
+
+                        <!-- Documentos -->
+                        <td data-label="Documentos" class="h-docs">
                           @if (pago.comprobante_url) {
-                            <button type="button" class="btn-doc" (click)="abrirComprobante(pago.comprobante_url)">
+                            <button type="button" class="btn-doc" (click)="abrirComprobante(pago.comprobante_url)" title="Ver el voucher del cliente">
                               <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg>
-                              Ver voucher
+                              <span class="btn-doc-txt">Voucher</span>
                             </button>
                           } @else {
                             <span class="sin-comprobante">Sin voucher</span>
                           }
-                        </td>
-
-                        <td data-label="Comprobante emitido" class="celda-hist">
                           @if (pago.factura_numero) {
-                            <button type="button" class="btn-doc btn-doc-fact" (click)="abrirComprobante(pago.factura_url ?? undefined)" [disabled]="!pago.factura_url">
+                            <button type="button" class="btn-doc btn-doc-fact" (click)="abrirComprobante(pago.factura_url ?? undefined)" [disabled]="!pago.factura_url"
+                                    [attr.title]="(pago.factura_tipo | titlecase) + ' ' + pago.factura_numero">
                               <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/></svg>
-                              {{ pago.factura_tipo | titlecase }} {{ pago.factura_numero }}
+                              <span class="btn-doc-txt">{{ pago.factura_tipo | titlecase }} {{ pago.factura_numero }}</span>
                             </button>
-                            @if (pago.facturado_por_nombre) {
-                              <div class="evh evh-fact">
-                                <span class="evh-ico">
-                                  <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/></svg>
-                                </span>
-                                <div class="evh-txt">
-                                  <span class="evh-lbl">Facturación emitió</span>
-                                  <span class="evh-quien">{{ pago.facturado_por_nombre }}</span>
-                                  @if (momentoPartes(pago, 'facturado_at'); as f) {
-                                    <span class="evh-fecha">{{ f.fecha }} <span class="hora">{{ f.hora }}</span></span>
-                                  }
-                                </div>
-                              </div>
-                            }
-                            @if (pago.corregido_por_nombre) {
-                              <span class="evh-quien">Corregido por {{ pago.corregido_por_nombre }}</span>
-                            }
-                          } @else {
-                            <span class="sin-comprobante">{{ pago.estado === 'pendiente_facturacion' ? 'Pendiente de Facturación' : '—' }}</span>
                           }
                         </td>
 
-                        <td data-label="Estado" class="celda-hist">
-                          <span class="chip" [ngClass]="'chip-pago-' + pago.estado" [attr.title]="pago.motivo_rechazo ?? ''">
-                            {{ etiquetaPago(pago.estado) }}
-                          </span>
-                          @if (pago.estado === 'rechazado' && pago.motivo_rechazo) {
-                            <span class="evh-quien">{{ pago.motivo_rechazo }}</span>
-                          }
-                          @if (pago.validado_por_nombre && pago.estado !== 'rechazado') {
-                            <div class="evh evh-caja">
-                              <span class="evh-ico">
-                                <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.7 2.7L16 9.5"/></svg>
-                              </span>
-                              <div class="evh-txt">
-                                <span class="evh-lbl">Caja validó</span>
-                                <span class="evh-quien">{{ pago.validado_por_nombre }}</span>
-                                @if (momentoPartes(pago, 'validado_at'); as v) {
-                                  <span class="evh-fecha">{{ v.fecha }} <span class="hora">{{ v.hora }}</span></span>
-                                }
-                              </div>
-                            </div>
-                          }
-                        </td>
-
+                        <!-- Acción -->
                         <td data-label="" class="celda-accion">
                           @if (puedeEditarPago(pago)) {
                             <button type="button" class="btn-secundario-sm" (click)="abrirEditarPago(ct.id, pago)">{{ pago.estado === 'rechazado' ? 'Corregir' : 'Editar' }}</button>

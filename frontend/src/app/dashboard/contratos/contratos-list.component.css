@@ -1135,7 +1135,7 @@ textarea {
   top: 0;
   right: 0;
   z-index: 901;
-  width: min(820px, 100vw);
+  width: min(1240px, 100vw);
   height: 100vh;
   height: 100dvh;
   display: flex;
@@ -2825,3 +2825,219 @@ textarea {
 .btn-doc:hover:not(:disabled) { background: color-mix(in srgb, currentColor 10%, transparent); }
 .btn-doc:disabled { opacity: 0.5; cursor: not-allowed; }
 .btn-doc-fact { color: #2563eb; border-color: color-mix(in srgb, #2563eb 40%, transparent); }
+
+
+
+
+/* =========================================================
+   HISTORIAL DE PAGOS PRO: compacto, sin scroll horizontal
+   ========================================================= */
+.tabla-historial.hist-pro {
+  table-layout: fixed;
+  width: 100%;
+  min-width: 0;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+.tabla-historial.hist-pro th {
+  padding: 11px 10px;
+  font-size: 10px;
+  letter-spacing: 0.07em;
+  white-space: nowrap;
+}
+
+.tabla-historial.hist-pro td {
+  padding: 10px;
+  line-height: 1.3;
+  vertical-align: middle;
+  overflow: hidden;
+}
+
+.tabla-historial.hist-pro tbody tr {
+  transition: background 0.14s ease;
+}
+
+.tabla-historial.hist-pro tbody tr:hover {
+  background: var(--row-hover);
+}
+
+/* Punto de color en el encabezado de cada área */
+.hist-pro .th-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 7px;
+  border-radius: 50%;
+  background: var(--dot, var(--text-4));
+  vertical-align: 1px;
+}
+.hist-pro .dot-pago { --dot: var(--violet); }
+.hist-pro .dot-registro { --dot: var(--text-3); }
+.hist-pro .dot-caja { --dot: var(--warn); }
+.hist-pro .dot-fact { --dot: var(--info); }
+.hist-pro th.th-caja { color: var(--warn); }
+.hist-pro th.th-fact { color: var(--info); }
+
+/* Concepto + estado */
+.hist-pro .h-conc {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+.hist-pro .h-motivo {
+  display: block;
+  margin-top: 5px;
+  color: var(--bad);
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+/* Monto + método */
+.hist-pro .h-monto {
+  display: block;
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 760;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.hist-pro .h-sub {
+  display: block;
+  margin-top: 4px;
+  color: var(--text-3);
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+/* Fecha del pago */
+.hist-pro .h-fp {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.hist-pro .h-cal {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 7px;
+  background: var(--violet-bg);
+  border: 1px solid var(--violet-bd);
+  color: var(--violet);
+  font-size: 13px;
+}
+.hist-pro .h-fp-txt {
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Persona + momento (Registro / Caja / Facturación) */
+.hist-pro .ev {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+.hist-pro .ev-av {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--cb);
+  border: 1px solid var(--cbd);
+  color: var(--c);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+.hist-pro .ev-tx {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.hist-pro .ev-nom {
+  overflow: hidden;
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hist-pro .ev-dt {
+  color: var(--text-3);
+  font-size: 10.5px;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+}
+.hist-pro .ev-dt b {
+  color: var(--text-2);
+  font-weight: 700;
+  white-space: nowrap;
+}
+.hist-pro .ev-corr {
+  color: var(--info);
+  font-size: 10px;
+  font-weight: 650;
+  line-height: 1.3;
+}
+
+.hist-pro .ev-registro { --c: var(--text-3); --cb: var(--surface-3); --cbd: var(--border); }
+.hist-pro .ev-caja { --c: var(--warn); --cb: var(--warn-bg); --cbd: var(--warn-bd); }
+.hist-pro .ev-fact { --c: var(--info); --cb: var(--info-bg); --cbd: var(--info-bd); }
+
+/* "Pendiente" cuando aún no actuó esa área */
+.hist-pro .ev-pend {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px dashed var(--bd);
+  background: var(--bg-pend);
+  color: var(--fg);
+  font-size: 10.5px;
+  font-weight: 700;
+}
+.hist-pro .ev-pend-caja { --bd: var(--warn-bd); --bg-pend: var(--warn-bg); --fg: var(--warn); }
+.hist-pro .ev-pend-fact { --bd: var(--info-bd); --bg-pend: var(--info-bg); --fg: var(--info); }
+
+/* Documentos: dos botones compactos apilados */
+.hist-pro .btn-doc {
+  display: flex;
+  width: 100%;
+  justify-content: flex-start;
+  margin: 0 0 5px;
+  padding: 5px 9px;
+  overflow: hidden;
+  color: var(--text-2);
+  font-size: 11px;
+}
+.hist-pro .btn-doc:last-child { margin-bottom: 0; }
+.hist-pro .btn-doc .ico { font-size: 13px; }
+.hist-pro .btn-doc-txt {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hist-pro .btn-doc-fact { color: var(--info); }
+
+/* Acción */
+.hist-pro .celda-accion { text-align: right; }
+
+/* Pantallas medianas: el panel ocupa todo el ancho, la tabla se desplaza dentro de su tarjeta */
+@media (max-width: 1180px) and (min-width: 701px) {
+  .tabla-historial.hist-pro { min-width: 1000px; }
+}

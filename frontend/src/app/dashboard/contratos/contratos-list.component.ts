@@ -1,6 +1,7 @@
 import { CommonModule } from '@angular/common';
 import { Component, HostListener, OnDestroy, OnInit, computed, signal } from '@angular/core';
 import { Subscription } from 'rxjs';
+import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import { FormsModule } from '@angular/forms';
 
 import { ApiService } from '../../core/services/api.service';
@@ -38,6 +39,20 @@ interface ResumenContrato {
   interesTotal: number;
   proximaFecha: string | null;
 }
+
+/** Pago del historial con horas, responsables y comprobante emitido por Facturación */
+type PagoHistorial = Pago & {
+  created_at?: string | null;
+  registrado_por_nombre?: string | null;
+  validado_por_nombre?: string | null;
+  validado_at?: string | null;
+  facturado_por_nombre?: string | null;
+  facturado_at?: string | null;
+  corregido_por_nombre?: string | null;
+  factura_tipo?: string | null;
+  factura_numero?: string | null;
+  factura_url?: string | null;
+};
 
 /** Una fila del cronograma ya calculada: capital, amortización e intereses */
 interface FilaCrono {
@@ -182,7 +197,7 @@ export class ContratosListComponent implements OnInit, OnDestroy {
   drawerAbierto = signal(false);
   contratoDrawer = signal<Contrato | null>(null);
   cronogramaPorContrato = signal<Partial<Record<number, CronogramaCuota[]>>>({});
-  pagosPorContrato = signal<Partial<Record<number, Pago[]>>>({});
+  pagosPorContrato = signal<Partial<Record<number, PagoHistorial[]>>>({});
   cargandoCronograma = signal<number | null>(null);
   detalleMensual = signal<Record<number, boolean>>({});
   ventaPorContrato = signal<Partial<Record<number, Venta | null>>>({});
@@ -192,6 +207,10 @@ export class ContratosListComponent implements OnInit, OnDestroy {
 
   modalComprobanteAbierto = signal(false);
   comprobanteUrlActual = signal<string | null>(null);
+  urlComprobanteSegura = computed<SafeResourceUrl | null>(() => {
+    const u = this.comprobanteUrlActual();
+    return u ? this.sanitizer.bypassSecurityTrustResourceUrl(u) : null;
+  });
 
   // ---- Modal nuevo contrato ----
   modalAbierto = signal(false);
@@ -255,6 +274,7 @@ export class ContratosListComponent implements OnInit, OnDestroy {
     private pagoService: PagoService,
     private toastService: ToastService,
     private route: ActivatedRoute,
+    private sanitizer: DomSanitizer,
     private router: Router
   ) {}
 
@@ -526,10 +546,16 @@ export class ContratosListComponent implements OnInit, OnDestroy {
       error: () => this.cargandoCronograma.set(null),
     });
 
-    this.contratoService.listarPagos(idContrato).subscribe({
+    this.api.get<PagoHistorial[]>(`/pagos/contrato/${idContrato}/historial`).subscribe({
       next: (pagos) => {
         this.pagosPorContrato.update((actual) => ({ ...actual, [idContrato]: pagos }));
       },
+      // Respaldo: si el endpoint nuevo falla, se usa el listado anterior (sin horas)
+      error: () =>
+        this.contratoService.listarPagos(idContrato).subscribe({
+          next: (pagos) =>
+            this.pagosPorContrato.update((actual) => ({ ...actual, [idContrato]: pagos as PagoHistorial[] })),
+        }),
     });
   }
 
@@ -630,6 +656,44 @@ export class ContratosListComponent implements OnInit, OnDestroy {
     );
     return { amortizacion: r(financiado), interes: r(Math.max(cuota - financiado, 0)), cuota };
   });
+
+  private readonly MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+
+  /** "2026-10-26" -> "26 oct 2026". Fecha pura: no se convierte de zona horaria. */
+  fechaCorta(f?: string | null): string {
+    if (!f) return '—';
+    const [y, m, d] = String(f).slice(0, 10).split('-');
+    const mes = this.MESES[Number(m) - 1];
+    return y && mes && d ? `${d} ${mes} ${y}` : String(f);
+  }
+
+  /** Momento exacto en hora de Lima: fecha ("30 nov 2026") y hora ("12:55 p. m."). El backend guarda UTC sin zona. */
+  momentoPartes(
+    p: PagoHistorial,
+    campo: 'created_at' | 'validado_at' | 'facturado_at'
+  ): { fecha: string; hora: string } | null {
+    const v = (p as unknown as Record<string, string | null | undefined>)[campo];
+    if (!v) return null;
+    const iso = /([zZ]|[+-]\d{2}:?\d{2})$/.test(v) ? v : v + 'Z';
+    const dt = new Date(iso);
+    if (isNaN(dt.getTime())) return null;
+    const partes = new Intl.DateTimeFormat('en-US', {
+      timeZone: 'America/Lima',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+    }).formatToParts(dt);
+    const g = (t: string) => partes.find((x) => x.type === t)?.value ?? '';
+    const h24 = Number(g('hour'));
+    const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+    return {
+      fecha: `${g('day')} ${this.MESES[Number(g('month')) - 1]} ${g('year')}`,
+      hora: `${h12}:${g('minute')} ${h24 >= 12 ? 'p. m.' : 'a. m.'}`,
+    };
+  }
 
   fmtFecha(f: string | null | undefined): string {
     if (!f) return '—';

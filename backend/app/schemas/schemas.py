@@ -612,6 +612,17 @@ class PagoOut(ORMBase):
     detalle_amortizacion: Optional[dict] = None
 
 
+class PagoHistorialOut(PagoOut):
+    """Pago del historial de un contrato, con horas y responsables."""
+    created_at: Optional[datetime] = None
+    registrado_por_nombre: Optional[str] = None
+    validado_por_nombre: Optional[str] = None
+    validado_at: Optional[datetime] = None
+    facturado_por_nombre: Optional[str] = None
+    facturado_at: Optional[datetime] = None
+    corregido_por_nombre: Optional[str] = None
+
+
 class PagoRechazo(BaseModel):
     motivo: str
 

@@ -742,5 +742,6 @@ async def registrar_pago(
          "concepto": concepto, "numero_contrato": contrato.numero_contrato},
         contrato.id_proyecto,
         sep_svc.notificaciones_a_dict(notifs),
+        contrato.id_empresa,
     )
     return pago

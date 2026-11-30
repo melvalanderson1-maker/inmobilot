@@ -6,7 +6,7 @@ from sqlalchemy import func, or_
 from sqlalchemy.orm import Session, joinedload, object_session, selectinload
 
 from app.core.database import get_db
-from app.deps import require_permiso
+from app.deps import require_modulo, require_permiso
 from app.models import models as m
 from app.schemas import schemas as s
 from app.services import separacion_service as sep_svc
@@ -972,3 +972,42 @@ async def revertir_validacion_caja(
 
 
 
+
+
+@router.get("/contrato/{id_contrato}/historial", response_model=list[s.PagoHistorialOut])
+def historial_pagos_contrato(
+    id_contrato: int,
+    usuario: m.Usuario = Depends(require_modulo("contratos")),
+    db: Session = Depends(get_db),
+):
+    """Historial de pagos de un contrato con voucher, comprobante emitido, horas y responsables."""
+    contrato = (
+        db.query(m.Contrato)
+        .filter(m.Contrato.id == id_contrato, m.Contrato.id_empresa == usuario.id_empresa)
+        .first()
+    )
+    if not contrato:
+        raise HTTPException(status_code=404, detail="Contrato no encontrado")
+    venta_svc.validar_acceso_proyecto(db, usuario, contrato.id_proyecto)
+
+    pagos = (
+        db.query(m.Pago)
+        .options(joinedload(m.Pago.registrador), joinedload(m.Pago.validador))
+        .filter(m.Pago.id_contrato == id_contrato)
+        .order_by(m.Pago.created_at.desc(), m.Pago.id.desc())
+        .all()
+    )
+    facturadores = _nombres_usuarios(db, [p.facturado_por for p in pagos])
+    correctores = _ultima_correccion(db, "pago", [p.id for p in pagos], ("corregir_comprobante",))
+
+    salida = []
+    for p in pagos:
+        d = s.PagoHistorialOut.model_validate(p)
+        d.registrado_por_nombre = p.registrador.nombre if p.registrador else None
+        d.validado_por_nombre = p.validador.nombre if p.validador else None
+        d.validado_at = p.fecha_validacion
+        d.facturado_por_nombre = facturadores.get(p.facturado_por)
+        d.facturado_at = p.fecha_facturacion
+        d.corregido_por_nombre = correctores.get(p.id)
+        salida.append(d)
+    return salida

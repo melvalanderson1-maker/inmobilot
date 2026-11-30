@@ -172,6 +172,56 @@ export class PagosListComponent implements OnInit, OnDestroy {
     return this.api.apiUrl + relativa;
   }
 
+  private readonly MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+
+  /** "2026-07-31" -> "31 jul 2026". Es una fecha pura: no se convierte de zona horaria. */
+  fechaCorta(f?: string | null): string {
+    if (!f) return '—';
+    const [y, m, d] = String(f).slice(0, 10).split('-');
+    const mes = this.MESES[Number(m) - 1];
+    return y && mes && d ? `${d} ${mes} ${y}` : String(f);
+  }
+
+  /** Momento exacto en hora de Lima, separado en fecha ("30 nov 2026") y hora ("12:55 p. m."). */
+  momentoPartes(
+    p: PagoCola,
+    campo: 'created_at' | 'validado_at' | 'facturado_at'
+  ): { fecha: string; hora: string } | null {
+    const v = (p as unknown as Record<string, string | null | undefined>)[campo];
+    if (!v) return null;
+    const iso = /([zZ]|[+-]\d{2}:?\d{2})$/.test(v) ? v : v + 'Z';
+    const dt = new Date(iso);
+    if (isNaN(dt.getTime())) return null;
+    const partes = new Intl.DateTimeFormat('en-US', {
+      timeZone: 'America/Lima',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+    }).formatToParts(dt);
+    const g = (t: string) => partes.find((x) => x.type === t)?.value ?? '';
+    const h24 = Number(g('hour'));
+    const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+    return {
+      fecha: `${g('day')} ${this.MESES[Number(g('month')) - 1]} ${g('year')}`,
+      hora: `${h12}:${g('minute')} ${h24 >= 12 ? 'p. m.' : 'a. m.'}`,
+    };
+  }
+
+  etiquetaFecha(p: PagoCola): string {
+    if (p.origen === 'devolucion') return 'Solicitada el';
+    if (p.origen === 'separacion') return 'Fecha de separación';
+    return 'Fecha del pago';
+  }
+
+  ayudaFecha(p: PagoCola): string {
+    if (p.origen === 'devolucion') return 'Fecha en que se solicitó la devolución';
+    if (p.origen === 'separacion') return 'Fecha de inicio de la separación';
+    return 'Fecha en que el cliente realizó el pago (la que figura en el voucher)';
+  }
+
   /** Fecha y hora en Lima. El backend guarda UTC sin zona, por eso se le agrega la Z antes de convertir. */
   momento(p: PagoCola, campo: 'created_at' | 'validado_at' | 'facturado_at'): string {
     const v = (p as unknown as Record<string, string | null | undefined>)[campo];

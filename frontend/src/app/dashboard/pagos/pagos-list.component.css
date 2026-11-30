@@ -205,3 +205,28 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
   .total { display: none; }
   .buscar { max-width: none; }
 }
+
+
+
+/* ================= LÍNEA DE TIEMPO: FECHAS, HORAS Y QUIÉN ================= */
+.evento { display: flex; align-items: flex-start; gap: 8px; margin-top: 10px; }
+.evento-ico {
+  display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+  width: 22px; height: 22px; border-radius: 7px;
+  color: var(--ev, var(--gris));
+  background: color-mix(in srgb, var(--ev, var(--gris)) 14%, transparent);
+}
+.evento-ico svg { width: 13px; height: 13px; }
+.evento-txt { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.evento-lbl {
+  font-size: 0.62rem; font-weight: 800; letter-spacing: 0.07em; text-transform: uppercase;
+  color: var(--ev, var(--text-muted));
+}
+.evento-fecha { font-size: 0.8rem; font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; line-height: 1.35; }
+.evento-fecha .hora { margin-left: 4px; font-weight: 600; color: var(--text-muted); white-space: nowrap; }
+.evento-quien { font-size: 0.74rem; line-height: 1.3; color: var(--text-muted); }
+
+.evento-pago { --ev: var(--morado); }
+.evento-registro { --ev: var(--gris); }
+.evento-caja { --ev: var(--ambar); }
+.evento-fact { --ev: var(--azul); }

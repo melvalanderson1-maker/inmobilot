@@ -303,37 +303,42 @@
         <section class="bloque-docs">
           <h4>Documentos de la venta</h4>
           @if (ventaPorContrato()[ct.id]; as venta) {
-            <ol class="doc-linea">
-              @for (d of documentosVenta(venta); track d.clave) {
-                <li class="doc-paso" [class.hecho]="d.hecho">
-                  <span class="doc-punto" aria-hidden="true">
-                    @if (d.hecho) {
-                      <svg class="ico" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg>
-                    }
-                  </span>
-                  <div class="doc-info">
-                    <strong>{{ d.etiqueta }}</strong>
-                    <span class="documento">
+            <div class="docs-horizontal">
+              <ol class="st-linea">
+                @for (d of documentosVenta(venta); track d.clave) {
+                  <li class="st-paso" [class.hecho]="d.hecho">
+                    <span class="st-punto" aria-hidden="true">
+                      @if (d.hecho) {
+                        <svg class="ico" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg>
+                      } @else {
+                        {{ $index + 1 }}
+                      }
+                    </span>
+                    <strong class="st-nombre">{{ d.etiqueta }}</strong>
+                    <span class="st-estado">
                       {{ d.hecho ? 'Subido' : 'Pendiente' }}@if (d.ubicacion) { · {{ d.ubicacion }} }@if (d.tramite) { · {{ etiquetaTramite(d.tramite) }} }
                     </span>
-                  </div>
-                  @if (d.url) {
-                    <a [href]="d.url" target="_blank" rel="noopener" class="btn-secundario-sm">
-                      Ver
-                      <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9"/></svg>
-                    </a>
-                  }
-                </li>
-              }
-            </ol>
-            <div class="doc-fila">
-              <span>Fase de la venta</span>
-              <span class="chip fase-burbuja" [attr.data-fase]="ct.fase_documental ?? 'iniciada'">{{ etiquetaFase(ct.fase_documental) }}</span>
+                    @if (d.url) {
+                      <a [href]="d.url" target="_blank" rel="noopener" class="st-ver">
+                        Ver
+                        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9"/></svg>
+                      </a>
+                    }
+                  </li>
+                }
+              </ol>
+
+              <div class="st-final">
+                <div class="st-fase">
+                  <span class="st-estado">Fase de la venta</span>
+                  <span class="chip fase-burbuja" [attr.data-fase]="ct.fase_documental ?? 'iniciada'">{{ etiquetaFase(ct.fase_documental) }}</span>
+                </div>
+                <button type="button" class="btn-secundario-sm" (click)="abrirVenta(venta.id)">
+                  Abrir venta completa
+                  <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+                </button>
+              </div>
             </div>
-            <button type="button" class="btn-secundario-sm btn-abrir-venta" (click)="abrirVenta(venta.id)">
-              Abrir venta completa
-              <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
-            </button>
           } @else {
             <p class="texto-tenue">Este contrato no proviene del flujo de ventas, así que no tiene documentos asociados.</p>
           }

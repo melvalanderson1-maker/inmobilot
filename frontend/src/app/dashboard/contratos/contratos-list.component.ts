@@ -746,6 +746,12 @@ export class ContratosListComponent implements OnInit, OnDestroy {
     };
   }
 
+  /** Porcentaje pagado (0-100) para la barra del encabezado */
+  pctPagado(r: ResumenContrato): number {
+    const total = r.totalPagado + r.saldoPendiente;
+    return total > 0 ? Math.min(Math.round((r.totalPagado / total) * 100), 100) : 0;
+  }
+
   urlCompleta(relativa?: string): string | null {
     if (!relativa) return null;
     if (relativa.startsWith('http://') || relativa.startsWith('https://')) return relativa;

@@ -217,7 +217,9 @@
 
     <aside class="drawer" [class.visible]="drawerAbierto()" role="dialog" aria-modal="true" [attr.aria-label]="'Contrato ' + ct.numero_contrato">
       <div class="drawer-header">
-        <div class="drawer-titulo">
+
+        <!-- Título -->
+        <div class="dh-titulo">
           <span class="etiqueta-mini">Contrato</span>
           <h2>{{ ct.numero_contrato }}</h2>
           <div class="drawer-subtitulo">
@@ -225,35 +227,77 @@
             <span class="chip" [ngClass]="'chip-' + ct.estado">{{ ct.estado }}</span>
           </div>
         </div>
-        <button type="button" class="btn-cerrar" (click)="cerrarDrawer()" aria-label="Cerrar">
+
+        <!-- Datos clave en horizontal -->
+        <div class="dh-datos">
+          <div class="dh-dato dh-lote">
+            <span class="dh-lbl">Lote</span>
+            <span class="dh-val">{{ ct.lote?.codigo ?? '—' }}</span>
+          </div>
+          <div class="dh-dato dh-comp">
+            <span class="dh-lbl">{{ ct.clientes.length > 1 ? 'Compradores' : 'Comprador' }}</span>
+            @for (cl of ct.clientes; track cl.id_cliente) {
+              <span class="dh-persona">
+                <span class="dh-nom" [attr.title]="cl.nombres + ' ' + cl.apellidos">{{ cl.nombres }} {{ cl.apellidos }}</span>
+                <span class="dh-doc">{{ cl.numero_documento }} · {{ cl.rol }}</span>
+              </span>
+            }
+          </div>
+          <div class="dh-dato">
+            <span class="dh-lbl">Precio total</span>
+            <span class="dh-val dh-cifra">S/ {{ ct.precio_total | number:'1.2-2' }}</span>
+          </div>
+          <div class="dh-dato">
+            <span class="dh-lbl">Inicial abonado</span>
+            <span class="dh-val dh-cifra">S/ {{ ct.inicial_abonado | number:'1.2-2' }}</span>
+          </div>
+        </div>
+
+        <!-- Saldo y avance (al final del encabezado) -->
+        @if ((cronogramaPorContrato()[ct.id]?.length ?? 0) > 0) {
+          @if (resumen(ct); as r) {
+            <div class="dh-saldo" [class.saldado]="r.saldoPendiente <= 0">
+              <div class="dh-saldo-top">
+                <div>
+                  <span class="dh-lbl">Saldo pendiente</span>
+                  <span class="dh-saldo-monto">S/ {{ r.saldoPendiente | number:'1.2-2' }}</span>
+                </div>
+                <span class="dh-pct">{{ pctPagado(r) }}%</span>
+              </div>
+              <div class="dh-barra" role="progressbar" aria-valuemin="0" aria-valuemax="100" [attr.aria-valuenow]="pctPagado(r)">
+                <div class="dh-barra-fill" [style.width.%]="pctPagado(r)"></div>
+              </div>
+              <div class="dh-saldo-pie">
+                <span>Pagado <strong>S/ {{ r.totalPagado | number:'1.2-2' }}</strong></span>
+                @if (r.proximaFecha) {
+                  <span>Próximo <strong>{{ fmtFecha(r.proximaFecha) }}</strong></span>
+                }
+              </div>
+            </div>
+          }
+        } @else if (ct.forma_pago === 'contado' && !(toNum(ct.saldo_financiado) > 0)) {
+          <div class="dh-saldo saldado">
+            <div class="dh-saldo-top">
+              <div>
+                <span class="dh-lbl">Saldo pendiente</span>
+                <span class="dh-saldo-monto">S/ 0.00</span>
+              </div>
+              <span class="dh-pct">100%</span>
+            </div>
+            <div class="dh-barra"><div class="dh-barra-fill" style="width: 100%"></div></div>
+            <div class="dh-saldo-pie">
+              <span>Pagado <strong>S/ {{ ct.precio_total | number:'1.2-2' }}</strong></span>
+              <span>Al contado</span>
+            </div>
+          </div>
+        }
+
+        <button type="button" class="btn-cerrar dh-cerrar" (click)="cerrarDrawer()" aria-label="Cerrar">
           <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
         </button>
       </div>
 
       <div class="drawer-body">
-
-        <!-- Ficha rápida -->
-        <div class="ficha-rapida">
-          <div class="ficha-item">
-            <span class="etiqueta-mini">Lote</span>
-            <span class="valor">{{ ct.lote?.codigo ?? '—' }}</span>
-          </div>
-          <div class="ficha-item ficha-compradores">
-            <span class="etiqueta-mini">Compradores</span>
-            @for (cl of ct.clientes; track cl.id_cliente) {
-              <span class="valor">{{ cl.nombres }} {{ cl.apellidos }}</span>
-              <span class="documento">{{ cl.numero_documento }} · {{ cl.rol }}</span>
-            }
-          </div>
-          <div class="ficha-item">
-            <span class="etiqueta-mini">Precio total</span>
-            <span class="valor valor-cifra">S/ {{ ct.precio_total }}</span>
-          </div>
-          <div class="ficha-item">
-            <span class="etiqueta-mini">Inicial abonado</span>
-            <span class="valor valor-cifra">S/ {{ ct.inicial_abonado }}</span>
-          </div>
-        </div>
 
         <!-- Documentos de la venta -->
         <section class="bloque-docs">
@@ -481,34 +525,6 @@
           </div>
         } @else {
           @if (resumen(ct); as r) {
-
-            <!-- Tarjeta principal: saldo y avance -->
-            <section class="hero-saldo">
-              <div class="hero-top">
-                <div class="hero-bloque">
-                  <span class="hero-label">Saldo pendiente</span>
-                  <span class="hero-monto">S/ {{ r.saldoPendiente.toFixed(2) }}</span>
-                </div>
-                @if (r.proximaFecha) {
-                  <div class="hero-proximo">
-                    <span class="hero-label">Próximo pago</span>
-                    <span class="hero-fecha">{{ r.proximaFecha }}</span>
-                  </div>
-                }
-              </div>
-
-              <div class="progreso"
-                   role="progressbar"
-                   aria-valuemin="0"
-                   aria-valuemax="100"
-                   [attr.aria-valuenow]="((r.totalPagado / (r.totalPagado + r.saldoPendiente)) * 100 || 0).toFixed(0)">
-                <div class="progreso-barra" [style.width.%]="((r.totalPagado / (r.totalPagado + r.saldoPendiente)) * 100 || 0)"></div>
-              </div>
-              <div class="progreso-leyenda">
-                <span>Pagado: <strong>S/ {{ r.totalPagado.toFixed(2) }}</strong></span>
-                <span><strong>{{ ((r.totalPagado / (r.totalPagado + r.saldoPendiente)) * 100 || 0).toFixed(0) }}%</strong> completado</span>
-              </div>
-            </section>
 
             <!-- Indicadores -->
             <div class="resumen-grid">

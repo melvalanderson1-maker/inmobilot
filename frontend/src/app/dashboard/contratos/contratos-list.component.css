@@ -1201,39 +1201,6 @@ textarea {
   letter-spacing: 0.09em;
 }
 
-/* ---------- Ficha rápida ---------- */
-.ficha-rapida {
-  display: grid;
-  grid-template-columns: 0.8fr 1.5fr 1fr 1fr;
-  gap: 1px;
-  margin-bottom: 16px;
-  overflow: hidden;
-  background: var(--border);
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
-  box-shadow: var(--sh-sm);
-}
-
-.ficha-item {
-  min-width: 0;
-  min-height: 86px;
-  padding: 14px 16px;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  background: var(--surface);
-}
-
-.ficha-item .valor {
-  font-size: 13.5px;
-  font-weight: 700;
-  line-height: 1.35;
-}
-
-.valor-cifra {
-  font-variant-numeric: tabular-nums;
-}
-
 /* ---------- Documentos de la venta ---------- */
 .bloque-docs {
   margin-bottom: 16px;
@@ -1374,93 +1341,6 @@ textarea {
   gap: 8px;
 }
 
-/* =========================================================
-   HERO: SALDO + PROGRESO
-   ========================================================= */
-.hero-saldo {
-  margin-bottom: 12px;
-  padding: 22px;
-  color: #fff;
-  background:
-    radial-gradient(120% 140% at 100% 0%, rgba(96, 165, 250, 0.4) 0%, rgba(96, 165, 250, 0) 55%),
-    linear-gradient(135deg, #1e40af 0%, #172554 100%);
-  border-radius: var(--r-lg);
-  box-shadow: 0 10px 28px rgba(23, 37, 84, 0.3);
-}
-
-.hero-top {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 16px;
-  flex-wrap: wrap;
-}
-
-.hero-label {
-  display: block;
-  margin-bottom: 6px;
-  color: rgba(255, 255, 255, 0.72);
-  font-size: 11px;
-  font-weight: 650;
-  text-transform: uppercase;
-  letter-spacing: 0.09em;
-}
-
-.hero-monto {
-  display: block;
-  font-size: clamp(26px, 5vw, 36px);
-  font-weight: 780;
-  letter-spacing: -0.03em;
-  line-height: 1.1;
-  font-variant-numeric: tabular-nums;
-}
-
-.hero-proximo {
-  text-align: right;
-}
-
-.hero-fecha {
-  display: inline-block;
-  padding: 7px 12px;
-  border-radius: 9px;
-  background: rgba(255, 255, 255, 0.15);
-  font-size: 14px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-}
-
-.progreso {
-  height: 10px;
-  margin-top: 20px;
-  overflow: hidden;
-  background: rgba(255, 255, 255, 0.2);
-  border-radius: 999px;
-}
-
-.progreso-barra {
-  height: 100%;
-  min-width: 0;
-  max-width: 100%;
-  background: linear-gradient(90deg, #6ee7b7, #34d399);
-  border-radius: 999px;
-  transition: width 0.6s var(--ease);
-}
-
-.progreso-leyenda {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-  margin-top: 10px;
-  color: rgba(255, 255, 255, 0.85);
-  font-size: 12px;
-}
-
-.progreso-leyenda strong {
-  color: #fff;
-  font-weight: 750;
-  font-variant-numeric: tabular-nums;
-}
 
 /* =========================================================
    INDICADORES
@@ -3040,4 +2920,217 @@ textarea {
 /* Pantallas medianas: el panel ocupa todo el ancho, la tabla se desplaza dentro de su tarjeta */
 @media (max-width: 1180px) and (min-width: 701px) {
   .tabla-historial.hist-pro { min-width: 1000px; }
+}
+
+
+
+
+
+
+/* =========================================================
+   DRAWER: ENCABEZADO HORIZONTAL FIJO (título · datos · saldo)
+   ========================================================= */
+.drawer-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 14px 18px;
+  padding: 16px 20px 16px 24px;
+}
+
+.dh-titulo {
+  flex: none;
+  min-width: 150px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.dh-titulo .etiqueta-mini { margin-bottom: 0; }
+.dh-titulo h2 { margin: 2px 0 0; }
+.dh-titulo .drawer-subtitulo { margin-top: 10px; }
+
+/* ---------- Datos clave ---------- */
+.dh-datos {
+  flex: 1 1 480px;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(70px, 0.55fr) minmax(0, 1.9fr) minmax(0, 1fr) minmax(0, 1fr);
+  gap: 1px;
+  background: var(--border);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.dh-dato {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 3px;
+  padding: 10px 14px;
+  background: var(--surface-2);
+}
+
+.dh-lbl {
+  display: block;
+  color: var(--text-3);
+  font-size: 9.5px;
+  font-weight: 750;
+  text-transform: uppercase;
+  letter-spacing: 0.09em;
+}
+
+.dh-val {
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 720;
+  line-height: 1.25;
+}
+
+.dh-cifra {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.dh-lote .dh-val {
+  align-self: flex-start;
+  padding: 3px 9px;
+  border-radius: 7px;
+  background: var(--brand-soft);
+  color: var(--brand);
+  font-size: 13px;
+  font-weight: 750;
+  white-space: nowrap;
+}
+
+.dh-persona { display: block; min-width: 0; }
+
+.dh-persona + .dh-persona {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px dashed var(--border-strong);
+}
+
+.dh-nom {
+  display: block;
+  overflow: hidden;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 680;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dh-doc {
+  display: block;
+  margin-top: 1px;
+  color: var(--text-3);
+  font-size: 11px;
+  text-transform: capitalize;
+}
+
+/* ---------- Saldo y avance ---------- */
+.dh-saldo {
+  flex: none;
+  width: 262px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 7px;
+  padding: 10px 14px;
+  background: var(--brand-soft);
+  border: 1px solid var(--info-bd);
+  border-radius: 12px;
+}
+
+.dh-saldo-top {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.dh-saldo-monto {
+  display: block;
+  margin-top: 2px;
+  color: var(--brand);
+  font-size: 21px;
+  font-weight: 780;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.dh-pct {
+  padding: 3px 9px;
+  border: 1px solid var(--info-bd);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--brand);
+  font-size: 11.5px;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+
+.dh-barra {
+  height: 7px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+
+.dh-barra-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #34d399, #10b981);
+  transition: width 0.6s var(--ease);
+}
+
+.dh-saldo-pie {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  color: var(--text-3);
+  font-size: 11px;
+}
+
+.dh-saldo-pie strong {
+  color: var(--text);
+  font-weight: 720;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Saldo en cero: se pinta en verde */
+.dh-saldo.saldado {
+  background: var(--ok-bg);
+  border-color: var(--ok-bd);
+}
+.dh-saldo.saldado .dh-saldo-monto { color: var(--ok); }
+.dh-saldo.saldado .dh-pct { color: var(--ok); border-color: var(--ok-bd); }
+
+.dh-cerrar { flex: none; align-self: flex-start; }
+
+/* ---------- Pantallas medianas: título + saldo arriba, datos debajo ---------- */
+@media (max-width: 1180px) {
+  .drawer-header { padding: 14px 18px; }
+  .dh-titulo { order: 1; flex: 1 1 auto; }
+  .dh-saldo { order: 2; }
+  .dh-cerrar { order: 3; }
+  .dh-datos { order: 4; flex: 1 1 100%; }
+}
+
+/* ---------- Móvil ---------- */
+@media (max-width: 700px) {
+  .drawer-header { padding: 12px; gap: 10px; }
+  .dh-titulo { order: 1; }
+  .dh-cerrar { order: 2; }
+  .dh-saldo { order: 3; flex: 1 1 100%; width: 100%; }
+  .dh-datos { order: 4; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .dh-comp { order: -1; grid-column: 1 / -1; }
+  .dh-dato { padding: 9px 10px; }
+  .dh-val { font-size: 13px; }
 }

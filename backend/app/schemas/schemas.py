@@ -677,6 +677,8 @@ class PagoColaOut(BaseModel):
     factura_url: Optional[str] = None
     registrado_por_nombre: Optional[str] = None
     facturado_por_nombre: Optional[str] = None
+    validado_at: Optional[datetime] = None    # cuándo validó Caja (o ejecutó la devolución)
+    facturado_at: Optional[datetime] = None   # cuándo se emitió el comprobante / nota de crédito
     corregido_por_nombre: Optional[str] = None
     voucher_corregido_por_nombre: Optional[str] = None
     editado_por_nombre: Optional[str] = None

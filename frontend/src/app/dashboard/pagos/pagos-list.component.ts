@@ -172,6 +172,24 @@ export class PagosListComponent implements OnInit, OnDestroy {
     return this.api.apiUrl + relativa;
   }
 
+  /** Fecha y hora en Lima. El backend guarda UTC sin zona, por eso se le agrega la Z antes de convertir. */
+  momento(p: PagoCola, campo: 'created_at' | 'validado_at' | 'facturado_at'): string {
+    const v = (p as unknown as Record<string, string | null | undefined>)[campo];
+    if (!v) return '—';
+    const iso = /([zZ]|[+-]\d{2}:?\d{2})$/.test(v) ? v : v + 'Z';
+    const d = new Date(iso);
+    if (isNaN(d.getTime())) return '—';
+    return d.toLocaleString('es-PE', {
+      timeZone: 'America/Lima',
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    });
+  }
+
   claveFila(p: PagoCola): string {
     return `${p.origen ?? 'pago'}-${p.id}`;
   }

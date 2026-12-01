@@ -1,4 +1,4 @@
-import { DecimalPipe, SlicePipe, TitleCasePipe } from '@angular/common';
+import { DecimalPipe, TitleCasePipe } from '@angular/common';
 import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { FormsModule } from '@angular/forms';
@@ -36,7 +36,7 @@ interface DocTramite {
 @Component({
   selector: 'app-venta-detalle',
   standalone: true,
-  imports: [FormsModule, DecimalPipe, TitleCasePipe, SlicePipe],
+  imports: [FormsModule, DecimalPipe, TitleCasePipe],
   templateUrl: './venta-detalle.component.html',
   styleUrl: './venta-detalle.component.css',
 })
@@ -268,7 +268,9 @@ export class VentaDetalleComponent implements OnInit, OnDestroy {
   fmtFecha(f: string | null | undefined): string {
     if (!f) return '—';
     const [y, m, d] = String(f).slice(0, 10).split('-');
-    return d && m && y ? `${d}/${m}/${y}` : String(f);
+    const meses = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+    const mes = meses[Number(m) - 1];
+    return d && m && y && mes ? `${d} ${mes} ${y}` : String(f);
   }
 
   // ---------- Ciclo de vida ----------

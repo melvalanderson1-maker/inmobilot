@@ -4,48 +4,56 @@
   } @else if (!venta()) {
     <div class="vd-state">No se encontró la venta</div>
   } @else {
+    @if (venta(); as v) {
 
     <!-- ===================== ENCABEZADO ===================== -->
-    <header class="vd-header">
-      <button type="button" class="vd-back" (click)="volver()">
-        <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5l-5 5 5 5" /></svg>
-        Volver a contratos
-      </button>
+    <header class="vd-hero">
+      <div class="vd-hero-top">
+        <button type="button" class="vd-back" (click)="volver()">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 18l-6-6 6-6"/></svg>
+          Volver a contratos
+        </button>
+        <span class="vd-chip" [attr.data-estado]="v.estado">{{ etiquetaEstado(v.estado) }}</span>
+      </div>
 
-      <div class="vd-headline">
+      <div class="vd-hero-main">
         <div class="vd-title">
-          <span class="vd-eyebrow">Venta n.º {{ venta()!.id }}</span>
-          <h1>Lote {{ venta()!.lote?.codigo }}</h1>
+          <span class="vd-eyebrow">Venta n.º {{ v.id }}</span>
+          <h1>Lote {{ v.lote?.codigo }}</h1>
           <p class="vd-sub">
-            @if (venta()!.lote?.manzana_nombre) { <span>Mz. {{ venta()!.lote?.manzana_nombre }}</span> }
-            <span>{{ venta()!.lote?.area_m2 }} m²</span>
-            <span>{{ venta()!.forma_pago === 'contado' ? 'Al contado' : 'Crédito directo' }}</span>
-            <span>{{ venta()!.clientes.length }} {{ venta()!.clientes.length === 1 ? 'comprador' : 'compradores' }}</span>
+            @if (v.lote?.manzana_nombre) { <span>Mz. {{ v.lote?.manzana_nombre }}</span> }
+            <span>{{ v.lote?.area_m2 }} m²</span>
+            <span>{{ v.forma_pago === 'contado' ? 'Al contado' : 'Crédito directo' }}</span>
+            <span>{{ v.clientes.length }} {{ v.clientes.length === 1 ? 'comprador' : 'compradores' }}</span>
           </p>
         </div>
 
-        <div class="vd-headline-side">
-          <span class="vd-chip" [attr.data-estado]="venta()!.estado">{{ etiquetaEstado(venta()!.estado) }}</span>
-          <div class="vd-price">
-            <span>Precio total</span>
-            <strong>S/ {{ venta()!.precio_total | number:'1.2-2' }}</strong>
-          </div>
+        <div class="vd-price">
+          <span>Precio total</span>
+          <strong>S/ {{ v.precio_total | number:'1.2-2' }}</strong>
         </div>
       </div>
 
       @if (anulada()) {
         <div class="vd-banner" role="alert">
-          Esta venta está {{ etiquetaEstado(venta()!.estado).toLowerCase() }}. Ya no admite cambios en el trámite.
-          @if (venta()!.motivo_desistimiento) {
-            <br />Motivo del desistimiento: {{ venta()!.motivo_desistimiento }}
+          Esta venta está {{ etiquetaEstado(v.estado).toLowerCase() }}. Ya no admite cambios en el trámite.
+          @if (v.motivo_desistimiento) {
+            <br />Motivo del desistimiento: {{ v.motivo_desistimiento }}
           }
         </div>
       } @else {
-        <ol class="vd-timeline" aria-label="Avance del trámite">
+        <ol class="vd-steps" aria-label="Avance del trámite">
           @for (p of pasos(); track p.etiqueta; let i = $index) {
-            <li class="vd-tl-item" [attr.data-estado]="p.estado">
-              <span class="vd-tl-dot">{{ p.estado === 'hecho' ? '✓' : i + 1 }}</span>
-              <span class="vd-tl-label">{{ p.etiqueta }}</span>
+            <li class="vd-step" [attr.data-estado]="p.estado">
+              <span class="vd-dot">
+                @if (p.estado === 'hecho') {
+                  <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+                } @else { {{ i + 1 }} }
+              </span>
+              <div class="vd-step-body">
+                <strong class="vd-step-title">{{ p.etiqueta }}</strong>
+                <span class="vd-step-state">{{ p.estado === 'hecho' ? 'Completado' : (p.estado === 'actual' ? 'En curso' : 'Pendiente') }}</span>
+              </div>
             </li>
           }
         </ol>
@@ -54,12 +62,7 @@
 
     <!-- ===================== INDICADORES ===================== -->
     <section class="vd-kpis" aria-label="Indicadores de la venta">
-      <div class="vd-kpi">
-        <span>Precio total</span>
-        <strong>S/ {{ venta()!.precio_total | number:'1.2-2' }}</strong>
-      </div>
-
-      @if (venta()!.forma_pago === 'contado') {
+      @if (v.forma_pago === 'contado') {
         <div class="vd-kpi">
           <span>Total pagado</span>
           <strong>S/ {{ totalPagado() | number:'1.2-2' }}</strong>
@@ -68,11 +71,13 @@
         <div class="vd-kpi is-key">
           <span>Saldo por cobrar</span>
           <strong>S/ {{ saldo() | number:'1.2-2' }}</strong>
+          <small>Pendiente de validación y cobro</small>
         </div>
       } @else {
         <div class="vd-kpi">
           <span>Inicial</span>
-          <strong>S/ {{ venta()!.datos_credito?.inicial_monto | number:'1.2-2' }}</strong>
+          <strong>S/ {{ v.datos_credito?.inicial_monto | number:'1.2-2' }}</strong>
+          <small>Pago inicial del crédito</small>
         </div>
         <div class="vd-kpi">
           <span>Cobrado</span>
@@ -100,17 +105,21 @@
             </div>
           </header>
 
-          <ol class="vd-flow">
+          <ol class="vd-steps">
             <!-- 1 generar -->
-            <li class="vd-flow-item" [class.is-done]="!!venta()!.documento_generado_url">
-              <span class="vd-flow-dot">{{ venta()!.documento_generado_url ? '✓' : '1' }}</span>
-              <div class="vd-flow-body">
-                <strong>Generar {{ nombreDocumento() }}</strong>
-                <span class="vd-muted">{{ venta()!.documento_generado_url ? 'Documento listo para imprimir y firmar.' : 'Aún no se ha generado.' }}</span>
+            <li class="vd-step" [attr.data-estado]="v.documento_generado_url ? 'hecho' : 'actual'">
+              <span class="vd-dot">
+                @if (v.documento_generado_url) {
+                  <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+                } @else { 1 }
+              </span>
+              <div class="vd-step-body">
+                <strong class="vd-step-title">Generar {{ nombreDocumento() }}</strong>
+                <span class="vd-step-text">{{ v.documento_generado_url ? 'Documento listo para imprimir y firmar.' : 'Aún no se ha generado.' }}</span>
 
-                @if (!venta()!.documento_generado_url) {
+                @if (!v.documento_generado_url) {
                   <div class="vd-firmante" role="radiogroup" aria-label="Quién firma por la empresa">
-                    <span class="vd-muted">Firma por la empresa</span>
+                    <span class="vd-step-text">Firma por la empresa</span>
                     <div class="vd-seg">
                       <button type="button" role="radio" class="vd-btn vd-btn-sm"
                               [attr.aria-checked]="firmante() === 'gerente'"
@@ -126,9 +135,12 @@
                   </div>
                 }
 
-                <div class="vd-actions">
-                  @if (venta()!.documento_generado_url) {
-                    <a class="vd-btn vd-btn-ghost vd-btn-sm" [href]="venta()!.documento_generado_url!" target="_blank" rel="noopener">Ver documento ↗</a>
+                <div class="vd-step-actions">
+                  @if (v.documento_generado_url) {
+                    <a class="vd-btn vd-btn-ghost vd-btn-sm" [href]="v.documento_generado_url!" target="_blank" rel="noopener">
+                      Ver documento
+                      <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9"/></svg>
+                    </a>
                   } @else {
                     <button type="button" class="vd-btn vd-btn-primary vd-btn-sm" (click)="generarDocumento()" [disabled]="procesando() || anulada()">
                       {{ procesando() ? 'Generando...' : 'Generar ' + nombreDocumento() }}
@@ -137,29 +149,37 @@
                   <label class="vd-btn vd-btn-ghost vd-btn-sm" [class.is-disabled]="subiendoManual() || anulada()"
                          title="Sube un documento que ya existe; no se genera uno nuevo">
                     <input type="file" accept="image/jpeg,image/png,application/pdf" (change)="onDocumentoManualSeleccionado($event)" [disabled]="subiendoManual() || anulada()" hidden />
-                    {{ subiendoManual() ? 'Subiendo...' : (venta()!.documento_generado_url ? 'Reemplazar con mi archivo' : 'Subir ' + nombreDocumento() + ' (ya hecho)') }}
+                    {{ subiendoManual() ? 'Subiendo...' : (v.documento_generado_url ? 'Reemplazar con mi archivo' : 'Subir ' + nombreDocumento() + ' (ya hecho)') }}
                   </label>
                 </div>
               </div>
             </li>
 
             <!-- 2 firmado -->
-            <li class="vd-flow-item" [class.is-done]="!!venta()!.documento_firmado_url" [class.is-locked]="!venta()!.documento_generado_url">
-              <span class="vd-flow-dot">{{ venta()!.documento_firmado_url ? '✓' : '2' }}</span>
-              <div class="vd-flow-body">
-                <strong>Documento firmado</strong>
-                <span class="vd-muted">{{ venta()!.documento_firmado_url ? 'El documento firmado ya fue subido.' : 'Sube el documento con las firmas (JPG, PNG o PDF).' }}</span>
-                @if (venta()!.documento_generado_url) {
-                  <div class="vd-actions">
-                    @if (venta()!.documento_firmado_url) {
-                      <a class="vd-btn vd-btn-ghost vd-btn-sm" [href]="venta()!.documento_firmado_url!" target="_blank" rel="noopener">Ver firmado ↗</a>
+            <li class="vd-step" [class.is-locked]="!v.documento_generado_url"
+                [attr.data-estado]="v.documento_firmado_url ? 'hecho' : (v.documento_generado_url ? 'actual' : 'pendiente')">
+              <span class="vd-dot">
+                @if (v.documento_firmado_url) {
+                  <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+                } @else { 2 }
+              </span>
+              <div class="vd-step-body">
+                <strong class="vd-step-title">Documento firmado</strong>
+                <span class="vd-step-text">{{ v.documento_firmado_url ? 'El documento firmado ya fue subido.' : 'Sube el documento con las firmas (JPG, PNG o PDF).' }}</span>
+                @if (v.documento_generado_url) {
+                  <div class="vd-step-actions">
+                    @if (v.documento_firmado_url) {
+                      <a class="vd-btn vd-btn-ghost vd-btn-sm" [href]="v.documento_firmado_url!" target="_blank" rel="noopener">
+                        Ver firmado
+                        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9"/></svg>
+                      </a>
                     }
                     <label class="vd-btn vd-btn-sm"
-                           [class.vd-btn-primary]="!venta()!.documento_firmado_url"
-                           [class.vd-btn-ghost]="!!venta()!.documento_firmado_url"
+                           [class.vd-btn-primary]="!v.documento_firmado_url"
+                           [class.vd-btn-ghost]="!!v.documento_firmado_url"
                            [class.is-disabled]="subiendoFirmado() || anulada()">
                       <input type="file" accept="image/jpeg,image/png,application/pdf" (change)="onDocumentoFirmadoSeleccionado($event)" [disabled]="subiendoFirmado() || anulada()" hidden />
-                      {{ subiendoFirmado() ? 'Subiendo...' : (venta()!.documento_firmado_url ? 'Reemplazar archivo' : 'Subir documento firmado') }}
+                      {{ subiendoFirmado() ? 'Subiendo...' : (v.documento_firmado_url ? 'Reemplazar archivo' : 'Subir documento firmado') }}
                     </label>
                   </div>
                 }
@@ -167,13 +187,17 @@
             </li>
 
             <!-- 3 registrar -->
-            <li class="vd-flow-item" [class.is-done]="!!venta()!.id_contrato">
-              <span class="vd-flow-dot">{{ venta()!.id_contrato ? '✓' : '3' }}</span>
-              <div class="vd-flow-body">
-                <strong>Registrar en Contratos</strong>
-                <span class="vd-muted">{{ venta()!.id_contrato ? 'Ya está registrado. El lote figura como vendido.' : 'Al registrarlo, el lote pasará a vendido.' }}</span>
-                @if (!venta()!.id_contrato) {
-                  <div class="vd-actions">
+            <li class="vd-step" [attr.data-estado]="v.id_contrato ? 'hecho' : (v.documento_firmado_url ? 'actual' : 'pendiente')">
+              <span class="vd-dot">
+                @if (v.id_contrato) {
+                  <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+                } @else { 3 }
+              </span>
+              <div class="vd-step-body">
+                <strong class="vd-step-title">Registrar en Contratos</strong>
+                <span class="vd-step-text">{{ v.id_contrato ? 'Ya está registrado. El lote figura como vendido.' : 'Al registrarlo, el lote pasará a vendido.' }}</span>
+                @if (!v.id_contrato) {
+                  <div class="vd-step-actions">
                     <button type="button" class="vd-btn vd-btn-primary vd-btn-sm" (click)="registrarContrato()" [disabled]="procesando() || anulada()">
                       {{ procesando() ? 'Registrando...' : 'Registrar en Contratos' }}
                     </button>
@@ -181,43 +205,126 @@
                 }
               </div>
             </li>
+
+            <!-- 4 escritura -->
+            <li class="vd-step" [class.is-locked]="!v.documento_firmado_url"
+                [attr.data-estado]="v.escritura_url ? 'hecho' : (v.documento_firmado_url ? 'actual' : 'pendiente')">
+              <span class="vd-dot">
+                @if (v.escritura_url) {
+                  <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+                } @else { 4 }
+              </span>
+              <div class="vd-step-body">
+                <strong class="vd-step-title">Escritura pública</strong>
+                <span class="vd-step-text">{{ v.escritura_url ? 'Subida' : (v.documento_firmado_url ? 'Pendiente de subir' : 'Disponible al subir el documento firmado.') }}</span>
+                @if (v.documento_firmado_url) {
+                  <div class="vd-step-actions">
+                    @if (v.escritura_url) {
+                      <a class="vd-btn vd-btn-ghost vd-btn-sm" [href]="v.escritura_url!" target="_blank" rel="noopener">
+                        Ver
+                        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9"/></svg>
+                      </a>
+                    }
+                    <label class="vd-btn vd-btn-sm" [class.vd-btn-primary]="!v.escritura_url" [class.vd-btn-ghost]="!!v.escritura_url" [class.is-disabled]="subiendoLegal() !== null || anulada()">
+                      <input type="file" accept="image/jpeg,image/png,application/pdf" (change)="onDocumentoLegalSeleccionado($event, 'escritura')" [disabled]="subiendoLegal() !== null || anulada()" hidden />
+                      {{ subiendoLegal() === 'escritura' ? 'Subiendo...' : (v.escritura_url ? 'Reemplazar' : 'Subir escritura') }}
+                    </label>
+                  </div>
+                }
+              </div>
+            </li>
+
+            <!-- 5 título -->
+            <li class="vd-step" [class.is-locked]="!v.documento_firmado_url"
+                [attr.data-estado]="v.titulo_url ? 'hecho' : (v.escritura_url ? 'actual' : 'pendiente')">
+              <span class="vd-dot">
+                @if (v.titulo_url) {
+                  <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+                } @else { 5 }
+              </span>
+              <div class="vd-step-body">
+                <strong class="vd-step-title">Título de propiedad</strong>
+                <span class="vd-step-text">{{ v.titulo_url ? 'Subido' : (v.documento_firmado_url ? 'Pendiente de subir' : 'Disponible al subir el documento firmado.') }}</span>
+                @if (v.documento_firmado_url) {
+                  <div class="vd-step-actions">
+                    @if (v.titulo_url) {
+                      <a class="vd-btn vd-btn-ghost vd-btn-sm" [href]="v.titulo_url!" target="_blank" rel="noopener">
+                        Ver
+                        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9"/></svg>
+                      </a>
+                    }
+                    <label class="vd-btn vd-btn-sm" [class.vd-btn-primary]="!v.titulo_url" [class.vd-btn-ghost]="!!v.titulo_url" [class.is-disabled]="subiendoLegal() !== null || anulada()">
+                      <input type="file" accept="image/jpeg,image/png,application/pdf" (change)="onDocumentoLegalSeleccionado($event, 'titulo')" [disabled]="subiendoLegal() !== null || anulada()" hidden />
+                      {{ subiendoLegal() === 'titulo' ? 'Subiendo...' : (v.titulo_url ? 'Reemplazar' : 'Subir título') }}
+                    </label>
+                  </div>
+                }
+              </div>
+            </li>
           </ol>
+        </section>
 
-          @if (venta()!.documento_firmado_url) {
-            <div class="vd-docs">
-              <div class="vd-doc-row" [class.is-done]="!!venta()!.escritura_url">
-                <div class="vd-doc-name">
-                  <strong>Escritura pública</strong>
-                  <span class="vd-muted">{{ venta()!.escritura_url ? 'Subida' : 'Pendiente de subir' }}</span>
-                </div>
-                <div class="vd-doc-btns">
-                  @if (venta()!.escritura_url) {
-                    <a class="vd-btn vd-btn-ghost vd-btn-sm" [href]="venta()!.escritura_url!" target="_blank" rel="noopener">Ver ↗</a>
-                  }
-                  <label class="vd-btn vd-btn-sm" [class.vd-btn-primary]="!venta()!.escritura_url" [class.vd-btn-ghost]="!!venta()!.escritura_url" [class.is-disabled]="subiendoLegal() !== null || anulada()">
-                    <input type="file" accept="image/jpeg,image/png,application/pdf" (change)="onDocumentoLegalSeleccionado($event, 'escritura')" [disabled]="subiendoLegal() !== null || anulada()" hidden />
-                    {{ subiendoLegal() === 'escritura' ? 'Subiendo...' : (venta()!.escritura_url ? 'Reemplazar' : 'Subir escritura') }}
-                  </label>
-                </div>
-              </div>
-
-              <div class="vd-doc-row" [class.is-done]="!!venta()!.titulo_url">
-                <div class="vd-doc-name">
-                  <strong>Título de propiedad</strong>
-                  <span class="vd-muted">{{ venta()!.titulo_url ? 'Subido' : 'Pendiente de subir' }}</span>
-                </div>
-                <div class="vd-doc-btns">
-                  @if (venta()!.titulo_url) {
-                    <a class="vd-btn vd-btn-ghost vd-btn-sm" [href]="venta()!.titulo_url!" target="_blank" rel="noopener">Ver ↗</a>
-                  }
-                  <label class="vd-btn vd-btn-sm" [class.vd-btn-primary]="!venta()!.titulo_url" [class.vd-btn-ghost]="!!venta()!.titulo_url" [class.is-disabled]="subiendoLegal() !== null || anulada()">
-                    <input type="file" accept="image/jpeg,image/png,application/pdf" (change)="onDocumentoLegalSeleccionado($event, 'titulo')" [disabled]="subiendoLegal() !== null || anulada()" hidden />
-                    {{ subiendoLegal() === 'titulo' ? 'Subiendo...' : (venta()!.titulo_url ? 'Reemplazar' : 'Subir título') }}
-                  </label>
-                </div>
-              </div>
+        <!-- UBICACIÓN FÍSICA -->
+        <section class="vd-card">
+          <header class="vd-card-head">
+            <div>
+              <h2>Ubicación física de documentos</h2>
+              <p>Dónde está cada documento y en qué punto del trámite va.</p>
             </div>
-          }
+          </header>
+
+          <ol class="vd-steps">
+            @for (d of documentos(); track d.tipo; let i = $index) {
+              <li class="vd-step" [class.is-locked]="!d.actual"
+                  [attr.data-estado]="d.actual?.estado_tramite === 'concretado' ? 'hecho' : (d.actual?.estado_tramite === 'en_proceso' ? 'actual' : 'pendiente')">
+                <span class="vd-dot">
+                  @if (d.actual?.estado_tramite === 'concretado') {
+                    <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+                  } @else { {{ i + 1 }} }
+                </span>
+
+                <div class="vd-step-body">
+                  <strong class="vd-step-title">{{ d.etiqueta }}</strong>
+
+                  @if (d.actual; as a) {
+                    <span class="vd-pill" [attr.data-tramite]="a.estado_tramite">{{ etiquetaTramite(a.estado_tramite) }}</span>
+                    <span class="vd-step-text">
+                      {{ etiquetaUbicacion(a.ubicacion) }}@if (a.notaria_nombre) { · {{ a.notaria_nombre }} }@if (a.numero_tramite) { · Trám. {{ a.numero_tramite }} }
+                    </span>
+
+                    <div class="vd-step-actions">
+                      <div class="vd-seg" role="group" aria-label="Estado del trámite">
+                        @for (e of estadosTramite; track e.valor) {
+                          <button type="button" class="vd-btn vd-btn-sm"
+                                  [class.vd-btn-primary]="a.estado_tramite === e.valor"
+                                  [class.vd-btn-ghost]="a.estado_tramite !== e.valor"
+                                  [disabled]="procesando() || anulada()"
+                                  (click)="cambiarTramite(d.tipo, e.valor)">{{ e.etiqueta }}</button>
+                        }
+                      </div>
+                      <button type="button" class="vd-btn vd-btn-ghost vd-btn-sm" (click)="ubicarDocumento(d.tipo)" [disabled]="anulada()">Mover</button>
+                    </div>
+                  } @else {
+                    <span class="vd-step-text">Sin ubicar todavía</span>
+                    <div class="vd-step-actions">
+                      <button type="button" class="vd-btn vd-btn-primary vd-btn-sm" (click)="ubicarDocumento(d.tipo)" [disabled]="anulada()">Ubicar documento</button>
+                    </div>
+                  }
+
+                  @if (d.historial.length > 1) {
+                    <details class="vd-hist">
+                      <summary>Historial ({{ d.historial.length }})</summary>
+                      <ul>
+                        @for (h of d.historial; track h.id) {
+                          <li><span>{{ fmtFecha(h.created_at) }}</span>{{ etiquetaUbicacion(h.ubicacion) }} · {{ etiquetaTramite(h.estado_tramite) }}</li>
+                        }
+                      </ul>
+                    </details>
+                  }
+                </div>
+              </li>
+            }
+          </ol>
         </section>
 
         <!-- CRONOGRAMA -->
@@ -228,8 +335,11 @@
                 <h2>Cronograma de pagos</h2>
                 <p>{{ cuotasPagadas() }} de {{ cronogramaPagos().length }} cuotas pagadas</p>
               </div>
-              @if (venta()!.id_contrato) {
-                <button type="button" class="vd-btn vd-btn-ghost vd-btn-sm" (click)="verCronogramaYPagos()">Ver pagos →</button>
+              @if (v.id_contrato) {
+                <button type="button" class="vd-btn vd-btn-ghost vd-btn-sm" (click)="verCronogramaYPagos()">
+                  Ver pagos
+                  <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+                </button>
               }
             </header>
 
@@ -240,13 +350,12 @@
               Cobrado S/ {{ totalCobrado() | number:'1.2-2' }} de S/ {{ totalCronograma() | number:'1.2-2' }}
             </p>
 
-            <!-- Pagos del cliente -->
             <h3 class="vd-sub-title">
               {{ cronogramaMensual().length > 0 ? 'Cronograma anual' : 'Cuotas' }}
               <small>· los {{ filasPago().length }} pagos que hace el cliente</small>
             </h3>
-            <div class="vd-ledger-wrap">
-              <table class="vd-ledger">
+            <div class="vd-ledger-wrap vd-ledger-wrap--cards">
+              <table class="vd-ledger vd-ledger--cards">
                 <thead>
                   <tr>
                     <th class="c-n">Nro</th>
@@ -261,33 +370,32 @@
                 <tbody>
                   @for (f of filasPago(); track f.c.id) {
                     <tr>
-                      <td class="c-n">{{ f.c.numero_pago ?? f.c.numero_cuota }}</td>
-                      <td>{{ fmtFecha(f.c.fecha_pago_programada) }}</td>
-                      <td class="num">{{ f.capital | number:'1.2-2' }}</td>
-                      <td class="num">{{ f.amortizacion | number:'1.2-2' }}</td>
-                      <td class="num">{{ f.acumulado | number:'1.2-2' }}</td>
-                      <td class="num"><strong>{{ f.cuota | number:'1.2-2' }}</strong></td>
-                      <td><span class="vd-mini" [attr.data-cuota]="f.c.estado">{{ f.c.estado | titlecase }}</span></td>
+                      <td class="c-n" data-label="Nro">{{ f.c.numero_pago ?? f.c.numero_cuota }}</td>
+                      <td data-label="Fecha de pago">{{ fmtFecha(f.c.fecha_pago_programada) }}</td>
+                      <td class="num" data-label="Capital">{{ f.capital | number:'1.2-2' }}</td>
+                      <td class="num" data-label="Amortización">{{ f.amortizacion | number:'1.2-2' }}</td>
+                      <td class="num" data-label="Interés">{{ f.acumulado | number:'1.2-2' }}</td>
+                      <td class="num" data-label="Cuota"><strong>{{ f.cuota | number:'1.2-2' }}</strong></td>
+                      <td data-label="Estado"><span class="vd-mini" [attr.data-cuota]="f.c.estado">{{ f.c.estado | titlecase }}</span></td>
                     </tr>
                   }
                 </tbody>
                 <tfoot>
                   <tr>
-                    <td colspan="3">Totales</td>
-                    <td class="num">{{ totalesCronograma().amortizacion | number:'1.2-2' }}</td>
-                    <td class="num">{{ totalesCronograma().interes | number:'1.2-2' }}</td>
-                    <td class="num">{{ totalesCronograma().cuota | number:'1.2-2' }}</td>
-                    <td></td>
+                    <td colspan="3" class="tf-label">Totales</td>
+                    <td class="num" data-label="Amortización">{{ totalesCronograma().amortizacion | number:'1.2-2' }}</td>
+                    <td class="num" data-label="Interés">{{ totalesCronograma().interes | number:'1.2-2' }}</td>
+                    <td class="num" data-label="Cuota">{{ totalesCronograma().cuota | number:'1.2-2' }}</td>
+                    <td class="tf-vacio"></td>
                   </tr>
                 </tfoot>
               </table>
             </div>
 
-            <!-- Detalle mensual (pago anual) -->
             @if (cronogramaMensual().length > 0) {
               <h3 class="vd-sub-title">
                 Detalle mensual
-                <small>· el interés mes a mes; las filas azules son las fechas de pago</small>
+                <small>· el interés mes a mes; las filas resaltadas son las fechas de pago</small>
               </h3>
               <div class="vd-ledger-wrap vd-ledger-tall">
                 <table class="vd-ledger">
@@ -329,61 +437,6 @@
             }
           </section>
         }
-
-        <!-- UBICACIÓN FÍSICA -->
-        <section class="vd-card">
-          <header class="vd-card-head">
-            <div>
-              <h2>Ubicación física de documentos</h2>
-              <p>Dónde está cada documento y en qué punto del trámite va.</p>
-            </div>
-          </header>
-
-          <ul class="vd-dt-list">
-            @for (d of documentos(); track d.tipo) {
-              <li class="vd-dt" [attr.data-tramite]="d.actual?.estado_tramite ?? 'sin_ubicar'">
-                <div class="vd-dt-main">
-                  <strong>{{ d.etiqueta }}</strong>
-                  @if (d.actual; as a) {
-                    <span>
-                      {{ etiquetaUbicacion(a.ubicacion) }}@if (a.notaria_nombre) { · {{ a.notaria_nombre }} }@if (a.numero_tramite) { · Trám. {{ a.numero_tramite }} }
-                    </span>
-                  } @else {
-                    <span class="vd-muted">Sin ubicar todavía</span>
-                  }
-                </div>
-
-                <div class="vd-dt-actions">
-                  @if (d.actual; as a) {
-                    <div class="vd-seg" role="group" aria-label="Estado del trámite">
-                      @for (e of estadosTramite; track e.valor) {
-                        <button type="button" class="vd-btn vd-btn-sm"
-                                [class.vd-btn-primary]="a.estado_tramite === e.valor"
-                                [class.vd-btn-ghost]="a.estado_tramite !== e.valor"
-                                [disabled]="procesando() || anulada()"
-                                (click)="cambiarTramite(d.tipo, e.valor)">{{ e.etiqueta }}</button>
-                      }
-                    </div>
-                    <button type="button" class="vd-btn vd-btn-ghost vd-btn-sm" (click)="ubicarDocumento(d.tipo)" [disabled]="anulada()">Mover</button>
-                  } @else {
-                    <button type="button" class="vd-btn vd-btn-primary vd-btn-sm" (click)="ubicarDocumento(d.tipo)" [disabled]="anulada()">Ubicar documento</button>
-                  }
-                </div>
-
-                @if (d.historial.length > 1) {
-                  <details class="vd-dt-hist">
-                    <summary>Historial ({{ d.historial.length }})</summary>
-                    <ul>
-                      @for (h of d.historial; track h.id) {
-                        <li>{{ h.created_at | slice:0:10 }} · {{ etiquetaUbicacion(h.ubicacion) }} · {{ etiquetaTramite(h.estado_tramite) }}</li>
-                      }
-                    </ul>
-                  </details>
-                }
-              </li>
-            }
-          </ul>
-        </section>
       </div>
 
       <!-- ===================== LATERAL ===================== -->
@@ -395,10 +448,10 @@
 
           <div class="vd-total">
             <span>Precio total</span>
-            <strong>S/ {{ venta()!.precio_total | number:'1.2-2' }}</strong>
+            <strong>S/ {{ v.precio_total | number:'1.2-2' }}</strong>
           </div>
 
-          @if (venta()!.forma_pago === 'contado') {
+          @if (v.forma_pago === 'contado') {
             <div class="vd-progress" role="progressbar" [attr.aria-valuenow]="porcentajePagado()" aria-valuemin="0" aria-valuemax="100" aria-label="Porcentaje pagado">
               <span [style.width.%]="porcentajePagado()"></span>
             </div>
@@ -407,7 +460,7 @@
             @if (pagosPrevios().length > 0) {
               <ul class="vd-pays">
                 @for (p of pagosPrevios(); track $index) {
-                  <li><span>{{ p.fecha }}</span><strong>S/ {{ p.monto | number:'1.2-2' }}</strong></li>
+                  <li><span>{{ fmtFecha(p.fecha) }}</span><strong>S/ {{ p.monto | number:'1.2-2' }}</strong></li>
                 }
               </ul>
             }
@@ -415,12 +468,12 @@
               <div><dt>Total pagado</dt><dd>S/ {{ totalPagado() | number:'1.2-2' }}</dd></div>
               <div class="is-strong"><dt>Saldo por cobrar</dt><dd>S/ {{ saldo() | number:'1.2-2' }}</dd></div>
 
-              @if (venta()!.fecha_limite_saldo) {
-                <div><dt>Fecha límite del saldo</dt><dd>{{ fmtFecha(venta()!.fecha_limite_saldo) }}</dd></div>
+              @if (v.fecha_limite_saldo) {
+                <div><dt>Fecha límite del saldo</dt><dd>{{ fmtFecha(v.fecha_limite_saldo) }}</dd></div>
               }
             </dl>
           } @else {
-            @if (venta()!.datos_credito; as dc) {
+            @if (v.datos_credito; as dc) {
               <dl class="vd-lines">
                 <div><dt>Inicial</dt><dd>S/ {{ dc.inicial_monto | number:'1.2-2' }}</dd></div>
                 @if (plazoMeses() !== null) {
@@ -447,7 +500,7 @@
         <section class="vd-card">
           <h2 class="vd-side-title">Compradores</h2>
           <ul class="vd-people">
-            @for (c of venta()!.clientes; track c.id_cliente) {
+            @for (c of v.clientes; track c.id_cliente) {
               <li class="vd-person">
                 <span class="vd-avatar" aria-hidden="true">{{ c.nombres.charAt(0) }}</span>
                 <div class="vd-person-info">
@@ -464,19 +517,22 @@
         <section class="vd-card">
           <h2 class="vd-side-title">Lote</h2>
           <dl class="vd-lines">
-            <div><dt>Manzana</dt><dd>{{ venta()!.lote?.manzana_nombre || '—' }}</dd></div>
-            <div><dt>Lote</dt><dd>{{ venta()!.lote?.codigo }}</dd></div>
-            <div><dt>Partida</dt><dd>{{ venta()!.lote?.partida_registral || '—' }}</dd></div>
-            <div><dt>Área</dt><dd>{{ venta()!.lote?.area_m2 }} m²</dd></div>
-            @if (venta()!.lote?.perimetro) {
-              <div><dt>Perímetro</dt><dd>{{ venta()!.lote?.perimetro }} m</dd></div>
+            <div><dt>Manzana</dt><dd>{{ v.lote?.manzana_nombre || '—' }}</dd></div>
+            <div><dt>Lote</dt><dd>{{ v.lote?.codigo }}</dd></div>
+            <div><dt>Partida</dt><dd>{{ v.lote?.partida_registral || '—' }}</dd></div>
+            <div><dt>Área</dt><dd>{{ v.lote?.area_m2 }} m²</dd></div>
+            @if (v.lote?.perimetro) {
+              <div><dt>Perímetro</dt><dd>{{ v.lote?.perimetro }} m</dd></div>
             }
-            @if (venta()!.lote?.frontis) {
-              <div><dt>Frontis</dt><dd>{{ venta()!.lote?.frontis }}</dd></div>
+            @if (v.lote?.frontis) {
+              <div><dt>Frontis</dt><dd>{{ v.lote?.frontis }}</dd></div>
             }
           </dl>
-          @if (venta()!.lote?.sunarp_url) {
-            <a class="vd-btn vd-btn-ghost vd-btn-sm vd-btn-block" [href]="venta()!.lote!.sunarp_url!" target="_blank" rel="noopener">Ver partida registral ↗</a>
+          @if (v.lote?.sunarp_url) {
+            <a class="vd-btn vd-btn-ghost vd-btn-sm vd-btn-block" [href]="v.lote!.sunarp_url!" target="_blank" rel="noopener">
+              Ver partida registral
+              <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9"/></svg>
+            </a>
           }
         </section>
 
@@ -484,20 +540,24 @@
           <section class="vd-card">
             <h2 class="vd-side-title">Desistimiento</h2>
             <p class="vd-muted">Si el cliente ya no continúa: se cancela la venta, se anula el contrato y el lote vuelve a libre. Solo es posible si Caja aún no validó ningún pago.</p>
-            <button type="button" class="vd-btn vd-btn-ghost vd-btn-sm vd-btn-block" (click)="abrirDesistir()" [disabled]="procesando()">Desistir de la venta</button>
+            <button type="button" class="vd-btn vd-btn-danger vd-btn-sm vd-btn-block" (click)="abrirDesistir()" [disabled]="procesando()">Desistir de la venta</button>
           </section>
         }
 
-        <!-- ORIGEN -->
-        @if (venta()!.id_separacion) {
+        @if (v.id_separacion) {
           <section class="vd-card">
             <h2 class="vd-side-title">Origen</h2>
-            <p class="vd-muted">Esta venta nació de la separación n.º {{ venta()!.id_separacion }}.</p>
-            <button type="button" class="vd-btn vd-btn-ghost vd-btn-sm vd-btn-block" (click)="verSeparacion()">Ver separación →</button>
+            <p class="vd-muted">Esta venta nació de la separación n.º {{ v.id_separacion }}.</p>
+            <button type="button" class="vd-btn vd-btn-ghost vd-btn-sm vd-btn-block" (click)="verSeparacion()">
+              Ver separación
+              <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+            </button>
           </section>
         }
       </aside>
     </div>
+
+    }
   }
 </div>
 
@@ -507,7 +567,9 @@
     <div class="vd-modal" role="dialog" aria-modal="true" aria-labelledby="vd-modal-title" (click)="$event.stopPropagation()">
       <div class="vd-modal-head">
         <h2 id="vd-modal-title">Registrar ubicación del documento</h2>
-        <button type="button" class="vd-close" (click)="mostrarUbicacion.set(false)" aria-label="Cerrar">×</button>
+        <button type="button" class="vd-close" (click)="mostrarUbicacion.set(false)" aria-label="Cerrar">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
       </div>
       <div class="vd-modal-body">
         <label class="vd-field">
@@ -560,14 +622,15 @@
   </div>
 }
 
-
-
+<!-- ===================== MODAL DESISTIR ===================== -->
 @if (mostrarDesistir()) {
   <div class="vd-overlay" (click)="mostrarDesistir.set(false)">
     <div class="vd-modal" role="dialog" aria-modal="true" aria-labelledby="vd-desistir-title" (click)="$event.stopPropagation()">
       <div class="vd-modal-head">
         <h2 id="vd-desistir-title">Desistir de la venta</h2>
-        <button type="button" class="vd-close" (click)="mostrarDesistir.set(false)" aria-label="Cerrar">×</button>
+        <button type="button" class="vd-close" (click)="mostrarDesistir.set(false)" aria-label="Cerrar">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
       </div>
       <div class="vd-modal-body">
         <p class="vd-muted">Se cancelará la venta, se anulará el contrato y la separación, y el lote volverá a libre. Queda registrado en auditoría y se notifica a ventas, Caja y Cobranza.</p>
@@ -578,7 +641,7 @@
       </div>
       <div class="vd-modal-foot">
         <button type="button" class="vd-btn vd-btn-ghost" (click)="mostrarDesistir.set(false)">Cancelar</button>
-        <button type="button" class="vd-btn vd-btn-primary" (click)="confirmarDesistir()" [disabled]="procesando()">Confirmar desistimiento</button>
+        <button type="button" class="vd-btn vd-btn-danger" (click)="confirmarDesistir()" [disabled]="procesando()">Confirmar desistimiento</button>
       </div>
     </div>
   </div>

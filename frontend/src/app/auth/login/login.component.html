@@ -93,4 +93,8 @@
       <span class="muesca muesca-inferior" aria-hidden="true"></span>
     </div>
   </aside>
+
+  @if (navidadVisible()) {
+    <app-navidad-overlay (terminado)="irAlDashboard()" />
+  }
 </div>

@@ -4,4 +4,4 @@
 export const NAVIDAD_ACTIVA = new Date() < new Date(2027, 0, 6);
 
 // Cuánto dura la animación antes de entrar al dashboard (ms)
-export const NAVIDAD_DURACION_MS = 7000;
+export const NAVIDAD_DURACION_MS = 8500;

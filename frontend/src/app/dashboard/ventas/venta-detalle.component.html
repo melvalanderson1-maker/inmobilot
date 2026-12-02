@@ -66,15 +66,12 @@
         <div class="vd-kpi">
           <span>Total pagado</span>
           <strong>S/ {{ totalPagado() | number:'1.2-2' }}</strong>
-          <small>
-            {{ porcentajePagado() }}% del precio validado
-            @if (enValidacion() > 0) { · S/ {{ enValidacion() | number:'1.2-2' }} en validación }
-          </small>
+          <small>{{ porcentajePagado() }}% del precio</small>
         </div>
         <div class="vd-kpi is-key">
           <span>Saldo por cobrar</span>
           <strong>S/ {{ saldo() | number:'1.2-2' }}</strong>
-          <small>Lo que aún falta pagar</small>
+          <small>Pendiente de validación y cobro</small>
         </div>
       } @else {
         <div class="vd-kpi">
@@ -378,20 +375,37 @@
                       <td class="num" data-label="Capital">{{ f.capital | number:'1.2-2' }}</td>
                       <td class="num" data-label="Amortización">{{ f.amortizacion | number:'1.2-2' }}</td>
                       <td class="num" data-label="Interés">{{ f.acumulado | number:'1.2-2' }}</td>
-                      <td class="num" data-label="Cuota"><strong>{{ f.cuota | number:'1.2-2' }}</strong></td>
+                      <td class="num" data-label="Cuota">
+                        <strong>{{ f.cuota | number:'1.2-2' }}</strong>
+                        @if (f.pagado) {
+                          <small style="display:block;font-weight:500;font-size:10.5px;opacity:.7">Pagado {{ f.pagado | number:'1.2-2' }} de {{ f.cuotaOriginal | number:'1.2-2' }}</small>
+                        }
+                      </td>
                       <td data-label="Estado"><span class="vd-mini" [attr.data-cuota]="f.c.estado">{{ f.c.estado | titlecase }}</span></td>
                     </tr>
                   }
                 </tbody>
-                <tfoot>
-                  <tr>
-                    <td colspan="3" class="tf-label">Totales</td>
-                    <td class="num" data-label="Amortización">{{ totalesCronograma().amortizacion | number:'1.2-2' }}</td>
-                    <td class="num" data-label="Interés">{{ totalesCronograma().interes | number:'1.2-2' }}</td>
-                    <td class="num" data-label="Cuota">{{ totalesCronograma().cuota | number:'1.2-2' }}</td>
-                    <td class="tf-vacio"></td>
-                  </tr>
-                </tfoot>
+                  <tfoot>
+                    <tr>
+                      <td colspan="3" class="tf-label">Total del contrato</td>
+                      <td class="num" data-label="Amortización">{{ totalesCronograma().amortizacion | number:'1.2-2' }}</td>
+                      <td class="num" data-label="Interés">{{ totalesCronograma().interes | number:'1.2-2' }}</td>
+                      <td class="num" data-label="Cuota">{{ resumenSaldo().totalContrato | number:'1.2-2' }}</td>
+                      <td class="tf-vacio"></td>
+                    </tr>
+                    @if (resumenSaldo().pagado > 0) {
+                      <tr>
+                        <td colspan="5" class="tf-label">Pagado</td>
+                        <td class="num" data-label="Pagado">{{ resumenSaldo().pagado | number:'1.2-2' }}</td>
+                        <td class="tf-vacio"></td>
+                      </tr>
+                      <tr>
+                        <td colspan="5" class="tf-label">Saldo por pagar</td>
+                        <td class="num" data-label="Saldo por pagar"><strong>{{ resumenSaldo().saldo | number:'1.2-2' }}</strong></td>
+                        <td class="tf-vacio"></td>
+                      </tr>
+                    }
+                  </tfoot>
               </table>
             </div>
 
@@ -468,10 +482,7 @@
               </ul>
             }
             <dl class="vd-lines">
-              <div><dt>Total pagado (validado)</dt><dd>S/ {{ totalPagado() | number:'1.2-2' }}</dd></div>
-              @if (enValidacion() > 0) {
-                <div><dt>En validación</dt><dd>S/ {{ enValidacion() | number:'1.2-2' }}</dd></div>
-              }
+              <div><dt>Total pagado</dt><dd>S/ {{ totalPagado() | number:'1.2-2' }}</dd></div>
               <div class="is-strong"><dt>Saldo por cobrar</dt><dd>S/ {{ saldo() | number:'1.2-2' }}</dd></div>
 
               @if (v.fecha_limite_saldo) {

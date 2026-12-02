@@ -63,6 +63,8 @@ interface FilaCrono {
   acumulado: number;
   cuota: number;
   interesMensual: number;
+  pagado?: number;
+  cuotaOriginal?: number;
 }
 
 @Component({
@@ -632,7 +634,23 @@ export class ContratosListComponent implements OnInit, OnDestroy {
       const cuota = paga ? Number(c.monto_cuota ?? 0) : 0;
       const amortizacion = paga ? (this.num(c.amortizacion) ?? Math.max(cuota - acumulado, 0)) : 0;
 
-      const fila: FilaCrono = { c, paga, capital, amortizacion, acumulado, cuota, interesMensual };
+      // Cuota con pago parcial: se muestra lo que FALTA, no el monto original
+      const r2 = (n: number) => Math.round(n * 100) / 100;
+      const pagado = paga && c.estado !== 'pagada' ? Number(c.monto_pagado ?? 0) : 0;
+      const falta = pagado > 0 ? Math.max(r2(cuota - pagado), 0) : cuota;
+      const amortFalta = pagado > 0 ? Math.max(r2(falta - acumulado), 0) : amortizacion;
+      const capitalMostrado = pagado > 0 ? Math.max(r2(capital - (amortizacion - amortFalta)), 0) : capital;
+
+      const fila: FilaCrono = {
+        c, paga,
+        capital: capitalMostrado,
+        amortizacion: amortFalta,
+        acumulado,
+        cuota: falta,
+        interesMensual,
+        pagado,
+        cuotaOriginal: cuota,
+      };
 
       if (paga) corrido = 0;
       capital = Math.max(Math.round((capital - amortizacion) * 100) / 100, 0);
@@ -746,29 +764,6 @@ export class ContratosListComponent implements OnInit, OnDestroy {
     };
   }
 
-
-
-    /** Contado con saldo: lo validado, lo que está en Caja/Facturación y lo que realmente falta */
-  resumenContado(ct: Contrato) {
-    const r2 = (n: number) => Math.round(n * 100) / 100;
-    const pagos = this.pagosPorContrato()[ct.id] ?? [];
-    const suma = (f: (p: PagoHistorial) => boolean) =>
-      r2(pagos.filter(f).reduce((a, p) => a + Number(p.monto ?? 0), 0));
-    const precio = Number(ct.precio_total ?? 0);
-    const pagado = suma((p) => p.estado === 'validado');
-    const enValidacion = suma((p) => p.estado === 'pendiente_caja' || p.estado === 'pendiente_facturacion');
-    const falta = r2(Math.max(precio - pagado - enValidacion, 0));
-    const pct = precio > 0 ? Math.min(Math.round((pagado / precio) * 100), 100) : 0;
-    const cuota = (this.cronogramaPorContrato()[ct.id] ?? []).find((c) => c.requiere_pago && c.estado !== 'pagada') ?? null;
-    return { precio, pagado, enValidacion, falta, pct, cuota, vence: cuota?.fecha_pago_programada ?? null };
-  }
-
-  /** Lo que falta de una cuota (es el mismo monto que sale en el modal Pagar) */
-  faltaCuota(c: CronogramaCuota): number {
-    return Math.round((Number(c.monto_cuota) - Number(c.monto_pagado ?? 0)) * 100) / 100;
-  }
-
-  
   /** Porcentaje pagado (0-100) para la barra del encabezado */
   pctPagado(r: ResumenContrato): number {
     const total = r.totalPagado + r.saldoPendiente;

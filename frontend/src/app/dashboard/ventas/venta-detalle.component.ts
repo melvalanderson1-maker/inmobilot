@@ -23,6 +23,8 @@ interface FilaCrono {
   acumulado: number;
   cuota: number;
   interesMensual: number;
+  pagado?: number;
+  cuotaOriginal?: number;
 }
 
 
@@ -147,18 +149,10 @@ export class VentaDetalleComponent implements OnInit, OnDestroy {
     return this.pagosPrevios().reduce((acc, p) => acc + p.monto, 0);
   });
 
-  /** Contado: pagos ya registrados que aún esperan a Caja o Facturación */
-  enValidacion = computed(() => {
-    if (this.venta()?.forma_pago !== 'contado') return 0;
-    return this.pagos()
-      .filter((p) => p.estado === 'pendiente_caja' || p.estado === 'pendiente_facturacion')
-      .reduce((acc, p) => acc + Number(p.monto), 0);
-  });
-
   saldo = computed(() => {
     const v = this.venta();
     if (!v) return 0;
-    return Math.max(Number(v.precio_total) - this.totalPagado() - this.enValidacion(), 0);
+    return Math.max(Number(v.precio_total) - this.totalPagado(), 0);
   });
 
   porcentajePagado = computed(() => {
@@ -202,6 +196,21 @@ export class VentaDetalleComponent implements OnInit, OnDestroy {
 
   totalCobrado = computed(() => this.cronogramaPagos().reduce((acc, c) => acc + Number(c.monto_pagado ?? 0), 0));
 
+    /** Mismo cálculo que el drawer de contratos: total, pagado y saldo siempre coinciden */
+  resumenSaldo = computed(() => {
+    const r = (n: number) => Math.round(n * 100) / 100;
+    const abonosCapital = this.amortizaciones().reduce((a, x) => a + x.monto, 0);
+    const totalContrato = r(
+      this.cronogramaPagos().reduce((a, c) => a + Number(c.monto_cuota ?? 0), 0) + abonosCapital
+    );
+    const pagado = r(
+      this.pagos()
+        .filter((p) => p.estado === 'validado' && p.tipo !== 'inicial' && p.tipo !== 'contado')
+        .reduce((a, p) => a + Number(p.monto ?? 0), 0)
+    );
+    return { totalContrato, pagado, saldo: Math.max(r(totalContrato - pagado), 0) };
+  });
+
   // ---------- Cronograma detallado (capital, amortización, intereses) ----------
 
   private num(v: unknown): number | null {
@@ -240,7 +249,23 @@ export class VentaDetalleComponent implements OnInit, OnDestroy {
       const cuota = paga ? Number(c.monto_cuota ?? 0) : 0;
       const amortizacion = paga ? (this.num(c.amortizacion) ?? Math.max(cuota - acumulado, 0)) : 0;
 
-      const fila: FilaCrono = { c, paga, capital, amortizacion, acumulado, cuota, interesMensual };
+      // Cuota con pago parcial: se muestra lo que FALTA, no el monto original
+      const r2 = (n: number) => Math.round(n * 100) / 100;
+      const pagado = paga && c.estado !== 'pagada' ? Number(c.monto_pagado ?? 0) : 0;
+      const falta = pagado > 0 ? Math.max(r2(cuota - pagado), 0) : cuota;
+      const amortFalta = pagado > 0 ? Math.max(r2(falta - acumulado), 0) : amortizacion;
+      const capitalMostrado = pagado > 0 ? Math.max(r2(capital - (amortizacion - amortFalta)), 0) : capital;
+
+      const fila: FilaCrono = {
+        c, paga,
+        capital: capitalMostrado,
+        amortizacion: amortFalta,
+        acumulado,
+        cuota: falta,
+        interesMensual,
+        pagado,
+        cuotaOriginal: cuota,
+      };
 
       if (paga) corrido = 0;
       capital = this.num(c.saldo_capital) ?? Math.max(capital - amortizacion, 0);
@@ -269,7 +294,7 @@ export class VentaDetalleComponent implements OnInit, OnDestroy {
     const v = this.venta();
     const financiado = Math.max(Number(v?.precio_total ?? 0) - Number(v?.datos_credito?.inicial_monto ?? 0), 0);
     const abonado = this.amortizaciones().reduce((a, x) => a + x.monto, 0); // abonos a capital ya pagados
-    const cuota = r(this.filasPago().reduce((a, f) => a + f.cuota, 0) + abonado);
+    const cuota = r(this.filasPago().reduce((a, f) => a + (f.cuotaOriginal ?? f.cuota), 0) + abonado);
     return { amortizacion: r(financiado), interes: r(Math.max(cuota - financiado, 0)), cuota };
   });
 

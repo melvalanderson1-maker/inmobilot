@@ -28,7 +28,13 @@ export class LoginComponent {
   }
 
 
-    irAlDashboard(): void {
+  private precargarDashboard(): void {
+    // Descarga los chunks lazy mientras corre la animación de Navidad
+    import('../../dashboard/shell/shell.component');
+    import('../../dashboard/lotes/lotes-list.component');
+  }
+
+  irAlDashboard(): void {
     this.router.navigate(['/dashboard']);
   }
 
@@ -44,6 +50,7 @@ export class LoginComponent {
       next: () => {
         this.cargando.set(false);
         if (NAVIDAD_ACTIVA) {
+          this.precargarDashboard();
           this.navidadVisible.set(true); // el overlay navega al terminar
         } else {
           this.irAlDashboard();

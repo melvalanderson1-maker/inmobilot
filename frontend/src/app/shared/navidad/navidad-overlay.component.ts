@@ -395,7 +395,6 @@ export class NavidadOverlayComponent implements OnInit, OnDestroy {
       x: r(-5, 95), y: r(-5, 90), size: r(70, 190), dur: r(7, 13), delay: r(-8, 0), color: colores[i % colores.length],
     }));
 
-    this.timerSalida = setTimeout(() => this.saliendo.set(true), Math.max(0, NAVIDAD_DURACION_MS - 750));
     this.timerFin = setTimeout(() => this.emitir(), NAVIDAD_DURACION_MS);
   }
 
@@ -406,10 +405,8 @@ export class NavidadOverlayComponent implements OnInit, OnDestroy {
 
   continuar(): void {
     if (this.emitido) return;
-    if (this.timerSalida) clearTimeout(this.timerSalida);
     if (this.timerFin) clearTimeout(this.timerFin);
-    this.saliendo.set(true);
-    this.timerFin = setTimeout(() => this.emitir(), 650);
+    this.emitir();
   }
 
   private emitir(): void {

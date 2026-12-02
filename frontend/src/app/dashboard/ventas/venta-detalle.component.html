@@ -66,12 +66,15 @@
         <div class="vd-kpi">
           <span>Total pagado</span>
           <strong>S/ {{ totalPagado() | number:'1.2-2' }}</strong>
-          <small>{{ porcentajePagado() }}% del precio</small>
+          <small>
+            {{ porcentajePagado() }}% del precio validado
+            @if (enValidacion() > 0) { · S/ {{ enValidacion() | number:'1.2-2' }} en validación }
+          </small>
         </div>
         <div class="vd-kpi is-key">
           <span>Saldo por cobrar</span>
           <strong>S/ {{ saldo() | number:'1.2-2' }}</strong>
-          <small>Pendiente de validación y cobro</small>
+          <small>Lo que aún falta pagar</small>
         </div>
       } @else {
         <div class="vd-kpi">
@@ -465,7 +468,10 @@
               </ul>
             }
             <dl class="vd-lines">
-              <div><dt>Total pagado</dt><dd>S/ {{ totalPagado() | number:'1.2-2' }}</dd></div>
+              <div><dt>Total pagado (validado)</dt><dd>S/ {{ totalPagado() | number:'1.2-2' }}</dd></div>
+              @if (enValidacion() > 0) {
+                <div><dt>En validación</dt><dd>S/ {{ enValidacion() | number:'1.2-2' }}</dd></div>
+              }
               <div class="is-strong"><dt>Saldo por cobrar</dt><dd>S/ {{ saldo() | number:'1.2-2' }}</dd></div>
 
               @if (v.fecha_limite_saldo) {

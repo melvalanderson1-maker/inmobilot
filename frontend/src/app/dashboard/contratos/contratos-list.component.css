@@ -3212,3 +3212,51 @@ textarea {
   .dh-dato { padding: 9px 10px; }
   .dh-val { font-size: 13px; }
 }
+
+
+/* ================= CONTADO CON PAGOS PARCIALES ================= */
+.pc-card {
+  margin-bottom: 8px;
+  padding: 16px 18px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  box-shadow: var(--sh-sm);
+}
+.pc-titulo {
+  margin: 0 0 12px;
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 760;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+}
+.pc-lineas { margin: 0; display: grid; gap: 0; }
+.pc-lineas > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 16px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+}
+.pc-lineas dt { color: var(--text-2); font-size: 13px; }
+.pc-lineas dd {
+  margin: 0;
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 740;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.pc-ok dd { color: var(--ok); }
+.pc-warn dt, .pc-warn dd { color: var(--warn); }
+.pc-lineas .pc-falta { border-bottom: none; padding-top: 14px; }
+.pc-falta dt { color: var(--text); font-weight: 700; }
+.pc-falta dd { color: var(--brand); font-size: 20px; letter-spacing: -0.02em; }
+.pc-nota { margin: 4px 0 12px; color: var(--text-3); font-size: 12.5px; }
+.pc-nota strong { color: var(--text); }
+.pc-btn { min-height: 40px; padding: 0 20px; font-size: 13px; }
+@media (max-width: 700px) {
+  .pc-btn { width: 100%; min-height: 46px; }
+}

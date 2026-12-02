@@ -147,10 +147,18 @@ export class VentaDetalleComponent implements OnInit, OnDestroy {
     return this.pagosPrevios().reduce((acc, p) => acc + p.monto, 0);
   });
 
+  /** Contado: pagos ya registrados que aún esperan a Caja o Facturación */
+  enValidacion = computed(() => {
+    if (this.venta()?.forma_pago !== 'contado') return 0;
+    return this.pagos()
+      .filter((p) => p.estado === 'pendiente_caja' || p.estado === 'pendiente_facturacion')
+      .reduce((acc, p) => acc + Number(p.monto), 0);
+  });
+
   saldo = computed(() => {
     const v = this.venta();
     if (!v) return 0;
-    return Math.max(Number(v.precio_total) - this.totalPagado(), 0);
+    return Math.max(Number(v.precio_total) - this.totalPagado() - this.enValidacion(), 0);
   });
 
   porcentajePagado = computed(() => {

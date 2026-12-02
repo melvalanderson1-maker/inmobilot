@@ -254,7 +254,28 @@
         </div>
 
         <!-- Saldo y avance (al final del encabezado) -->
-        @if ((cronogramaPorContrato()[ct.id]?.length ?? 0) > 0) {
+        @if (ct.forma_pago === 'contado' && toNum(ct.saldo_financiado) > 0) {
+          @if (resumenContado(ct); as rc) {
+            <div class="dh-saldo" [class.saldado]="rc.falta <= 0 && rc.enValidacion <= 0">
+              <div class="dh-saldo-top">
+                <div>
+                  <span class="dh-lbl">Falta por pagar</span>
+                  <span class="dh-saldo-monto">S/ {{ rc.falta | number:'1.2-2' }}</span>
+                </div>
+                <span class="dh-pct">{{ rc.pct }}%</span>
+              </div>
+              <div class="dh-barra" role="progressbar" aria-valuemin="0" aria-valuemax="100" [attr.aria-valuenow]="rc.pct">
+                <div class="dh-barra-fill" [style.width.%]="rc.pct"></div>
+              </div>
+              <div class="dh-saldo-pie">
+                <span>Pagado <strong>S/ {{ rc.pagado | number:'1.2-2' }}</strong></span>
+                @if (rc.enValidacion > 0) {
+                  <span>En validación <strong>S/ {{ rc.enValidacion | number:'1.2-2' }}</strong></span>
+                }
+              </div>
+            </div>
+          }
+        } @else if ((cronogramaPorContrato()[ct.id]?.length ?? 0) > 0) {
           @if (resumen(ct); as r) {
             <div class="dh-saldo" [class.saldado]="r.saldoPendiente <= 0">
               <div class="dh-saldo-top">
@@ -377,8 +398,38 @@
         }
 
         <!-- Cronograma / pagos -->
-        @if (ct.forma_pago === 'contado' && !(toNum(ct.saldo_financiado) > 0)) {
-          <p class="texto-tenue">Contrato al contado pagado en su totalidad — no genera cronograma de cuotas.</p>
+        @if (ct.forma_pago === 'contado') {
+          @if (toNum(ct.saldo_financiado) > 0) {
+            @if (resumenContado(ct); as rc) {
+              <section class="pc-card">
+                <h4 class="pc-titulo">Pagos del contrato al contado</h4>
+                <dl class="pc-lineas">
+                  <div><dt>Precio total</dt><dd>S/ {{ rc.precio | number:'1.2-2' }}</dd></div>
+                  <div class="pc-ok"><dt>Pagado (validado por Caja y Facturación)</dt><dd>S/ {{ rc.pagado | number:'1.2-2' }}</dd></div>
+                  @if (rc.enValidacion > 0) {
+                    <div class="pc-warn"><dt>En validación (Caja / Facturación)</dt><dd>S/ {{ rc.enValidacion | number:'1.2-2' }}</dd></div>
+                  }
+                  <div class="pc-falta"><dt>Falta por pagar</dt><dd>S/ {{ rc.falta | number:'1.2-2' }}</dd></div>
+                </dl>
+
+                @if (rc.vence) {
+                  <p class="pc-nota">Fecha límite para pagar el saldo: <strong>{{ fmtFecha(rc.vence) }}</strong></p>
+                }
+
+                @if (rc.cuota; as cu) {
+                  @if (pagoEnProceso(ct.id, cu.id)) {
+                    <span class="chip chip-pago-pendiente_caja">Pago del saldo en validación</span>
+                  } @else if (puedeRegistrarPago && ct.estado !== 'anulado' && ct.estado !== 'cancelado') {
+                    <button type="button" class="btn-pagar pc-btn" (click)="abrirRegistrarPago(ct.id, cu)">
+                      Pagar S/ {{ faltaCuota(cu) | number:'1.2-2' }}
+                    </button>
+                  }
+                }
+              </section>
+            }
+          } @else {
+            <p class="texto-tenue">Contrato al contado pagado en su totalidad — no genera cronograma de cuotas.</p>
+          }
 
           <h4 class="titulo-historial">Historial de pagos</h4>
           @if ((pagosPorContrato()[ct.id] ?? []).length === 0) {

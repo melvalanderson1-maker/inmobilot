@@ -48,6 +48,16 @@ const NOMBRES_CAMPO: Record<string, string> = {
   fecha_vencimiento: 'Fecha de vencimiento',
   concepto: 'Concepto',
   numero_contrato: 'N° de contrato',
+  lote: 'Lote',
+  estado: 'Estado',
+  solicitado_por: 'Solicitado por',
+  forma_pago: 'Forma de pago',
+  precio_total: 'Precio total (S/)',
+  inicial: 'Inicial (S/)',
+  plazo_meses: 'Plazo (meses)',
+  motivos: 'Motivos',
+  respuesta: 'Respuesta de gerencia',
+  id_venta: 'Venta (id)',
 };
 
 const FILTROS_VACIOS = { entidad: '', accion: '', id_usuario: '', id_entidad: '', desde: '', hasta: '' };
@@ -166,7 +176,7 @@ export class AuditoriaListComponent implements OnInit {
   tono(accion: string): Tono {
     if (/rechaz|revert|eliminar|desist|cancelar/.test(accion)) return 'peligro';
     if (/editar|corregir|recalcular/.test(accion)) return 'aviso';
-    if (/validar|facturar|crear|registrar|emitir|convertir|finalizar|ejecutar|liberar/.test(accion)) return 'ok';
+    if (/validar|facturar|crear|registrar|emitir|convertir|finalizar|ejecutar|liberar|aprobar|usar_autorizacion/.test(accion)) return 'ok';
     return 'info';
   }
 
@@ -176,6 +186,7 @@ export class AuditoriaListComponent implements OnInit {
 
   private fmt(v: any): string {
     if (v === null || v === undefined || v === '') return '—';
+    if (Array.isArray(v) && v.every((x) => typeof x === 'string')) return v.join(' · ') || '—';
     return typeof v === 'object' ? JSON.stringify(v) : String(v);
   }
 

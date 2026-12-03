@@ -51,8 +51,8 @@ def listar_auditoria(
 ETIQUETAS_ENTIDAD = {
     "pago": "Pago", "separacion": "Separación", "devolucion": "Devolución", "venta": "Venta",
     "cliente": "Cliente", "comprobante": "Comprobante", "contrato": "Contrato",
+    "autorizacion_venta": "Autorización de venta",
 }
-
 ETIQUETAS_ACCION = {
     "editar": "Editó datos",
     "eliminar": "Eliminó",
@@ -81,6 +81,10 @@ ETIQUETAS_ACCION = {
     "recalcular_cuotas": "Recalculó las cuotas",
     "cancelar_contrato": "Canceló el contrato",
     "finalizar_venta": "Finalizó la venta",
+    "solicitar_autorizacion": "Solicitó autorización de gerencia",
+    "aprobar_autorizacion": "Aprobó la autorización",
+    "rechazar_autorizacion": "Rechazó la autorización",
+    "usar_autorizacion": "Creó la venta con la autorización",
 }
 
 
@@ -170,6 +174,8 @@ def buscar_auditoria(
             return f"Pago #{f.id_entidad}" + (f" · contrato {num}" if num else "")
         if f.entidad == "devolucion":
             return f"Devolución #{f.id_entidad}" + (f" · separación #{c['id_separacion']}" if c.get("id_separacion") else "")
+        if f.entidad == "autorizacion_venta":
+            return f"Autorización #{f.id_entidad}" + (f" · lote {c['lote']}" if c.get("lote") else "")
         return f"{ETIQUETAS_ENTIDAD.get(f.entidad, f.entidad.capitalize())} #{f.id_entidad}"
 
     return {

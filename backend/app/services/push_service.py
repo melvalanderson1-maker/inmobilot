@@ -18,6 +18,9 @@ def _url(data: dict | None) -> str:
         return "/dashboard/pagos"
     if d.get("id_separacion"):
         return f"/dashboard/separaciones/{d['id_separacion']}"
+    if d.get("id_autorizacion"):
+        # Venta directa: pantalla de revisión / aprobación
+        return f"/dashboard/ventas/nueva?autorizacion={d['id_autorizacion']}"
     if d.get("id_venta"):
         return f"/dashboard/contratos/venta/{d['id_venta']}"
     return "/dashboard"
@@ -41,7 +44,7 @@ def _enviar_sync(notifs: list[dict]) -> None:
                         data=cuerpo,
                         vapid_private_key=settings.VAPID_PRIVATE_KEY,
                         vapid_claims={"sub": settings.VAPID_SUBJECT},
-                        ttl=3600,
+                        ttl=86400,
                     )
                 except WebPushException as e:
                     codigo = getattr(e.response, "status_code", None)

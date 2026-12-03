@@ -172,6 +172,28 @@ def _codigo_lote_aut(db: Session, aut: m.AutorizacionVenta, sep) -> str:
     return lote.codigo if lote else ""
 
 
+def _auditar_autorizacion(db: Session, usuario: m.Usuario, aut: m.AutorizacionVenta, accion: str,
+                          extra: dict | None = None):
+    """Deja en auditoría la solicitud, la respuesta de gerencia y el uso de una autorización."""
+    sep = db.get(m.Separacion, aut.id_separacion) if aut.id_separacion else None
+    propuesta = aut.propuesta or {}
+    credito = propuesta.get("datos_credito") or {}
+    datos = {
+        "tipo": "con separación" if aut.id_separacion else "venta directa",
+        "lote": _codigo_lote_aut(db, aut, sep),
+        "id_lote": sep.id_lote if sep else aut.id_lote,
+        "id_separacion": aut.id_separacion,
+        "estado": aut.estado,
+        "solicitado_por": db.query(m.Usuario.nombre).filter(m.Usuario.id == aut.solicitado_por).scalar(),
+        "forma_pago": propuesta.get("forma_pago"),
+        "precio_total": propuesta.get("precio_total"),
+        "inicial": credito.get("inicial_monto"),
+        "plazo_meses": credito.get("plazo_meses"),
+        "motivos": [mo["mensaje"] for mo in (aut.motivos or [])],
+    }
+    aud.registrar(db, usuario, "autorizacion_venta", aut.id, accion, {**datos, **(extra or {})})
+
+
 def _puede_omitir_reglas(db: Session, usuario: m.Usuario, id_separacion: int | None = None,
                          id_lote: int | None = None) -> bool:
     """Carga histórica: admin/gerencia omiten reglas, salvo que la última solicitud esté rechazada o pendiente."""
@@ -380,6 +402,7 @@ async def solicitar_autorizacion_directa(
     )
     db.add(aut)
     db.flush()
+    _auditar_autorizacion(db, usuario, aut, "solicitar_autorizacion")
 
     destinatarios = sep_svc.usuarios_por_roles(
         db, usuario.id_empresa, lote.id_proyecto, ["gerencia", "admin"], excluir_id=usuario.id
@@ -456,6 +479,7 @@ async def solicitar_autorizacion(
     )
     db.add(aut)
     db.flush()
+    _auditar_autorizacion(db, usuario, aut, "solicitar_autorizacion")
 
     destinatarios = sep_svc.usuarios_por_roles(
         db, usuario.id_empresa, sep.id_proyecto, ["gerencia", "admin"], excluir_id=usuario.id
@@ -612,6 +636,11 @@ async def resolver_autorizacion(
     aut.respuesta = (payload.respuesta or "").strip() or None
     aut.resuelto_por = usuario.id
     aut.resuelto_at = sep_svc.ahora_utc()
+    _auditar_autorizacion(
+        db, usuario, aut,
+        "aprobar_autorizacion" if payload.aprobar else "rechazar_autorizacion",
+        {"respuesta": aut.respuesta},
+    )
 
     sep = db.query(m.Separacion).options(joinedload(m.Separacion.lote)).filter(m.Separacion.id == aut.id_separacion).first()
     notifs = sep_svc.crear_notificaciones(
@@ -657,6 +686,7 @@ async def crear_venta_autorizada(
 
     aut.estado = "usada"
     aut.id_venta = venta.id
+    _auditar_autorizacion(db, usuario, aut, "usar_autorizacion", {"id_venta": venta.id})
     db.commit()
     return s.VentaOut.desde_venta(venta)
 

@@ -183,9 +183,29 @@ export class VentaFormComponent implements OnInit, OnDestroy {
   /** Mismo flag que separacion-detalle y el backend (PERMITIR_EDITAR_TODO). Poner en false al terminar la carga histórica. */
   readonly permitirEditarTodo = true;
 
-  /** Con carga histórica activa, admin/gerencia crean la venta sin pedir autorización */
+  /** Con carga histórica activa, admin/gerencia crean la venta sin pedir autorización,
+   *  salvo que la última solicitud esté rechazada o pendiente */
   get omitirAutorizacion(): boolean {
+    const ultima = this.ultimaAutorizacion;
+    if (ultima === 'rechazada' || ultima === 'pendiente') return false;
     return this.permitirEditarTodo && this.puedeResolver;
+  }
+
+  /** Estado de la solicitud más reciente (el backend las devuelve de la más nueva a la más antigua) */
+  get ultimaAutorizacion(): string | null {
+    return this.autorizaciones()[0]?.estado ?? null;
+  }
+
+  get solicitudPendiente(): boolean {
+    return this.requiereAutorizacion && this.ultimaAutorizacion === 'pendiente';
+  }
+
+  get textoBotonGuardar(): string {
+    if (this.guardando()) return 'Procesando...';
+    if (!this.requiereAutorizacion) return 'Iniciar venta';
+    if (this.ultimaAutorizacion === 'pendiente') return 'Esperando respuesta de gerencia';
+    if (this.ultimaAutorizacion === 'rechazada') return 'Volver a solicitar autorización';
+    return 'Solicitar autorización';
   }
   private iniciarDirecto(): void {
     const idNuevo = Number(this.route.snapshot.queryParamMap.get('id_cliente')) || null;
@@ -352,8 +372,14 @@ export class VentaFormComponent implements OnInit, OnDestroy {
   }
 
   cargarAutorizaciones(): void {
-    if (!this.directo || !this.idLoteDirecto) return;
-    this.ventaService.listarAutorizacionesLote(this.idLoteDirecto).subscribe((a) => this.autorizaciones.set(a));
+    if (this.directo) {
+      if (!this.idLoteDirecto) return;
+      this.ventaService.listarAutorizacionesLote(this.idLoteDirecto).subscribe((a) => this.autorizaciones.set(a));
+      return;
+    }
+    this.api
+      .get<AutorizacionVenta[]>('/ventas/autorizaciones', { id_separacion: this.idSeparacion })
+      .subscribe((a) => this.autorizaciones.set(a));
   }
 
   resolverAut(a: AutorizacionVenta, aprobar: boolean): void {
@@ -415,6 +441,8 @@ export class VentaFormComponent implements OnInit, OnDestroy {
       if (!this.directoIniciado) {
         this.directoIniciado = true;
         this.iniciarDirecto();
+      } else {
+        this.cargarAutorizaciones(); // refresca el estado al volver de la revisión
       }
     });
   }
@@ -480,6 +508,12 @@ export class VentaFormComponent implements OnInit, OnDestroy {
   verVentaRevision(): void {
     this.router.navigate(['/dashboard/contratos/venta', this.revision()?.id_venta]);
   }
+
+
+  corregirSolicitud(): void {
+    this.router.navigate(['/dashboard/ventas/nueva']);
+  }
+
 
   salirRevision(): void {
     this.router.navigate(['/dashboard/contratos']);
@@ -567,6 +601,7 @@ export class VentaFormComponent implements OnInit, OnDestroy {
         this.restaurarBorrador();
         this.cargando.set(false);
         this.reevaluar();
+        this.cargarAutorizaciones();
 
         this.clienteService.obtener(res.id_cliente).subscribe((titular) => {
           this.conyugeTitular.set(titular.conyuge ?? null);

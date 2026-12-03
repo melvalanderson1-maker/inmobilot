@@ -172,6 +172,22 @@ def _codigo_lote_aut(db: Session, aut: m.AutorizacionVenta, sep) -> str:
     return lote.codigo if lote else ""
 
 
+def _puede_omitir_reglas(db: Session, usuario: m.Usuario, id_separacion: int | None = None,
+                         id_lote: int | None = None) -> bool:
+    """Carga histórica: admin/gerencia omiten reglas, salvo que la última solicitud esté rechazada o pendiente."""
+    if not (sep_svc.PERMITIR_EDITAR_TODO and usuario.rol.clave in ("admin", "gerencia")):
+        return False
+    consulta = db.query(m.AutorizacionVenta.estado).filter(m.AutorizacionVenta.id_empresa == usuario.id_empresa)
+    if id_separacion:
+        consulta = consulta.filter(m.AutorizacionVenta.id_separacion == id_separacion)
+    else:
+        consulta = consulta.filter(
+            m.AutorizacionVenta.id_lote == id_lote, m.AutorizacionVenta.id_separacion.is_(None)
+        )
+    ultima = consulta.order_by(m.AutorizacionVenta.created_at.desc(), m.AutorizacionVenta.id.desc()).first()
+    return not ultima or ultima[0] not in ("rechazada", "pendiente")
+
+
 async def _crear_venta(
     db: Session, usuario: m.Usuario, sep: m.Separacion | None, lote: m.Lote, payload: s.VentaCreate
 ) -> m.Venta:
@@ -284,7 +300,7 @@ async def crear_venta_desde_separacion(
 ):
     sep = _separacion_convertida(db, usuario, id_separacion)
     evaluacion = _evaluar(sep, payload)
-    omitir_reglas = sep_svc.PERMITIR_EDITAR_TODO and usuario.rol.clave in ("admin", "gerencia")
+    omitir_reglas = _puede_omitir_reglas(db, usuario, id_separacion=sep.id)
     if evaluacion["motivos"] and not omitir_reglas:
         detalle = "; ".join(mo["mensaje"] for mo in evaluacion["motivos"])
         raise HTTPException(status_code=409, detail=f"Estas condiciones requieren autorización de gerencia: {detalle}")
@@ -319,7 +335,7 @@ async def crear_venta_directa(
 ):
     lote = _lote_para_venta_directa(db, usuario, payload.id_lote)
     evaluacion = _evaluar_lote(lote, None, payload)
-    omitir_reglas = usuario.rol.clave in ("admin", "gerencia")
+    omitir_reglas = _puede_omitir_reglas(db, usuario, id_lote=lote.id)
     if evaluacion["motivos"] and not omitir_reglas:
         detalle = "; ".join(mo["mensaje"] for mo in evaluacion["motivos"])
         raise HTTPException(status_code=409, detail=f"Estas condiciones requieren autorización de gerencia: {detalle}")

@@ -58,6 +58,8 @@
               </button>
             } @else if (revision().id_venta) {
               <button type="button" class="vd-btn vd-btn-primary" (click)="verVentaRevision()">Ver venta</button>
+            } @else if (revision().estado === 'rechazada' && revision().puede_crear) {
+              <button type="button" class="vd-btn vd-btn-primary" routerLinkActive (click)="corregirSolicitud()">Corregir y volver a solicitar</button>
             }
           </footer>
         </section>
@@ -761,8 +763,8 @@
           }
 
           <div class="vf-cta-desktop">
-            <button type="button" class="vf-btn vf-btn-primary vf-btn-block" (click)="guardar()" [disabled]="guardando()">
-              {{ guardando() ? 'Procesando...' : (requiereAutorizacion ? 'Solicitar autorización' : 'Iniciar venta') }}
+            <button type="button" class="vf-btn vf-btn-primary vf-btn-block" (click)="guardar()" [disabled]="guardando() || solicitudPendiente">
+              {{ textoBotonGuardar }}
             </button>
             <button type="button" class="vf-btn vf-btn-ghost vf-btn-block" (click)="cancelar()">Cancelar</button>
           </div>
@@ -977,8 +979,8 @@
         <span>Precio de venta</span>
         <strong>S/ {{ precioTotal ? (precioTotal | number:'1.2-2') : '0.00' }}</strong>
       </div>
-      <button type="button" class="vf-btn vf-btn-primary" (click)="guardar()" [disabled]="guardando()">
-        {{ guardando() ? 'Procesando...' : (requiereAutorizacion ? 'Solicitar autorización' : 'Iniciar venta') }}
+      <button type="button" class="vf-btn vf-btn-primary" (click)="guardar()" [disabled]="guardando() || solicitudPendiente">
+        {{ textoBotonGuardar }}
       </button>
     </div>
   }

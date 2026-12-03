@@ -2,6 +2,7 @@ import { DecimalPipe } from '@angular/common';
 import { Component, HostListener, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
+import { Subscription } from 'rxjs';
 
 import { SeparacionService } from '../../core/services/separacion.service';
 import { ClienteService } from '../../core/services/cliente.service';
@@ -387,16 +388,101 @@ export class VentaFormComponent implements OnInit, OnDestroy {
 
 
 
+  // ---------------- REVISIÓN DE AUTORIZACIÓN (venta directa) ----------------
+  idRevision = signal(0);
+  revision = signal<any>(null);
+  errorRevision = signal<string | null>(null);
+  private subRuta?: Subscription;
+  private directoIniciado = false;
+
   ngOnInit(): void {
     const p = this.route.snapshot.paramMap.get('id');
     this.directo = !p;
     this.idSeparacion = Number(p) || 0;
-    if (this.directo) this.iniciarDirecto();
-    else this.cargar();
+    if (!this.directo) {
+      this.cargar();
+      return;
+    }
+    // Se escucha la URL: así funciona aunque ya estés en esta pantalla al dar clic en la campana
+    this.subRuta = this.route.queryParamMap.subscribe((q) => {
+      const idAut = Number(q.get('autorizacion')) || 0;
+      this.idRevision.set(idAut);
+      if (idAut) {
+        this.cargarRevision(idAut);
+        return;
+      }
+      this.revision.set(null);
+      if (!this.directoIniciado) {
+        this.directoIniciado = true;
+        this.iniciarDirecto();
+      }
+    });
   }
 
   ngOnDestroy(): void {
     if (this.timer) clearTimeout(this.timer);
+    this.subRuta?.unsubscribe();
+  }
+
+  cargarRevision(id: number): void {
+    this.revision.set(null);
+    this.errorRevision.set(null);
+    this.api.get<any>(`/ventas/autorizaciones/${id}`).subscribe({
+      next: (r) => {
+        if (r.id_separacion) {
+          this.router.navigate(['/dashboard/separaciones', r.id_separacion]);
+          return;
+        }
+        this.revision.set(r);
+      },
+      error: (err) => this.errorRevision.set(err?.error?.detail ?? 'No se pudo cargar la solicitud'),
+    });
+  }
+
+  resolverRevision(aprobar: boolean): void {
+    const r = this.revision();
+    if (!r) return;
+    this.guardando.set(true);
+    this.ventaService.resolverAutorizacion(r.id, aprobar).subscribe({
+      next: () => {
+        this.guardando.set(false);
+        this.toastService.exito(aprobar ? 'Solicitud aprobada' : 'Solicitud rechazada');
+        this.cargarRevision(r.id);
+      },
+      error: (err) => {
+        this.guardando.set(false);
+        this.toastService.error(err?.error?.detail ?? 'No se pudo resolver');
+      },
+    });
+  }
+
+  crearDeRevision(): void {
+    const r = this.revision();
+    if (!r) return;
+    this.guardando.set(true);
+    this.ventaService.crearDesdeAutorizacion(r.id).subscribe({
+      next: (venta) => {
+        this.guardando.set(false);
+        this.borrador.borrar(`venta-directa-${r.id_lote}`);
+        const sel = this.borrador.leer<{ idLote: number | null }>(this.CLAVE_SEL);
+        if (sel?.idLote === r.id_lote) this.borrador.borrar(this.CLAVE_SEL);
+        this.salidaLibre = true;
+        this.toastService.exito('Venta creada con las condiciones autorizadas');
+        this.router.navigate(['/dashboard/contratos/venta', venta.id]);
+      },
+      error: (err) => {
+        this.guardando.set(false);
+        this.toastService.error(err?.error?.detail ?? 'No se pudo crear la venta');
+      },
+    });
+  }
+
+  verVentaRevision(): void {
+    this.router.navigate(['/dashboard/contratos/venta', this.revision()?.id_venta]);
+  }
+
+  salirRevision(): void {
+    this.router.navigate(['/dashboard/contratos']);
   }
 
   private positivo(v: unknown): number | null {

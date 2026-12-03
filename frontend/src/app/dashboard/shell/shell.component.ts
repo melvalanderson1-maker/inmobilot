@@ -138,6 +138,12 @@ export class ShellComponent implements OnInit, OnDestroy {
     } else if (d['id_separacion']) {
       this.panelNotifAbierto.set(false);
       this.router.navigate(['/dashboard/separaciones', d['id_separacion']]);
+    } else if (d['id_autorizacion']) {
+      // Venta directa (sin separación): pantalla de revisión / aprobación
+      this.panelNotifAbierto.set(false);
+      this.router.navigate(['/dashboard/ventas/nueva'], {
+        queryParams: { autorizacion: d['id_autorizacion'] },
+      });
     } else if (d['id_venta']) {
       this.panelNotifAbierto.set(false);
       this.router.navigate(['/dashboard/contratos/venta', d['id_venta']]);

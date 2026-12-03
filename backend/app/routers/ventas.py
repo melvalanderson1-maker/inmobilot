@@ -476,6 +476,50 @@ def listar_autorizaciones(
     return [s.AutorizacionVentaOut.desde_autorizacion(a) for a in lista]
 
 
+
+@router.get("/autorizaciones/{id_autorizacion}")
+def obtener_autorizacion(
+    id_autorizacion: int,
+    usuario: m.Usuario = Depends(require_permiso("ver_ventas")),
+    db: Session = Depends(get_db),
+):
+    """Detalle de una solicitud, para la pantalla de revisión de gerencia."""
+    aut = _cargar_autorizacion(db, usuario, id_autorizacion)
+    sep = (
+        db.query(m.Separacion).filter(m.Separacion.id == aut.id_separacion).first()
+        if aut.id_separacion else None
+    )
+    id_lote = sep.id_lote if sep else aut.id_lote
+    lote = db.query(m.Lote).filter(m.Lote.id == id_lote).first() if id_lote else None
+    propuesta = aut.propuesta or {}
+
+    compradores = []
+    for item in propuesta.get("clientes") or []:
+        cliente = db.query(m.Cliente).filter(
+            m.Cliente.id == item.get("id_cliente"), m.Cliente.id_empresa == usuario.id_empresa
+        ).first()
+        if cliente:
+            compradores.append({
+                "nombre": svc._nombre_cliente(cliente),
+                "documento": svc._documento_cliente(cliente),
+                "rol": item.get("rol"),
+            })
+
+    return {
+        "id": aut.id,
+        "estado": aut.estado,
+        "respuesta": aut.respuesta,
+        "motivos": aut.motivos or [],
+        "propuesta": propuesta,
+        "id_separacion": aut.id_separacion,
+        "id_venta": aut.id_venta,
+        "id_lote": id_lote,
+        "lote_codigo": lote.codigo if lote else "",
+        "solicitante": aut.solicitante.nombre if aut.solicitante else "",
+        "compradores": compradores,
+        "puede_crear": aut.solicitado_por == usuario.id or usuario.rol.clave in ("admin", "gerencia"),
+    }
+
 @router.post("/autorizaciones/{id_autorizacion}/resolver", response_model=s.AutorizacionVentaOut)
 async def resolver_autorizacion(
     id_autorizacion: int,
@@ -499,7 +543,10 @@ async def resolver_autorizacion(
         "Autorización aprobada" if payload.aprobar else "Autorización rechazada",
         f"Lote {_codigo_lote_aut(db, aut, sep)}"
         + (f": {aut.respuesta}" if aut.respuesta else (". Ya puedes crear la venta." if payload.aprobar else ".")),
-        {"id_separacion": aut.id_separacion, "id_proyecto": aut.id_proyecto, "id_autorizacion": aut.id},
+        {
+            "id_separacion": aut.id_separacion, "id_lote": aut.id_lote,
+            "id_proyecto": aut.id_proyecto, "id_autorizacion": aut.id,
+        },
     )
     db.commit()
 

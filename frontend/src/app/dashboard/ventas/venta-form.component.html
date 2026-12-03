@@ -1,5 +1,69 @@
 <div class="vf" id="vf-inicio" (input)="guardarBorrador()" (change)="guardarBorrador()" (click)="guardarBorrador()">
-  @if (cargando()) {
+  @if (idRevision()) {
+    <div class="vd">
+      <button type="button" class="vd-back" (click)="salirRevision()">Volver a contratos</button>
+
+      <header class="vd-head">
+        <span class="vd-eyebrow">Venta directa</span>
+        <h1>Solicitud de autorización</h1>
+      </header>
+
+      @if (errorRevision()) {
+        <div class="vd-alert" role="alert"><span>{{ errorRevision() }}</span></div>
+      } @else if (!revision()) {
+        <div class="vf-state">Cargando solicitud...</div>
+      } @else {
+        <section class="vd-card">
+          <dl class="vf-lines">
+            <div><dt>Estado</dt><dd>{{ revision().estado }}</dd></div>
+            <div><dt>Solicitado por</dt><dd>{{ revision().solicitante }}</dd></div>
+            <div><dt>Lote</dt><dd>{{ revision().lote_codigo }}</dd></div>
+            @for (c of revision().compradores; track c.documento) {
+              <div><dt>Comprador ({{ c.rol }})</dt><dd>{{ c.nombre }} · {{ c.documento }}</dd></div>
+            }
+            <div><dt>Forma de pago</dt><dd>{{ revision().propuesta.forma_pago }}</dd></div>
+            <div class="is-strong"><dt>Precio total</dt><dd>S/ {{ revision().propuesta.precio_total | number:'1.2-2' }}</dd></div>
+            @if (revision().propuesta.datos_credito; as dc) {
+              <div><dt>Inicial</dt><dd>S/ {{ dc.inicial_monto | number:'1.2-2' }}</dd></div>
+              <div><dt>Plazo</dt><dd>{{ dc.plazo_meses }} meses</dd></div>
+              <div><dt>Frecuencia</dt><dd>{{ dc.frecuencia_cuota }}</dd></div>
+              @if (dc.voucher_url) {
+                <div><dt>Voucher</dt><dd><a [href]="dc.voucher_url" target="_blank" rel="noopener">Ver voucher</a></dd></div>
+              }
+            }
+          </dl>
+
+          <h2>Motivos</h2>
+          <ul>
+            @for (mo of revision().motivos; track mo.codigo) {
+              <li>{{ mo.mensaje }}</li>
+            }
+          </ul>
+
+          @if (revision().respuesta) {
+            <p>Respuesta: {{ revision().respuesta }}</p>
+          }
+
+          <footer class="vd-actions">
+            @if (revision().estado === 'pendiente') {
+              @if (puedeResolver) {
+                <button type="button" class="vd-btn vd-btn-ghost" (click)="resolverRevision(false)" [disabled]="guardando()">Rechazar</button>
+                <button type="button" class="vd-btn vd-btn-primary" (click)="resolverRevision(true)" [disabled]="guardando()">Aprobar</button>
+              } @else {
+                <span>Pendiente de respuesta de gerencia.</span>
+              }
+            } @else if (revision().estado === 'aprobada' && revision().puede_crear) {
+              <button type="button" class="vd-btn vd-btn-primary" (click)="crearDeRevision()" [disabled]="guardando()">
+                {{ guardando() ? 'Procesando...' : 'Crear venta con lo aprobado' }}
+              </button>
+            } @else if (revision().id_venta) {
+              <button type="button" class="vd-btn vd-btn-primary" (click)="verVentaRevision()">Ver venta</button>
+            }
+          </footer>
+        </section>
+      }
+    </div>
+  } @else if (cargando()) {
     <div class="vf-state" role="status" aria-live="polite">
       <span class="vf-spinner" aria-hidden="true"></span>
       Cargando separación...

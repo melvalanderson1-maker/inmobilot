@@ -527,17 +527,25 @@
                   <div class="vf-field">
                     <span class="vf-label">Cuotas del cronograma <em>(deja el monto vacío y el sistema lo calcula)</em></span>
 
-                    <div class="vf-gen">
-                      <span>Generar</span>
-                      <input type="number" min="1" max="60" [(ngModel)]="genN" aria-label="Número de cuotas" />
-                      <span>cuotas cada</span>
-                      <select [(ngModel)]="genCada" aria-label="Cada cuántos meses">
-                        @for (c of opcionesCada; track c) {
-                          <option [ngValue]="c">{{ c }} {{ c === 1 ? 'mes' : 'meses' }}</option>
-                        }
-                      </select>
-                      <button type="button" class="vf-btn vf-btn-soft vf-btn-sm" (click)="generarCuotas()">Generar</button>
-                    </div>
+                      <div class="vf-gen">
+                        <span>Generar</span>
+                        <input type="number" min="1" max="60" [(ngModel)]="genN" aria-label="Número de cuotas" />
+                        <span>cuotas cada</span>
+                        <select [(ngModel)]="genCada" aria-label="Cada cuántos meses">
+                          @for (c of opcionesCada; track c) {
+                            <option [ngValue]="c">{{ c }} {{ c === 1 ? 'mes' : 'meses' }}</option>
+                          }
+                        </select>
+                        <label style="display:inline-flex;align-items:center;gap:6px">
+                          <input type="checkbox" [(ngModel)]="genFinMes" />
+                          <span>Último día del mes</span>
+                        </label>
+                        <button type="button" class="vf-btn vf-btn-soft vf-btn-sm" (click)="generarCuotas()">Generar</button>
+                      </div>
+
+                      @if (avisoCuotasIncompletas; as aviso) {
+                        <p class="vf-hint vf-hint-warn">{{ aviso }}</p>
+                      }
 
                     <div class="vf-cuotas">
                       @for (c of cuotasPers; track $index) {

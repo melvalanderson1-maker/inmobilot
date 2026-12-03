@@ -113,6 +113,7 @@ export class VentaFormComponent implements OnInit, OnDestroy {
   cuotasPers: { fecha: string; monto: number | null }[] = [];
   genN = 4;
   genCada = 3;
+  genFinMes = false; // true = cada cuota cae el último día del mes
   readonly opcionesCada = [1, 2, 3, 6, 12];
 
   // ---- Vista previa de reglas (la calcula el backend) ----
@@ -742,9 +743,16 @@ export class VentaFormComponent implements OnInit, OnDestroy {
       this.evaluacion.set(null);
       return;
     }
-    if (this.formaPago === 'credito' && this.esPersonalizado && this.cuotasValidas().length === 0) {
-      this.evaluacion.set(null);
-      return;
+    if (this.formaPago === 'credito' && this.esPersonalizado) {
+      if (this.cuotasIncompletas > 0) {
+        this.evaluacion.set(null);
+        this.errorEvaluacion.set(this.avisoCuotasIncompletas);
+        return;
+      }
+      if (this.cuotasValidas().length === 0) {
+        this.evaluacion.set(null);
+        return;
+      }
     }
     this.evaluarServidor(this.armarPayload(true)).subscribe({
       next: (r) => {
@@ -957,17 +965,28 @@ export class VentaFormComponent implements OnInit, OnDestroy {
     return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
   }
 
-  /** Crea N filas con fecha cada X meses (sin monto: el sistema las calcula). */
+  /** Crea N filas con fecha cada X meses a partir de la fecha de inicio. Sin monto: el sistema lo calcula. */
   generarCuotas(): void {
+    const dep = this.datosCredito.fecha_deposito;
+    if (!dep) {
+      this.error.set('Primero indica una fecha de inicio de intereses válida (abril, junio, septiembre y noviembre tienen 30 días: el 31 no existe).');
+      this.irA('vf-pago');
+      return;
+    }
+    this.error.set(null);
+
+    const [y0, m0, d0] = dep.split('-').map(Number);
     const n = Math.min(Math.max(Number(this.genN) || 1, 1), 60);
     const cada = Number(this.genCada) || 1;
-    const base = this.datosCredito.fecha_deposito ? new Date(this.datosCredito.fecha_deposito + 'T00:00:00') : new Date();
+
     const filas: { fecha: string; monto: number | null }[] = [];
     for (let i = 1; i <= n; i++) {
-      const y = base.getFullYear();
-      const mes = base.getMonth() + i * cada;
+      const idx = (m0 - 1) + i * cada;
+      const y = y0 + Math.floor(idx / 12);
+      const mes = idx % 12;
       const ultimoDia = new Date(y, mes + 1, 0).getDate();
-      filas.push({ fecha: this.aISO(new Date(y, mes, Math.min(base.getDate(), ultimoDia))), monto: null });
+      const dia = this.genFinMes ? ultimoDia : Math.min(d0, ultimoDia);
+      filas.push({ fecha: this.aISO(new Date(y, mes, dia)), monto: null });
     }
     this.cuotasPers = filas;
     this.reevaluar();
@@ -990,6 +1009,17 @@ export class VentaFormComponent implements OnInit, OnDestroy {
       .sort((a, b) => a.fecha.localeCompare(b.fecha));
   }
 
+    /** Filas con fecha vacía o inválida (ej. 31/04): antes se descartaban en silencio */
+  get cuotasIncompletas(): number {
+    return this.cuotasPers.filter((c) => !c.fecha).length;
+  }
+
+  get avisoCuotasIncompletas(): string | null {
+    const n = this.cuotasIncompletas;
+    if (!n || !this.esPersonalizado) return null;
+    return `Hay ${n} cuota(s) con fecha vacía o inválida (por ejemplo 31/04 no existe). Corrígelas o quítalas: no se incluirán en el cronograma.`;
+  }
+
   // ---- Estado de los pasos (para el indicador de progreso) ----
 
   get pasoPrecioOk(): boolean {
@@ -1003,7 +1033,9 @@ export class VentaFormComponent implements OnInit, OnDestroy {
       return filas.length > 0 && filas.every((p) => !!p.voucher_url) && !this.pagosExcedenPrecio && saldoOk;
     }
     const dc = this.datosCredito;
-    const plazoOk = this.esPersonalizado ? this.cuotasValidas().length > 0 : !!dc.plazo_meses && dc.plazo_meses >= 1;
+    const plazoOk = this.esPersonalizado
+      ? this.cuotasValidas().length > 0 && this.cuotasIncompletas === 0
+      : !!dc.plazo_meses && dc.plazo_meses >= 1;
     return !!dc.inicial_monto && !!dc.fecha_deposito && !!dc.numero_operacion.trim() && !!dc.voucher_url && plazoOk;
   }
   irA(id: string): void {
@@ -1118,6 +1150,7 @@ export class VentaFormComponent implements OnInit, OnDestroy {
       }
       if (!dc.voucher_url) return 'Sube el voucher del depósito de la inicial';
       if (this.esPersonalizado) {
+        if (this.cuotasIncompletas > 0) return this.avisoCuotasIncompletas;
         if (this.cuotasValidas().length === 0) return 'Agrega al menos una cuota con fecha al cronograma personalizado';
       } else if (!dc.plazo_meses || dc.plazo_meses < 1) {
         return 'Indica el plazo en meses';

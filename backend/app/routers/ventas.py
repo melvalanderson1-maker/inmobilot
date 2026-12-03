@@ -7,7 +7,7 @@ from starlette.concurrency import run_in_threadpool
 from sqlalchemy.orm import Session, joinedload
 
 from app.core.database import get_db
-from app.deps import require_permiso
+from app.deps import require_permiso, get_ids_proyectos_usuario
 from app.models import models as m
 from app.schemas import schemas as s
 from app.services import reglas_venta as reglas
@@ -493,13 +493,58 @@ def listar_autorizaciones(
 
 
 
+def _venta_activa(db: Session, id_empresa: int, id_lote: int | None) -> int | None:
+    if not id_lote:
+        return None
+    fila = db.query(m.Venta.id).filter(
+        m.Venta.id_lote == id_lote,
+        m.Venta.id_empresa == id_empresa,
+        m.Venta.estado.notin_([m.EstadoVentaEnum.cancelada, m.EstadoVentaEnum.anulada]),
+    ).order_by(m.Venta.id.desc()).first()
+    return fila[0] if fila else None
+
+
+@router.get("/autorizaciones-abiertas")
+def listar_autorizaciones_abiertas(
+    usuario: m.Usuario = Depends(require_permiso("ver_ventas")),
+    db: Session = Depends(get_db),
+):
+    """Solicitudes de venta directa que aún no terminaron en venta (la más reciente de cada lote)."""
+    consulta = (
+        db.query(m.AutorizacionVenta)
+        .options(joinedload(m.AutorizacionVenta.solicitante))
+        .filter(m.AutorizacionVenta.id_empresa == usuario.id_empresa, m.AutorizacionVenta.id_separacion.is_(None))
+    )
+    if usuario.rol.clave not in ("admin", "gerencia"):
+        consulta = consulta.filter(m.AutorizacionVenta.solicitado_por == usuario.id)
+    ids_proyectos = get_ids_proyectos_usuario(db, usuario)
+
+    vistos, salida = set(), []
+    for aut in consulta.order_by(m.AutorizacionVenta.created_at.desc(), m.AutorizacionVenta.id.desc()).all():
+        if aut.id_lote in vistos:
+            continue
+        vistos.add(aut.id_lote)
+        if aut.estado == "usada" or (ids_proyectos is not None and aut.id_proyecto not in ids_proyectos):
+            continue
+        if _venta_activa(db, usuario.id_empresa, aut.id_lote):
+            continue
+        salida.append({
+            "id": aut.id,
+            "estado": aut.estado,
+            "lote_codigo": _codigo_lote_aut(db, aut, None),
+            "solicitante": aut.solicitante.nombre if aut.solicitante else "",
+            "precio_total": (aut.propuesta or {}).get("precio_total"),
+        })
+    return salida
+
+
 @router.get("/autorizaciones/{id_autorizacion}")
 def obtener_autorizacion(
     id_autorizacion: int,
     usuario: m.Usuario = Depends(require_permiso("ver_ventas")),
     db: Session = Depends(get_db),
 ):
-    """Detalle de una solicitud, para la pantalla de revisión de gerencia."""
+    """Detalle de una solicitud, para revisar, corregir o crear la venta."""
     aut = _cargar_autorizacion(db, usuario, id_autorizacion)
     sep = (
         db.query(m.Separacion).filter(m.Separacion.id == aut.id_separacion).first()
@@ -521,6 +566,17 @@ def obtener_autorizacion(
                 "rol": item.get("rol"),
             })
 
+    filtro = (
+        m.AutorizacionVenta.id_separacion == aut.id_separacion if aut.id_separacion
+        else (m.AutorizacionVenta.id_lote == aut.id_lote) & m.AutorizacionVenta.id_separacion.is_(None)
+    )
+    reciente = (
+        db.query(m.AutorizacionVenta.id)
+        .filter(m.AutorizacionVenta.id_empresa == usuario.id_empresa, filtro)
+        .order_by(m.AutorizacionVenta.created_at.desc(), m.AutorizacionVenta.id.desc())
+        .first()
+    )
+
     return {
         "id": aut.id,
         "estado": aut.estado,
@@ -529,6 +585,9 @@ def obtener_autorizacion(
         "propuesta": propuesta,
         "id_separacion": aut.id_separacion,
         "id_venta": aut.id_venta,
+        "id_venta_lote": _venta_activa(db, usuario.id_empresa, id_lote),
+        "id_reciente": reciente[0] if reciente else aut.id,
+        "id_proyecto": aut.id_proyecto,
         "id_lote": id_lote,
         "lote_codigo": lote.codigo if lote else "",
         "solicitante": aut.solicitante.nombre if aut.solicitante else "",
@@ -546,6 +605,8 @@ async def resolver_autorizacion(
     aut = _cargar_autorizacion(db, usuario, id_autorizacion)
     if aut.estado != "pendiente":
         raise HTTPException(status_code=409, detail="Esta solicitud ya fue resuelta")
+    if not aut.id_separacion and _venta_activa(db, usuario.id_empresa, aut.id_lote):
+        raise HTTPException(status_code=409, detail="El lote ya tiene una venta registrada")
 
     aut.estado = "aprobada" if payload.aprobar else "rechazada"
     aut.respuesta = (payload.respuesta or "").strip() or None

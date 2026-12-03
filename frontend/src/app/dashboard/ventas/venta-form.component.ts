@@ -2,7 +2,7 @@ import { DecimalPipe } from '@angular/common';
 import { Component, HostListener, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
-import { Subscription } from 'rxjs';
+import { Subscription, forkJoin } from 'rxjs';
 
 import { SeparacionService } from '../../core/services/separacion.service';
 import { ClienteService } from '../../core/services/cliente.service';
@@ -372,14 +372,14 @@ export class VentaFormComponent implements OnInit, OnDestroy {
   }
 
   cargarAutorizaciones(): void {
-    if (this.directo) {
-      if (!this.idLoteDirecto) return;
-      this.ventaService.listarAutorizacionesLote(this.idLoteDirecto).subscribe((a) => this.autorizaciones.set(a));
-      return;
-    }
-    this.api
-      .get<AutorizacionVenta[]>('/ventas/autorizaciones', { id_separacion: this.idSeparacion })
-      .subscribe((a) => this.autorizaciones.set(a));
+    if (this.directo && !this.idLoteDirecto) return;
+    const consulta = this.directo
+      ? this.ventaService.listarAutorizacionesLote(this.idLoteDirecto!)
+      : this.api.get<AutorizacionVenta[]>('/ventas/autorizaciones', { id_separacion: this.idSeparacion });
+    consulta.subscribe((a) => {
+      this.autorizaciones.set(a);
+      this.cargarAprobada(a[0]);
+    });
   }
 
   resolverAut(a: AutorizacionVenta, aprobar: boolean): void {
@@ -429,22 +429,153 @@ export class VentaFormComponent implements OnInit, OnDestroy {
       this.cargar();
       return;
     }
-    // Se escucha la URL: así funciona aunque ya estés en esta pantalla al dar clic en la campana
     this.subRuta = this.route.queryParamMap.subscribe((q) => {
       const idAut = Number(q.get('autorizacion')) || 0;
+      const idCorregir = Number(q.get('corregir')) || 0;
       this.idRevision.set(idAut);
       if (idAut) {
         this.cargarRevision(idAut);
         return;
       }
       this.revision.set(null);
+      if (idCorregir) {
+        this.directoIniciado = true;
+        this.cargarDesdeSolicitud(idCorregir);
+        return;
+      }
       if (!this.directoIniciado) {
         this.directoIniciado = true;
         this.iniciarDirecto();
       } else {
-        this.cargarAutorizaciones(); // refresca el estado al volver de la revisión
+        this.cargarAutorizaciones();
       }
+      this.cargarSolicitudesAbiertas();
     });
+  }
+
+  // ---------------- SOLICITUDES GUARDADAS EN EL SERVIDOR ----------------
+  solicitudes = signal<any[]>([]);
+  aprobada = signal<any>(null);
+
+  cargarSolicitudesAbiertas(): void {
+    this.api.get<any[]>('/ventas/autorizaciones-abiertas').subscribe((l) => this.solicitudes.set(l));
+  }
+
+  abrirSolicitud(id: number): void {
+    this.router.navigate(['/dashboard/ventas/nueva'], { queryParams: { autorizacion: id } });
+  }
+
+  /** Reconstruye el formulario con lo que se envió a gerencia (no depende del borrador local) */
+  private cargarDesdeSolicitud(id: number): void {
+    this.separacion.set(null);
+    this.extras.set([]);
+    this.evaluacion.set(null);
+    this.borradorPendiente.set(null);
+    this.api.get<Proyecto[]>('/proyectos').subscribe((ps) => this.proyectos.set(ps));
+    this.api.get<any>(`/ventas/autorizaciones/${id}`).subscribe({
+      next: (r) => {
+        if (r.id_venta_lote) {
+          this.router.navigate(['/dashboard/contratos/venta', r.id_venta_lote]);
+          return;
+        }
+        const lista: any[] = r.propuesta.clientes ?? [];
+        const titular = lista.find((c) => c.rol === 'titular') ?? lista[0];
+        const otros = lista.filter((c) => c !== titular);
+        this.idProyecto = r.id_proyecto;
+        this.idLoteDirecto = r.id_lote;
+        this.cargarLotesDirecto(() => {
+          forkJoin([titular, ...otros].map((c) => this.clienteService.obtener(c.id_cliente))).subscribe((clientes) => {
+            this.borrador.borrar(`venta-directa-${r.id_lote}`);
+            this.titularDirecto.set(clientes[0]);
+            this.armarSeparacionVirtual();
+            this.aplicarPropuesta(
+              r.propuesta,
+              otros.map((o, i) => ({ cliente: clientes[i + 1], rol: o.rol as RolExtra }))
+            );
+            // Se limpia la URL para que al recargar no se pisen tus correcciones
+            this.router.navigate(['/dashboard/ventas/nueva'], { replaceUrl: true });
+          });
+        });
+      },
+      error: (err) => this.toastService.error(err?.error?.detail ?? 'No se pudo cargar la solicitud'),
+    });
+  }
+
+  private aplicarPropuesta(prop: any, extras: CompradorExtra[]): void {
+    this.formaPago = prop.forma_pago;
+    this.precioTotal = Number(prop.precio_total);
+    this.precioEditado = true;
+    this.extras.set(extras);
+    this.fechaLimiteSaldo = prop.fecha_limite_saldo ?? '';
+    if (prop.pagos_previos?.length) {
+      this.pagosPrevios = prop.pagos_previos.map((x: any) => ({
+        monto: Number(x.monto),
+        fecha: x.fecha ?? '',
+        numero_operacion: x.numero_operacion ?? '',
+        voucher_url: x.voucher_url ?? '',
+      }));
+    }
+    const dc = prop.datos_credito;
+    if (dc) {
+      this.datosCredito = {
+        inicial_monto: Number(dc.inicial_monto),
+        fecha_deposito: dc.fecha_deposito ?? '',
+        numero_operacion: dc.numero_operacion ?? '',
+        plazo_meses: Number(dc.plazo_meses) || 24,
+        frecuencia_cuota: dc.frecuencia_cuota ?? 'mensual',
+        tasa_interes: Number(dc.tasa_interes ?? 25),
+        tea_financiamiento: dc.tea_financiamiento != null ? Number(dc.tea_financiamiento) : null,
+        observaciones: dc.observaciones ?? '',
+        voucher_url: dc.voucher_url ?? '',
+      };
+      this.cuotasPers = (dc.cuotas_personalizadas ?? []).map((c: any) => ({
+        fecha: c.fecha,
+        monto: c.monto != null ? Number(c.monto) : null,
+      }));
+      const largo = this.datosCredito.plazo_meses > 24;
+      this.autoTea = largo ? this.TEA_LARGO : null;
+      this.autoMora = largo ? this.MORA_LARGO : this.MORA_CORTO;
+    }
+    this.reevaluar();
+    this.guardarBorrador(true);
+  }
+
+  private cargarAprobada(ultima?: AutorizacionVenta): void {
+    if (ultima?.estado !== 'aprobada') {
+      this.aprobada.set(null);
+      return;
+    }
+    this.api.get<any>(`/ventas/autorizaciones/${ultima.id}`).subscribe((r) => this.aprobada.set(r));
+  }
+
+  private huella(p: any): string {
+    const n = (v: any) => Number(v ?? 0);
+    const t = (v: any) => v ?? '';
+    const dc = p.forma_pago === 'credito' ? p.datos_credito : null;
+    return JSON.stringify([
+      p.forma_pago,
+      n(p.precio_total),
+      (p.clientes ?? []).map((c: any) => `${c.id_cliente}-${c.rol}`).sort(),
+      dc
+        ? [
+            n(dc.inicial_monto), n(dc.plazo_meses), dc.frecuencia_cuota, n(dc.tea_financiamiento), n(dc.tasa_interes),
+            t(dc.fecha_deposito), t(dc.numero_operacion), t(dc.voucher_url), t(dc.observaciones),
+            (dc.cuotas_personalizadas ?? []).map((c: any) => `${c.fecha}-${n(c.monto)}`),
+          ]
+        : [
+            t(p.fecha_limite_saldo),
+            (p.pagos_previos ?? []).map((x: any) => `${x.fecha}-${n(x.monto)}-${t(x.numero_operacion)}-${t(x.voucher_url)}`),
+          ],
+    ]);
+  }
+
+  /** true si lo que está en pantalla es exactamente lo que gerencia aprobó */
+  get coincideConAprobada(): boolean {
+    const a = this.aprobada();
+    const sep = this.separacion();
+    if (!a || !sep || !a.puede_crear || a.id_venta_lote) return false;
+    if (this.directo && a.id_lote !== sep.id_lote) return false;
+    return this.huella(this.armarPayload(false)) === this.huella(a.propuesta);
   }
 
   ngOnDestroy(): void {
@@ -505,13 +636,13 @@ export class VentaFormComponent implements OnInit, OnDestroy {
     });
   }
 
-  verVentaRevision(): void {
-    this.router.navigate(['/dashboard/contratos/venta', this.revision()?.id_venta]);
+  corregirSolicitud(): void {
+    this.router.navigate(['/dashboard/ventas/nueva'], { queryParams: { corregir: this.revision().id } });
   }
 
-
-  corregirSolicitud(): void {
-    this.router.navigate(['/dashboard/ventas/nueva']);
+  verVentaRevision(): void {
+    const r = this.revision();
+    this.router.navigate(['/dashboard/contratos/venta', r.id_venta_lote ?? r.id_venta]);
   }
 
 
@@ -895,7 +1026,7 @@ export class VentaFormComponent implements OnInit, OnDestroy {
   }
 
   get requiereAutorizacion(): boolean {
-    return !!this.evaluacion()?.requiere_autorizacion && !this.omitirAutorizacion;
+    return !!this.evaluacion()?.requiere_autorizacion && !this.omitirAutorizacion && !this.coincideConAprobada;
   }
 
   // ---- Cronograma simulado (método de la hoja Excel: cuota mensual, interés por días reales) ----
@@ -1290,6 +1421,10 @@ export class VentaFormComponent implements OnInit, OnDestroy {
     if (!this.separacion()) return;
 
     this.error.set(null);
+    if (this.coincideConAprobada) {
+      this.crearAutorizada(this.aprobada());
+      return;
+    }
     this.guardando.set(true);
 
     // Se evalúa de nuevo en el servidor para no depender de una vista previa desactualizada

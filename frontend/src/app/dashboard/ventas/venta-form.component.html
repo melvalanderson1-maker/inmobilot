@@ -45,7 +45,13 @@
           }
 
           <footer class="vd-actions">
-            @if (revision().estado === 'pendiente') {
+            @if (revision().id_venta_lote) {
+              <span>Este lote ya tiene una venta registrada. La solicitud queda como historial.</span>
+              <button type="button" class="vd-btn vd-btn-primary" (click)="verVentaRevision()">Ver venta</button>
+            } @else if (revision().id_reciente !== revision().id) {
+              <span>Hay una solicitud más reciente para este lote.</span>
+              <button type="button" class="vd-btn vd-btn-primary" (click)="abrirSolicitud(revision().id_reciente)">Ver la más reciente</button>
+            } @else if (revision().estado === 'pendiente') {
               @if (puedeResolver) {
                 <button type="button" class="vd-btn vd-btn-ghost" (click)="resolverRevision(false)" [disabled]="guardando()">Rechazar</button>
                 <button type="button" class="vd-btn vd-btn-primary" (click)="resolverRevision(true)" [disabled]="guardando()">Aprobar</button>
@@ -56,10 +62,8 @@
               <button type="button" class="vd-btn vd-btn-primary" (click)="crearDeRevision()" [disabled]="guardando()">
                 {{ guardando() ? 'Procesando...' : 'Crear venta con lo aprobado' }}
               </button>
-            } @else if (revision().id_venta) {
-              <button type="button" class="vd-btn vd-btn-primary" (click)="verVentaRevision()">Ver venta</button>
             } @else if (revision().estado === 'rechazada' && revision().puede_crear) {
-              <button type="button" class="vd-btn vd-btn-primary" routerLinkActive (click)="corregirSolicitud()">Corregir y volver a solicitar</button>
+              <button type="button" class="vd-btn vd-btn-primary" (click)="corregirSolicitud()">Corregir y volver a solicitar</button>
             }
           </footer>
         </section>
@@ -98,6 +102,23 @@
             <span>{{ error() }}</span>
           </div>
         }
+
+
+
+        @if (solicitudes().length > 0) {
+          <section class="vd-card">
+            <h2>Solicitudes de autorización en curso</h2>
+            <dl class="vf-lines">
+              @for (s of solicitudes(); track s.id) {
+                <div>
+                  <dt>Lote {{ s.lote_codigo }} · S/ {{ s.precio_total | number:'1.2-2' }} · {{ s.solicitante }} · <strong>{{ s.estado }}</strong></dt>
+                  <dd><button type="button" class="vd-link" (click)="abrirSolicitud(s.id)">Abrir</button></dd>
+                </div>
+              }
+            </dl>
+          </section>
+        }
+
 
         @if (borradorPendiente(); as bp) {
           <section class="vd-draft" role="alert">

@@ -148,6 +148,7 @@ def generar_cronograma_anual(saldo, anios: int, tea_pct, fecha_base: date) -> li
 
     filas = _Filas()
     interes_total = Decimal("0.00")
+    capital_inicial = capital_c
     inicio_periodo = fecha_base      # 1.er año: días desde la fecha real de inicio; luego, desde el último pago
     k = 0
     for anio in range(1, anios + 1):
@@ -171,18 +172,17 @@ def generar_cronograma_anual(saldo, anios: int, tea_pct, fecha_base: date) -> li
                 if anio < anios:
                     monto = cuota
                     amort = monto - acum
-                    amort_cap = amort
                     capital_x = ini_x - (float(cuota) - interes_x)
+                    capital_c = _d(capital_x)          # el saldo se redondea desde el valor real, sin arrastrar centavos
                 else:
-                    monto = _d(ini_x + interes_x)      # la última cuota liquida todo
-                    amort_cap = ini_c                  # capital en centavos: para el saldo y el total de interés
-                    amort = _d(ini_x)                  # el Excel muestra aquí el saldo sin redondear previo (15,201.55)
                     acum = _d(interes_x)               # el Excel redondea el interés por separado
+                    amort = _d(ini_x)
+                    monto = amort + acum               # el Excel suma los valores ya redondeados
                     fila["interes"] = _d(interes_x - acum_previo_x)
                     fila["acumulado"] = acum
                     capital_x = 0.0
-                capital_c = ini_c - amort_cap
-                interes_total += (monto - amort_cap)   # total = cuotas - capital (cuadra con el Excel: 36,381.91)
+                    capital_c = Decimal("0.00")
+                interes_total += monto                 # al terminar se resta el capital inicial
                 fila.update({
                     "capital": ini_c if EXCEL_CAPITAL_SALDO_INICIAL else capital_c,
                     "amortizacion": amort, "monto": monto, "requiere_pago": True,
@@ -192,7 +192,7 @@ def generar_cronograma_anual(saldo, anios: int, tea_pct, fecha_base: date) -> li
             acum_previo = acum
             acum_previo_x = interes_x
             filas.append(fila)
-    filas.interes_exacto = interes_total
+    filas.interes_exacto = interes_total - capital_inicial
     return filas
 
 

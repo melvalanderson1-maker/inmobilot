@@ -107,6 +107,9 @@ export class VentaDetalleComponent implements OnInit, OnDestroy {
   /** Quién firma por la empresa en el documento que se va a generar */
   firmante = signal<'gerente' | 'apoderado'>('gerente');
 
+    /** Pestaña visible del cronograma */
+  vistaCrono = signal<'pagos' | 'mensual'>('pagos');
+
   // ---------- Datos derivados ----------
 
   /** Línea de tiempo: cada paso se marca según el documento realmente subido */
@@ -348,14 +351,33 @@ export class VentaDetalleComponent implements OnInit, OnDestroy {
     return { amortizacion: r(financiado), interes: r(Math.max(cuota - financiado, 0)), cuota };
   });
 
+  /** "28 de dic del 2026" y, si trae hora, "28 de dic del 2026, 3:45 pm" */
   fmtFecha(f: string | null | undefined): string {
     if (!f) return '—';
-    const [y, m, d] = String(f).slice(0, 10).split('-');
+    const s = String(f).trim();
     const meses = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
-    const mes = meses[Number(m) - 1];
-    return d && m && y && mes ? `${d} ${mes} ${y}` : String(f);
-  }
 
+    // Solo fecha (o fecha con 00:00:00 sin zona): se arma a mano para evitar el desfase de zona horaria
+    const soloFecha = /^\d{4}-\d{2}-\d{2}([T ]00:00(:00(\.0+)?)?)?$/.test(s);
+    let d: Date;
+    if (soloFecha) {
+      const [y, m, dd] = s.slice(0, 10).split('-').map(Number);
+      d = new Date(y, m - 1, dd);
+    } else {
+      d = new Date(s.includes('T') ? s : s.replace(' ', 'T'));
+    }
+    if (isNaN(d.getTime())) return s;
+
+    const fecha = `${d.getDate()} de ${meses[d.getMonth()]} del ${d.getFullYear()}`;
+    if (soloFecha) return fecha;
+
+    let h = d.getHours();
+    const min = String(d.getMinutes()).padStart(2, '0');
+    const ampm = h >= 12 ? 'pm' : 'am';
+    h = h % 12 || 12;
+    return `${fecha}, ${h}:${min} ${ampm}`;
+  }
+  
   // ---------- Ciclo de vida ----------
   ngOnInit(): void {
     this.idVenta = Number(this.route.snapshot.paramMap.get('id'));

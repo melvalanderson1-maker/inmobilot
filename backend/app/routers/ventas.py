@@ -131,7 +131,13 @@ def _separacion_convertida(db: Session, usuario: m.Usuario, id_separacion: int) 
 
 
 def _datos_credito(payload: s.VentaCreate) -> dict | None:
-    return payload.datos_credito.model_dump(mode="json") if payload.datos_credito else None
+    if not payload.datos_credito:
+        return None
+    dc = payload.datos_credito.model_dump(mode="json")
+    # En personalizado el plazo real sale de la última cuota, no del valor por defecto del formulario
+    if dc.get("frecuencia_cuota") == "personalizado" and dc.get("cuotas_personalizadas"):
+        dc["plazo_meses"] = reglas.plazo_meses_de(dc)
+    return dc
 
 
 def _evaluar_lote(lote: m.Lote, precio_descontado, payload: s.VentaCreate) -> dict:
@@ -791,6 +797,190 @@ async def desistir_venta(
             sep_svc.lote_out_dict(db, venta.id_lote), id_proyecto=venta.id_proyecto, id_empresa=usuario.id_empresa
         )
     return s.VentaOut.desde_venta(venta_completa)
+
+# ------------------------------------------------------ intercambio de lotes --
+
+@router.post("/intercambiar-lotes", response_model=s.IntercambioLotesOut)
+async def intercambiar_lotes(
+    payload: s.VentaIntercambioLotes,
+    usuario: m.Usuario = Depends(require_permiso("aprobar_autorizacion")),
+    db: Session = Depends(get_db),
+):
+    """Intercambia los lotes de dos ventas. Cada venta conserva su precio, cronograma y pagos."""
+    if payload.id_venta_a == payload.id_venta_b:
+        raise HTTPException(status_code=422, detail="Elige dos ventas distintas")
+    motivo = payload.motivo.strip()
+
+    va = svc.cargar_venta(db, payload.id_venta_a, usuario)
+    vb = svc.cargar_venta(db, payload.id_venta_b, usuario)
+    if va.id_proyecto != vb.id_proyecto:
+        raise HTTPException(status_code=409, detail="Las dos ventas deben ser del mismo proyecto")
+
+    cerradas = (
+        m.EstadoVentaEnum.cancelada, m.EstadoVentaEnum.anulada,
+        m.EstadoVentaEnum.escriturada, m.EstadoVentaEnum.finalizada,
+    )
+    for v in (va, vb):
+        if v.estado in cerradas:
+            raise HTTPException(status_code=409, detail=f"La venta #{v.id} está cerrada y no admite cambio de lote")
+        if v.documento_firmado_url:
+            raise HTTPException(
+                status_code=409,
+                detail=f"La venta #{v.id} ya tiene el documento firmado con el lote original: se necesita una adenda firmada, no se puede intercambiar desde aquí.",
+            )
+        if not v.id_contrato:
+            raise HTTPException(status_code=409, detail=f"La venta #{v.id} aún no tiene contrato registrado")
+
+    # Bloqueo de lotes en orden de id para evitar deadlocks
+    db.query(m.Lote).filter(m.Lote.id.in_([va.id_lote, vb.id_lote])).order_by(m.Lote.id).with_for_update().all()
+
+    ca = db.query(m.Contrato).filter(m.Contrato.id == va.id_contrato).first()
+    cb = db.query(m.Contrato).filter(m.Contrato.id == vb.id_contrato).first()
+    if not ca or not cb or ca.id_lote != va.id_lote or cb.id_lote != vb.id_lote:
+        raise HTTPException(status_code=409, detail="El lote del contrato no coincide con el de la venta: revisa los datos antes de intercambiar")
+
+    lote_a_id, lote_b_id = va.id_lote, vb.id_lote
+    lote_a = db.query(m.Lote).filter(m.Lote.id == lote_a_id).first()
+    lote_b = db.query(m.Lote).filter(m.Lote.id == lote_b_id).first()
+    cod_a, cod_b = lote_a.codigo, lote_b.codigo
+
+    # Intercambio en venta, contrato y separación de origen
+    va.id_lote, vb.id_lote = lote_b_id, lote_a_id
+    ca.id_lote, cb.id_lote = lote_b_id, lote_a_id
+    for v, nuevo in ((va, lote_b_id), (vb, lote_a_id)):
+        if v.id_separacion:
+            sep_v = db.query(m.Separacion).filter(m.Separacion.id == v.id_separacion).first()
+            if sep_v:
+                sep_v.id_lote = nuevo
+
+    # El documento generado (sin firmar) nombra el lote anterior: hay que regenerarlo
+    docs_reiniciados = []
+    for v in (va, vb):
+        if v.documento_generado_url:
+            docs_reiniciados.append(v.id)
+            v.documento_generado_url = None
+            v.estado = m.EstadoVentaEnum.iniciada
+
+    # Trazabilidad en el historial de cada lote
+    for lote_obj, v_nueva, v_vieja in ((lote_a, vb, va), (lote_b, va, vb)):
+        db.add(m.LoteEstadoHistorial(
+            id_lote=lote_obj.id, estado_anterior=lote_obj.estado, estado_nuevo=lote_obj.estado,
+            id_usuario=usuario.id,
+            observacion=f"Intercambio de lote: venta #{v_vieja.id} -> venta #{v_nueva.id}. {motivo}"[:300],
+        ))
+
+    base = {
+        "motivo": motivo, "lote_a": cod_a, "lote_b": cod_b,
+        "id_venta_a": va.id, "id_venta_b": vb.id, "documentos_reiniciados": docs_reiniciados,
+    }
+    aud.registrar(db, usuario, "venta", va.id, "intercambiar_lotes", {**base, "lote_anterior": cod_a, "lote_nuevo": cod_b})
+    aud.registrar(db, usuario, "venta", vb.id, "intercambiar_lotes", {**base, "lote_anterior": cod_b, "lote_nuevo": cod_a})
+
+    ejecutivos = [ca.registrador, cb.registrador]
+    destinatarios = sep_svc.unicos(
+        ejecutivos + sep_svc.usuarios_por_roles(
+            db, va.id_empresa, va.id_proyecto, ["caja", "cobranza", "legal", "gerencia", "admin"]
+        ),
+        excluir_id=usuario.id,
+    )
+    notifs = sep_svc.crear_notificaciones(
+        db, va.id_empresa, destinatarios,
+        "venta_lotes_intercambiados",
+        "Intercambio de lotes",
+        f"{usuario.nombre} intercambió el lote {cod_a} (venta #{va.id}) con el lote {cod_b} (venta #{vb.id}). Motivo: {motivo}",
+        {"id_venta": va.id, "id_venta_b": vb.id, "id_proyecto": va.id_proyecto},
+    )
+    db.commit()
+
+    venta_a = svc.cargar_venta(db, payload.id_venta_a, usuario)
+    venta_b = svc.cargar_venta(db, payload.id_venta_b, usuario)
+    await notificar_venta("venta:actualizada", _resumen_socket(venta_a), id_proyecto=venta_a.id_proyecto)
+    await notificar_venta("venta:actualizada", _resumen_socket(venta_b), id_proyecto=venta_b.id_proyecto)
+    await notificar_usuarios(sep_svc.notificaciones_a_dict(notifs))
+    return s.IntercambioLotesOut(venta_a=s.VentaOut.desde_venta(venta_a), venta_b=s.VentaOut.desde_venta(venta_b))
+
+
+# ------------------------------------------------------------ compradores --
+def _exigir_compradores_editables(venta: m.Venta):
+    if venta.estado in (
+        m.EstadoVentaEnum.cancelada, m.EstadoVentaEnum.anulada,
+        m.EstadoVentaEnum.escriturada, m.EstadoVentaEnum.finalizada,
+    ) or venta.documento_firmado_url:
+        raise HTTPException(
+            status_code=409,
+            detail="La venta ya tiene el documento firmado o está cerrada: no se pueden modificar los compradores.",
+        )
+
+
+@router.post("/{id_venta}/compradores", response_model=s.VentaOut)
+async def agregar_comprador(
+    id_venta: int,
+    payload: s.VentaCompradorIn,
+    usuario: m.Usuario = Depends(require_permiso("crear_venta")),
+    db: Session = Depends(get_db),
+):
+    venta = svc.cargar_venta(db, id_venta, usuario)
+    _exigir_compradores_editables(venta)
+    if payload.rol == m.RolClienteContratoEnum.titular:
+        raise HTTPException(status_code=422, detail="Solo se puede agregar cónyuge o copropietario")
+    if len(venta.clientes_rel) >= 4:
+        raise HTTPException(status_code=422, detail="Una venta admite como máximo 4 compradores")
+    if any(vc.id_cliente == payload.id_cliente for vc in venta.clientes_rel):
+        raise HTTPException(status_code=409, detail="Ese cliente ya es comprador de esta venta")
+    cliente = db.query(m.Cliente).filter(
+        m.Cliente.id == payload.id_cliente, m.Cliente.id_empresa == usuario.id_empresa
+    ).first()
+    if not cliente:
+        raise HTTPException(status_code=404, detail="Cliente no encontrado")
+
+    db.add(m.VentaCliente(id_venta=venta.id, id_cliente=cliente.id, rol=payload.rol))
+    if venta.id_contrato:
+        existe = db.query(m.ContratoCliente).filter(
+            m.ContratoCliente.id_contrato == venta.id_contrato, m.ContratoCliente.id_cliente == cliente.id
+        ).first()
+        if not existe:
+            db.add(m.ContratoCliente(id_contrato=venta.id_contrato, id_cliente=cliente.id, rol=payload.rol))
+    aud.registrar(
+        db, usuario, "venta", venta.id, "agregar_comprador",
+        {"id_cliente": cliente.id, "rol": payload.rol.value, "documento_ya_generado": bool(venta.documento_generado_url)},
+    )
+    db.commit()
+
+    venta_completa = svc.cargar_venta(db, id_venta, usuario)
+    await notificar_venta("venta:actualizada", _resumen_socket(venta_completa), id_proyecto=venta.id_proyecto)
+    return s.VentaOut.desde_venta(venta_completa)
+
+
+@router.delete("/{id_venta}/compradores/{id_cliente}", response_model=s.VentaOut)
+async def quitar_comprador(
+    id_venta: int,
+    id_cliente: int,
+    usuario: m.Usuario = Depends(require_permiso("crear_venta")),
+    db: Session = Depends(get_db),
+):
+    venta = svc.cargar_venta(db, id_venta, usuario)
+    _exigir_compradores_editables(venta)
+    vc = next((x for x in venta.clientes_rel if x.id_cliente == id_cliente), None)
+    if not vc:
+        raise HTTPException(status_code=404, detail="Ese cliente no es comprador de esta venta")
+    if vc.rol == m.RolClienteContratoEnum.titular:
+        raise HTTPException(status_code=409, detail="No se puede quitar al titular. Si el titular cambia, desiste la venta y crea otra.")
+
+    db.delete(vc)
+    if venta.id_contrato:
+        db.query(m.ContratoCliente).filter(
+            m.ContratoCliente.id_contrato == venta.id_contrato, m.ContratoCliente.id_cliente == id_cliente
+        ).delete(synchronize_session=False)
+    aud.registrar(
+        db, usuario, "venta", venta.id, "quitar_comprador",
+        {"id_cliente": id_cliente, "rol": vc.rol.value, "documento_ya_generado": bool(venta.documento_generado_url)},
+    )
+    db.commit()
+
+    venta_completa = svc.cargar_venta(db, id_venta, usuario)
+    await notificar_venta("venta:actualizada", _resumen_socket(venta_completa), id_proyecto=venta.id_proyecto)
+    return s.VentaOut.desde_venta(venta_completa)
+
 
 # ----------------------------------------------------------------- consultas --
 

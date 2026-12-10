@@ -972,6 +972,11 @@ class VentaDesistir(BaseModel):
     motivo: str
 
 
+class VentaCompradorIn(BaseModel):
+    id_cliente: int
+    rol: RolClienteContratoEnum = RolClienteContratoEnum.copropietario
+
+
 class DevolucionOut(ORMBase):
     id: int
     monto: Decimal
@@ -1198,6 +1203,17 @@ class VentaOut(ORMBase):
             for vc in venta.clientes_rel
         ]
         return data
+
+
+class VentaIntercambioLotes(BaseModel):
+    id_venta_a: int
+    id_venta_b: int
+    motivo: str = Field(min_length=5, max_length=300)
+
+
+class IntercambioLotesOut(BaseModel):
+    venta_a: VentaOut
+    venta_b: VentaOut
 
 
 # --------------------------------------------------- CONFIGURACIÓN LEGAL --

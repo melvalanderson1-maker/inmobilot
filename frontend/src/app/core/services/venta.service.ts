@@ -87,4 +87,20 @@ export class VentaService {
   desistir(id: number, motivo: string) {
     return this.api.post<Venta>(`/ventas/${id}/desistir`, { motivo });
   }
+
+  agregarComprador(id: number, idCliente: number, rol: 'conyuge' | 'copropietario') {
+    return this.api.post<Venta>(`/ventas/${id}/compradores`, { id_cliente: idCliente, rol });
+  }
+
+  intercambiarLotes(idVentaA: number, idVentaB: number, motivo: string) {
+    return this.api.post<{ venta_a: Venta; venta_b: Venta }>('/ventas/intercambiar-lotes', {
+      id_venta_a: idVentaA,
+      id_venta_b: idVentaB,
+      motivo,
+    });
+  }
+
+  quitarComprador(id: number, idCliente: number) {
+    return this.api.delete<Venta>(`/ventas/${id}/compradores/${idCliente}`);
+  }
 }

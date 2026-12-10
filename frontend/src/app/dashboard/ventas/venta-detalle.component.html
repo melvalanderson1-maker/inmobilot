@@ -516,6 +516,11 @@
         <!-- COMPRADORES -->
         <section class="vd-card">
           <h2 class="vd-side-title">Compradores</h2>
+          @if (puedeAgregarComprador()) {
+            <button type="button" class="vd-btn vd-btn-ghost vd-btn-sm vd-btn-block" (click)="abrirComprador()" [disabled]="procesando()">
+              + Agregar comprador
+            </button>
+          }
           <ul class="vd-people">
             @for (c of v.clientes; track c.id_cliente) {
               <li class="vd-person">
@@ -525,6 +530,11 @@
                   <span>{{ c.numero_documento }}</span>
                 </div>
                 <span class="vd-tag" [class.is-main]="c.rol === 'titular'">{{ etiquetaRol(c.rol) }}</span>
+                @if (c.rol !== 'titular' && compradoresEditables()) {
+                  <button type="button" class="vd-close" (click)="quitarComprador(c.id_cliente)" [disabled]="procesando()" aria-label="Quitar comprador">
+                    <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+                  </button>
+                }
               </li>
             }
           </ul>
@@ -552,6 +562,14 @@
             </a>
           }
         </section>
+
+        @if (puedeIntercambiar()) {
+          <section class="vd-card">
+            <h2 class="vd-side-title">Cambio de lote</h2>
+            <p class="vd-muted">Si dos clientes acuerdan cambiar de lote entre sí. Cada venta conserva su precio, cronograma y pagos. Solo es posible antes de subir el documento firmado.</p>
+            <button type="button" class="vd-btn vd-btn-ghost vd-btn-sm vd-btn-block" (click)="abrirIntercambio()" [disabled]="procesando()">Intercambiar lote con otra venta</button>
+          </section>
+        }
 
         @if (puedeDesistir()) {
           <section class="vd-card">
@@ -639,6 +657,68 @@
   </div>
 }
 
+<!-- ===================== MODAL COMPRADOR ===================== -->
+@if (mostrarComprador()) {
+  <div class="vd-overlay" (click)="mostrarComprador.set(false)">
+    <div class="vd-modal" role="dialog" aria-modal="true" aria-labelledby="vd-comprador-title" (click)="$event.stopPropagation()">
+      <div class="vd-modal-head">
+        <h2 id="vd-comprador-title">Agregar comprador</h2>
+        <button type="button" class="vd-close" (click)="mostrarComprador.set(false)" aria-label="Cerrar">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="vd-modal-body">
+        <label class="vd-field">
+          <span>Rol</span>
+          <select [(ngModel)]="rolNuevoComprador">
+            <option value="conyuge">Cónyuge</option>
+            <option value="copropietario">Copropietario</option>
+          </select>
+        </label>
+        <div class="vd-field">
+          <span>Cliente</span>
+          <app-cliente-buscador [excluirIds]="idsCompradores()" (seleccionado)="clienteElegido = $event" />
+          @if (clienteElegido; as ce) {
+            <p class="vd-muted">Elegido: <strong>{{ ce.nombres }} {{ ce.apellidos }}</strong> · {{ ce.numero_documento }}</p>
+          }
+        </div>
+      </div>
+      <div class="vd-modal-foot">
+        <button type="button" class="vd-btn vd-btn-ghost" (click)="mostrarComprador.set(false)">Cancelar</button>
+        <button type="button" class="vd-btn vd-btn-primary" (click)="confirmarComprador()" [disabled]="procesando() || !clienteElegido">Agregar</button>
+      </div>
+    </div>
+  </div>
+}
+
+<!-- ===================== MODAL INTERCAMBIO ===================== -->
+@if (mostrarIntercambio()) {
+  <div class="vd-overlay" (click)="mostrarIntercambio.set(false)">
+    <div class="vd-modal" role="dialog" aria-modal="true" aria-labelledby="vd-intercambio-title" (click)="$event.stopPropagation()">
+      <div class="vd-modal-head">
+        <h2 id="vd-intercambio-title">Intercambiar lote</h2>
+        <button type="button" class="vd-close" (click)="mostrarIntercambio.set(false)" aria-label="Cerrar">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="vd-modal-body">
+        <p class="vd-muted">Esta venta (lote {{ venta()?.lote?.codigo }}) intercambiará su lote con el de la otra venta. Cada cliente conserva su precio, cronograma y pagos. Si alguna venta tenía el documento generado sin firmar, deberás generarlo de nuevo.</p>
+        <label class="vd-field">
+          <span>N.º de la otra venta</span>
+          <input type="number" min="1" [(ngModel)]="idVentaOtra" placeholder="Ej: 17" />
+        </label>
+        <label class="vd-field">
+          <span>Motivo (obligatorio)</span>
+          <textarea rows="3" [(ngModel)]="motivoIntercambio" placeholder="Ej: cambio de lote acordado con ambos clientes"></textarea>
+        </label>
+      </div>
+      <div class="vd-modal-foot">
+        <button type="button" class="vd-btn vd-btn-ghost" (click)="mostrarIntercambio.set(false)">Cancelar</button>
+        <button type="button" class="vd-btn vd-btn-primary" (click)="confirmarIntercambio()" [disabled]="procesando()">Confirmar intercambio</button>
+      </div>
+    </div>
+  </div>
+}
 <!-- ===================== MODAL DESISTIR ===================== -->
 @if (mostrarDesistir()) {
   <div class="vd-overlay" (click)="mostrarDesistir.set(false)">

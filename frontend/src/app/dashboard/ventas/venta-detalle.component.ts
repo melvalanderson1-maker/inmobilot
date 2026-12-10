@@ -10,7 +10,8 @@ import { ToastService } from '../../core/services/toast.service';
 import { ContratoService } from '../../core/services/contrato.service';
 
 import { AuthService } from '../../core/services/auth.service';
-import { Venta, DocumentoUbicacion, DocumentoUbicacionCreate, CronogramaCuota, Pago } from '../../core/models';
+import { ClienteBuscadorComponent } from '../../shared/cliente-buscador/cliente-buscador.component';
+import { Venta, DocumentoUbicacion, DocumentoUbicacionCreate, CronogramaCuota, Pago, Cliente } from '../../core/models';
 
 type EstadoPaso = 'hecho' | 'actual' | 'pendiente';
 
@@ -38,7 +39,7 @@ interface DocTramite {
 @Component({
   selector: 'app-venta-detalle',
   standalone: true,
-  imports: [FormsModule, DecimalPipe, TitleCasePipe],
+  imports: [FormsModule, DecimalPipe, TitleCasePipe, ClienteBuscadorComponent],
   templateUrl: './venta-detalle.component.html',
   styleUrl: './venta-detalle.component.css',
 })
@@ -61,6 +62,10 @@ export class VentaDetalleComponent implements OnInit, OnDestroy {
   procesando = signal(false);
 
   mostrarDesistir = signal(false);
+
+  mostrarIntercambio = signal(false);
+  idVentaOtra: number | null = null;
+  motivoIntercambio = '';
   motivoDesistir = '';
   idVenta!: number;
 
@@ -75,6 +80,11 @@ export class VentaDetalleComponent implements OnInit, OnDestroy {
   subiendoManual = signal(false);
 
   subiendoLegal = signal<'escritura' | 'titulo' | null>(null);
+
+  mostrarComprador = signal(false);
+  rolNuevoComprador: 'conyuge' | 'copropietario' = 'copropietario';
+  clienteElegido: Cliente | null = null;
+  idsCompradores = computed(() => (this.venta()?.clientes ?? []).map((c) => c.id_cliente));
     readonly estadosTramite = [
     { valor: 'pendiente', etiqueta: 'Pendiente' },
     { valor: 'en_proceso', etiqueta: 'En proceso' },
@@ -122,7 +132,16 @@ export class VentaDetalleComponent implements OnInit, OnDestroy {
     return ['admin', 'gerencia'].includes(rol) && !['cancelada', 'anulada', 'escriturada', 'finalizada'].includes(v.estado);
   });
 
-    /** Un renglón por documento; "actual" = el último registro de ese documento */
+    /** Mismas condiciones que el backend: sin documento firmado y venta abierta */
+  compradoresEditables = computed(() => {
+    const v = this.venta();
+    if (!v) return false;
+    return !v.documento_firmado_url && !['cancelada', 'anulada', 'escriturada', 'finalizada'].includes(v.estado);
+  });
+
+  puedeAgregarComprador = computed(() => this.compradoresEditables() && (this.venta()?.clientes.length ?? 0) < 4);
+
+  /** Un renglón por documento; "actual" = el último registro de ese documento */
   documentos = computed<DocTramite[]>(() => {
     const v = this.venta();
     if (!v) return [];
@@ -163,8 +182,14 @@ export class VentaDetalleComponent implements OnInit, OnDestroy {
   });
 
   plazoMeses = computed<number | null>(() => {
-    const dc = this.venta()?.datos_credito;
+    const dc: any = this.venta()?.datos_credito;
     if (!dc) return null;
+    if (dc.frecuencia_cuota === 'personalizado' && dc.cuotas_personalizadas?.length) {
+      const [y1, m1, d1] = String(dc.fecha_deposito ?? '').slice(0, 10).split('-').map(Number);
+      const ultima = dc.cuotas_personalizadas.map((c: any) => String(c.fecha).slice(0, 10)).sort().pop() as string;
+      const [y2, m2, d2] = ultima.split('-').map(Number);
+      if (y1 && y2) return Math.max((y2 - y1) * 12 + (m2 - m1) + (d2 > d1 ? 1 : 0), 1);
+    }
     if (dc.plazo_meses != null) return Number(dc.plazo_meses);
     if (dc.plazo_anios != null) return Number(dc.plazo_anios) * 12;
     return null;
@@ -351,6 +376,45 @@ export class VentaDetalleComponent implements OnInit, OnDestroy {
     });
   }
 
+  // ---------- Intercambio de lotes ----------
+
+  /** Solo admin/gerencia, con contrato y sin documento firmado (igual que el backend) */
+  puedeIntercambiar = computed(() => {
+    const v = this.venta();
+    return !!v && this.puedeDesistir() && !!v.id_contrato && !v.documento_firmado_url;
+  });
+
+  abrirIntercambio(): void {
+    this.idVentaOtra = null;
+    this.motivoIntercambio = '';
+    this.mostrarIntercambio.set(true);
+  }
+
+  confirmarIntercambio(): void {
+    const motivo = this.motivoIntercambio.trim();
+    if (!this.idVentaOtra) {
+      this.toastService.error('Indica el n.º de la otra venta');
+      return;
+    }
+    if (motivo.length < 5) {
+      this.toastService.error('Indica el motivo del intercambio (mínimo 5 caracteres)');
+      return;
+    }
+    this.procesando.set(true);
+    this.ventaService.intercambiarLotes(this.idVenta, Number(this.idVentaOtra), motivo).subscribe({
+      next: () => {
+        this.procesando.set(false);
+        this.mostrarIntercambio.set(false);
+        this.toastService.exito('Lotes intercambiados');
+        this.cargar();
+      },
+      error: (err) => {
+        this.procesando.set(false);
+        this.toastService.error(err?.error?.detail ?? 'No se pudo intercambiar los lotes');
+      },
+    });
+  }
+
   // ---------- Navegación ----------
 
   volver(): void {
@@ -528,6 +592,50 @@ export class VentaDetalleComponent implements OnInit, OnDestroy {
     input.value = '';
   }
 
+  // ---------- Compradores ----------
+
+  abrirComprador(): void {
+    this.clienteElegido = null;
+    this.rolNuevoComprador = 'copropietario';
+    this.mostrarComprador.set(true);
+  }
+
+  confirmarComprador(): void {
+    if (!this.clienteElegido) {
+      this.toastService.error('Selecciona un cliente');
+      return;
+    }
+    this.procesando.set(true);
+    this.ventaService.agregarComprador(this.idVenta, this.clienteElegido.id, this.rolNuevoComprador).subscribe({
+      next: () => {
+        this.procesando.set(false);
+        this.mostrarComprador.set(false);
+        this.toastService.exito('Comprador agregado');
+        this.cargar();
+      },
+      error: (err) => {
+        this.procesando.set(false);
+        this.toastService.error(err?.error?.detail ?? 'No se pudo agregar el comprador');
+      },
+    });
+  }
+
+  quitarComprador(idCliente: number): void {
+    if (!confirm('¿Quitar a este comprador de la venta?')) return;
+    this.procesando.set(true);
+    this.ventaService.quitarComprador(this.idVenta, idCliente).subscribe({
+      next: () => {
+        this.procesando.set(false);
+        this.toastService.exito('Comprador quitado');
+        this.cargar();
+      },
+      error: (err) => {
+        this.procesando.set(false);
+        this.toastService.error(err?.error?.detail ?? 'No se pudo quitar el comprador');
+      },
+    });
+  }
+
   // ---------- Ubicación física ----------
 
   abrirUbicacion(): void {
@@ -657,6 +765,7 @@ export class VentaDetalleComponent implements OnInit, OnDestroy {
       anual: 'Anual',
       semestral: 'Semestral',
       unico: 'Pago único',
+      personalizado: 'Personalizado',
     };
     return f ? (mapa[f] ?? f) : '—';
   }

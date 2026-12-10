@@ -637,16 +637,16 @@
                         <td data-label="Cuota" class="num celda-cuota">
                           {{ f.paga ? 'S/ ' + (f.cuota | number:'1.2-2') : '—' }}
                           @if (f.paga && f.pagado) {
-                            <small style="display:block;font-weight:500;font-size:10.5px;color:var(--text-3)">Pagado S/ {{ f.pagado | number:'1.2-2' }} de S/ {{ f.cuotaOriginal | number:'1.2-2' }}</small>
+                            <small style="display:block;font-weight:500;font-size:11px;color:var(--text-3)">Pagado S/ {{ f.pagado | number:'1.2-2' }} de S/ {{ f.cuotaOriginal | number:'1.2-2' }}</small>
                           }
                         </td>
-                                                <td data-label="Int. mensual" class="num">S/ {{ f.interesMensual | number:'1.2-2' }}</td>
-                                              } @else {
-                                                <td data-label="Interés" class="num">S/ {{ f.acumulado | number:'1.2-2' }}</td>
-                                                <td data-label="Cuota" class="num celda-cuota">
+                        <td data-label="Int. mensual" class="num">S/ {{ f.interesMensual | number:'1.2-2' }}</td>
+                      } @else {
+                        <td data-label="Interés" class="num">S/ {{ f.acumulado | number:'1.2-2' }}</td>
+                        <td data-label="Cuota" class="num celda-cuota">
                           {{ f.paga ? 'S/ ' + (f.cuota | number:'1.2-2') : '—' }}
                           @if (f.paga && f.pagado) {
-                            <small style="display:block;font-weight:500;font-size:10.5px;color:var(--text-3)">Pagado S/ {{ f.pagado | number:'1.2-2' }} de S/ {{ f.cuotaOriginal | number:'1.2-2' }}</small>
+                            <small style="display:block;font-weight:500;font-size:11px;color:var(--text-3)">Pagado S/ {{ f.pagado | number:'1.2-2' }} de S/ {{ f.cuotaOriginal | number:'1.2-2' }}</small>
                           }
                         </td>
                       }
@@ -691,7 +691,7 @@
                     </tr>
                     <tr>
                       <td colspan="5" class="tf-etiqueta">Saldo por pagar</td>
-                      <td data-label="Saldo por pagar" class="num" style="position:static;color:var(--brand)">S/ {{ r.saldoPendiente | number:'1.2-2' }}</td>
+                      <td data-label="Saldo por pagar" class="num" style="position:static;color:var(--brand-text)">S/ {{ r.saldoPendiente | number:'1.2-2' }}</td>
                       <td [attr.colspan]="ct.frecuencia_cuota === 'anual' && detalleMensual()[ct.id] ? 3 : 2" class="tf-vacio" style="position:static"></td>
                     </tr>
                   }

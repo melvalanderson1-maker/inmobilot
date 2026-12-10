@@ -682,10 +682,17 @@
             <p class="vd-muted">Elegido: <strong>{{ ce.nombres }} {{ ce.apellidos }}</strong> · {{ ce.numero_documento }}</p>
           }
         </div>
+        @if (requiereAdenda()) {
+          <p class="vd-muted">El documento ya está firmado y no incluye a este comprador. Regístralo solo si hay una adenda o acuerdo firmado por todos.</p>
+          <label class="vd-field">
+            <span>Motivo (obligatorio)</span>
+            <textarea rows="2" [(ngModel)]="motivoComprador" placeholder="Ej: adenda firmada el 15/12 incluyendo a la cónyuge"></textarea>
+          </label>
+        }
       </div>
       <div class="vd-modal-foot">
         <button type="button" class="vd-btn vd-btn-ghost" (click)="mostrarComprador.set(false)">Cancelar</button>
-        <button type="button" class="vd-btn vd-btn-primary" (click)="confirmarComprador()" [disabled]="procesando() || !clienteElegido">Agregar</button>
+        <button type="button" class="vd-btn vd-btn-primary" (click)="confirmarComprador()" [disabled]="procesando() || !clienteElegido || (requiereAdenda() && motivoComprador.trim().length < 5)">Agregar</button>
       </div>
     </div>
   </div>

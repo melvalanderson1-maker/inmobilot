@@ -920,7 +920,18 @@ async def agregar_comprador(
     db: Session = Depends(get_db),
 ):
     venta = svc.cargar_venta(db, id_venta, usuario)
-    _exigir_compradores_editables(venta)
+    if venta.estado in (
+        m.EstadoVentaEnum.cancelada, m.EstadoVentaEnum.anulada,
+        m.EstadoVentaEnum.escriturada, m.EstadoVentaEnum.finalizada,
+    ):
+        raise HTTPException(status_code=409, detail="La venta está cerrada: no se pueden agregar compradores.")
+    despues_de_firma = bool(venta.documento_firmado_url)
+    motivo = (payload.motivo or "").strip()
+    if despues_de_firma and len(motivo) < 5:
+        raise HTTPException(
+            status_code=422,
+            detail="El documento ya está firmado: indica el motivo (por ejemplo, 'adenda firmada el dd/mm') para agregar al comprador.",
+        )
     if payload.rol == m.RolClienteContratoEnum.titular:
         raise HTTPException(status_code=422, detail="Solo se puede agregar cónyuge o copropietario")
     if len(venta.clientes_rel) >= 4:
@@ -942,7 +953,11 @@ async def agregar_comprador(
             db.add(m.ContratoCliente(id_contrato=venta.id_contrato, id_cliente=cliente.id, rol=payload.rol))
     aud.registrar(
         db, usuario, "venta", venta.id, "agregar_comprador",
-        {"id_cliente": cliente.id, "rol": payload.rol.value, "documento_ya_generado": bool(venta.documento_generado_url)},
+        {
+            "id_cliente": cliente.id, "rol": payload.rol.value,
+            "documento_ya_generado": bool(venta.documento_generado_url),
+            "despues_de_firma": despues_de_firma, "motivo": motivo or None,
+        },
     )
     db.commit()
 

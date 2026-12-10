@@ -139,7 +139,14 @@ export class VentaDetalleComponent implements OnInit, OnDestroy {
     return !v.documento_firmado_url && !['cancelada', 'anulada', 'escriturada', 'finalizada'].includes(v.estado);
   });
 
-  puedeAgregarComprador = computed(() => this.compradoresEditables() && (this.venta()?.clientes.length ?? 0) < 4);
+  /** Agregar se permite aunque el documento esté firmado (pide motivo); solo se bloquea en ventas cerradas */
+  puedeAgregarComprador = computed(() => {
+    const v = this.venta();
+    return !!v && !['cancelada', 'anulada', 'escriturada', 'finalizada'].includes(v.estado) && v.clientes.length < 4;
+  });
+
+  requiereAdenda = computed(() => !!this.venta()?.documento_firmado_url);
+  motivoComprador = '';
 
   /** Un renglón por documento; "actual" = el último registro de ese documento */
   documentos = computed<DocTramite[]>(() => {
@@ -597,6 +604,7 @@ export class VentaDetalleComponent implements OnInit, OnDestroy {
   abrirComprador(): void {
     this.clienteElegido = null;
     this.rolNuevoComprador = 'copropietario';
+    this.motivoComprador = '';
     this.mostrarComprador.set(true);
   }
 
@@ -605,8 +613,13 @@ export class VentaDetalleComponent implements OnInit, OnDestroy {
       this.toastService.error('Selecciona un cliente');
       return;
     }
+    const motivo = this.motivoComprador.trim();
+    if (this.requiereAdenda() && motivo.length < 5) {
+      this.toastService.error('Indica el motivo (mínimo 5 caracteres)');
+      return;
+    }
     this.procesando.set(true);
-    this.ventaService.agregarComprador(this.idVenta, this.clienteElegido.id, this.rolNuevoComprador).subscribe({
+    this.ventaService.agregarComprador(this.idVenta, this.clienteElegido.id, this.rolNuevoComprador, motivo).subscribe({
       next: () => {
         this.procesando.set(false);
         this.mostrarComprador.set(false);

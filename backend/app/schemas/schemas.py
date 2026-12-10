@@ -975,7 +975,7 @@ class VentaDesistir(BaseModel):
 class VentaCompradorIn(BaseModel):
     id_cliente: int
     rol: RolClienteContratoEnum = RolClienteContratoEnum.copropietario
-
+    motivo: Optional[str] = Field(default=None, max_length=300)  # obligatorio si el documento ya está firmado
 
 class DevolucionOut(ORMBase):
     id: int

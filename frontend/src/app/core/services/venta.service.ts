@@ -88,8 +88,8 @@ export class VentaService {
     return this.api.post<Venta>(`/ventas/${id}/desistir`, { motivo });
   }
 
-  agregarComprador(id: number, idCliente: number, rol: 'conyuge' | 'copropietario') {
-    return this.api.post<Venta>(`/ventas/${id}/compradores`, { id_cliente: idCliente, rol });
+  agregarComprador(id: number, idCliente: number, rol: 'conyuge' | 'copropietario', motivo?: string) {
+    return this.api.post<Venta>(`/ventas/${id}/compradores`, { id_cliente: idCliente, rol, motivo: motivo || undefined });
   }
 
   intercambiarLotes(idVentaA: number, idVentaB: number, motivo: string) {

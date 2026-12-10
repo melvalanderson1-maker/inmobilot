@@ -11,7 +11,7 @@ import { ContratoService } from '../../core/services/contrato.service';
 
 import { AuthService } from '../../core/services/auth.service';
 import { ClienteBuscadorComponent } from '../../shared/cliente-buscador/cliente-buscador.component';
-import { Venta, DocumentoUbicacion, DocumentoUbicacionCreate, CronogramaCuota, Pago, Cliente } from '../../core/models';
+import { Venta, DocumentoUbicacion, DocumentoUbicacionCreate, CronogramaCuota, Pago, Cliente, Contrato } from '../../core/models';
 
 type EstadoPaso = 'hecho' | 'actual' | 'pendiente';
 
@@ -66,6 +66,19 @@ export class VentaDetalleComponent implements OnInit, OnDestroy {
   mostrarIntercambio = signal(false);
   idVentaOtra: number | null = null;
   motivoIntercambio = '';
+  candidatasIntercambio = signal<Contrato[]>([]);
+  cargandoCandidatas = signal(false);
+
+  /** Venta elegida en la lista, con sus compradores y precio */
+  get otraSeleccionada(): Contrato | null {
+    return this.candidatasIntercambio().find((c) => c.id_venta === this.idVentaOtra) ?? null;
+  }
+
+  etiquetaCandidata(c: Contrato): string {
+    const titular = c.clientes?.[0];
+    const nombre = titular ? `${titular.nombres} ${titular.apellidos}` : 'Sin comprador';
+    return `Lote ${c.lote?.codigo ?? '—'} · ${nombre} · Venta n.º ${c.id_venta}`;
+  }
   motivoDesistir = '';
   idVenta!: number;
 
@@ -399,7 +412,31 @@ export class VentaDetalleComponent implements OnInit, OnDestroy {
   abrirIntercambio(): void {
     this.idVentaOtra = null;
     this.motivoIntercambio = '';
+    this.candidatasIntercambio.set([]);
     this.mostrarIntercambio.set(true);
+
+    const v = this.venta();
+    if (!v) return;
+    this.cargandoCandidatas.set(true);
+    this.contratoService.listar(v.id_proyecto).subscribe({
+      next: (lista) => {
+        this.candidatasIntercambio.set(
+          lista
+            .filter(
+              (c) =>
+                !!c.id_venta &&
+                c.id_venta !== v.id &&
+                ['iniciada', 'documento_generado'].includes(c.fase_documental ?? '')
+            )
+            .sort((a, b) => (a.lote?.codigo ?? '').localeCompare(b.lote?.codigo ?? '', 'es', { numeric: true }))
+        );
+        this.cargandoCandidatas.set(false);
+      },
+      error: () => {
+        this.cargandoCandidatas.set(false);
+        this.toastService.error('No se pudo cargar la lista de ventas');
+      },
+    });
   }
 
   confirmarIntercambio(): void {

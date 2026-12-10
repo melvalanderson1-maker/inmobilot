@@ -711,9 +711,37 @@
       <div class="vd-modal-body">
         <p class="vd-muted">Esta venta (lote {{ venta()?.lote?.codigo }}) intercambiará su lote con el de la otra venta. Cada cliente conserva su precio, cronograma y pagos. Si alguna venta tenía el documento generado sin firmar, deberás generarlo de nuevo.</p>
         <label class="vd-field">
-          <span>N.º de la otra venta</span>
-          <input type="number" min="1" [(ngModel)]="idVentaOtra" placeholder="Ej: 17" />
+          <span>Otra venta con la que se intercambia</span>
+          <select [(ngModel)]="idVentaOtra">
+            <option [ngValue]="null" disabled>
+              {{ cargandoCandidatas() ? 'Cargando ventas...' : (candidatasIntercambio().length ? 'Selecciona una venta' : 'No hay ventas disponibles') }}
+            </option>
+            @for (c of candidatasIntercambio(); track c.id_venta) {
+              <option [ngValue]="c.id_venta">{{ etiquetaCandidata(c) }}</option>
+            }
+          </select>
+          <small class="vd-muted">Solo aparecen ventas del mismo proyecto que aún no tienen el documento firmado.</small>
         </label>
+
+        @if (otraSeleccionada; as o) {
+          <div class="vd-field">
+            <span>Venta elegida</span>
+            <dl class="vd-lines">
+              <div><dt>Venta</dt><dd>n.º {{ o.id_venta }} · {{ o.numero_contrato }}</dd></div>
+              <div><dt>Lote actual</dt><dd>{{ o.lote?.codigo }}</dd></div>
+              <div><dt>Precio total</dt><dd>S/ {{ o.precio_total | number:'1.2-2' }}</dd></div>
+              <div><dt>Forma de pago</dt><dd>{{ o.forma_pago === 'contado' ? 'Contado' : 'Crédito' }}</dd></div>
+              <div><dt>Avance</dt><dd>{{ etiquetaEstado(o.fase_documental ?? '') }}</dd></div>
+              @for (cl of o.clientes; track cl.id_cliente) {
+                <div><dt>{{ etiquetaRol(cl.rol) }}</dt><dd>{{ cl.nombres }} {{ cl.apellidos }} · {{ cl.numero_documento }}</dd></div>
+              }
+            </dl>
+            <p class="vd-muted">
+              Resultado: la <strong>venta n.º {{ venta()?.id }}</strong> pasará del lote <strong>{{ venta()?.lote?.codigo }}</strong>
+              al lote <strong>{{ o.lote?.codigo }}</strong>, y la <strong>venta n.º {{ o.id_venta }}</strong> pasará al lote <strong>{{ venta()?.lote?.codigo }}</strong>.
+            </p>
+          </div>
+        }
         <label class="vd-field">
           <span>Motivo (obligatorio)</span>
           <textarea rows="3" [(ngModel)]="motivoIntercambio" placeholder="Ej: cambio de lote acordado con ambos clientes"></textarea>
@@ -721,7 +749,7 @@
       </div>
       <div class="vd-modal-foot">
         <button type="button" class="vd-btn vd-btn-ghost" (click)="mostrarIntercambio.set(false)">Cancelar</button>
-        <button type="button" class="vd-btn vd-btn-primary" (click)="confirmarIntercambio()" [disabled]="procesando()">Confirmar intercambio</button>
+        <button type="button" class="vd-btn vd-btn-primary" (click)="confirmarIntercambio()" [disabled]="procesando() || !idVentaOtra">Confirmar intercambio</button>
       </div>
     </div>
   </div>

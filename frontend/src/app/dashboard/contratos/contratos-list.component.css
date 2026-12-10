@@ -1216,6 +1216,12 @@ textarea {
   gap: 12px;
 }
 
+/* Ningún bloque se comprime: si el contenido es largo, scrollea el panel completo */
+.drawer-body > * {
+  flex: none;
+  min-width: 0;
+}
+
 .etiqueta-mini {
   display: block;
   margin-bottom: 4px;
@@ -1732,8 +1738,19 @@ textarea {
 }
 
 .tabla-scroll-alto {
-  max-height: 560px;
+  max-height: 440px;
   overflow: auto;
+}
+
+/* Dentro del drawer, el cronograma largo scrollea por dentro y el panel por fuera,
+   pero el historial nunca queda con scroll propio vertical */
+.drawer-body .tabla-scroll {
+  flex: none;
+  overflow-y: visible;
+}
+
+.drawer-body .tabla-scroll.tabla-scroll-alto {
+  overflow-y: auto;
 }
 
 .tabla-cronograma,

@@ -155,6 +155,39 @@
         </header>
         <h3>{{ nombreDocumento() }}</h3>
 
+        <!-- Ubicación física (documento base) -->
+        @if (documentos()[0]; as d) {
+          <div class="vd-loc">
+            @if (d.actual; as a) {
+              <div class="vd-loc-line">
+                <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s7-5.2 7-11a7 7 0 1 0-14 0c0 5.8 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>
+                <span>{{ etiquetaUbicacion(a.ubicacion) }}@if (a.notaria_nombre) { · {{ a.notaria_nombre }} }@if (a.numero_tramite) { · Trám. {{ a.numero_tramite }} }</span>
+              </div>
+              <div class="vd-mseg" role="group" [attr.aria-label]="'Estado del trámite de ' + d.etiqueta">
+                @for (e of estadosTramite; track e.valor) {
+                  <button type="button" [class.is-on]="a.estado_tramite === e.valor" [attr.data-tramite]="e.valor"
+                          [disabled]="procesando() || anulada()" (click)="cambiarTramite(d.tipo, e.valor)">{{ e.etiqueta }}</button>
+                }
+              </div>
+              @if (d.historial.length > 1) {
+                <details class="vd-hist">
+                  <summary>Historial ({{ d.historial.length }})</summary>
+                  <ul>
+                    @for (h of d.historial; track h.id) {
+                      <li><span>{{ fmtFecha(h.created_at) }}</span>{{ etiquetaUbicacion(h.ubicacion) }} · {{ etiquetaTramite(h.estado_tramite) }}</li>
+                    }
+                  </ul>
+                </details>
+              }
+            } @else {
+              <div class="vd-loc-line is-empty">
+                <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s7-5.2 7-11a7 7 0 1 0-14 0c0 5.8 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>
+                <span>Sin ubicar físicamente</span>
+              </div>
+            }
+          </div>
+        }
+
         @if (!v.documento_generado_url) {
           <div class="vd-mseg" role="radiogroup" aria-label="Firma por la empresa">
             <button type="button" role="radio" [attr.aria-checked]="firmante() === 'gerente'"
@@ -185,6 +218,9 @@
               <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M5 20h14"/></svg>
             }
           </label>
+          <button type="button" class="vd-ibtn" (click)="abrirUbicacion()" [disabled]="anulada()" title="Ubicación física" aria-label="Registrar ubicación física">
+            <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s7-5.2 7-11a7 7 0 1 0-14 0c0 5.8 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>
+          </button>
         </div>
       </article>
 
@@ -258,6 +294,40 @@
           </span>
         </header>
         <h3>Escritura pública</h3>
+
+        <!-- Ubicación física (escritura) -->
+        @if (documentos()[1]; as d) {
+          <div class="vd-loc">
+            @if (d.actual; as a) {
+              <div class="vd-loc-line">
+                <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s7-5.2 7-11a7 7 0 1 0-14 0c0 5.8 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>
+                <span>{{ etiquetaUbicacion(a.ubicacion) }}@if (a.notaria_nombre) { · {{ a.notaria_nombre }} }@if (a.numero_tramite) { · Trám. {{ a.numero_tramite }} }</span>
+              </div>
+              <div class="vd-mseg" role="group" [attr.aria-label]="'Estado del trámite de ' + d.etiqueta">
+                @for (e of estadosTramite; track e.valor) {
+                  <button type="button" [class.is-on]="a.estado_tramite === e.valor" [attr.data-tramite]="e.valor"
+                          [disabled]="procesando() || anulada()" (click)="cambiarTramite(d.tipo, e.valor)">{{ e.etiqueta }}</button>
+                }
+              </div>
+              @if (d.historial.length > 1) {
+                <details class="vd-hist">
+                  <summary>Historial ({{ d.historial.length }})</summary>
+                  <ul>
+                    @for (h of d.historial; track h.id) {
+                      <li><span>{{ fmtFecha(h.created_at) }}</span>{{ etiquetaUbicacion(h.ubicacion) }} · {{ etiquetaTramite(h.estado_tramite) }}</li>
+                    }
+                  </ul>
+                </details>
+              }
+            } @else {
+              <div class="vd-loc-line is-empty">
+                <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s7-5.2 7-11a7 7 0 1 0-14 0c0 5.8 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>
+                <span>Sin ubicar físicamente</span>
+              </div>
+            }
+          </div>
+        }
+
         @if (v.documento_firmado_url) {
           <div class="vd-doc-act">
             @if (v.escritura_url) {
@@ -276,9 +346,17 @@
                 {{ subiendoLegal() === 'escritura' ? 'Subiendo...' : 'Subir' }}
               </label>
             }
+            <button type="button" class="vd-ibtn" (click)="ubicarDocumento('escritura')" [disabled]="anulada()" title="Ubicación física" aria-label="Registrar ubicación física de la escritura">
+              <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s7-5.2 7-11a7 7 0 1 0-14 0c0 5.8 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>
+            </button>
           </div>
         } @else {
-          <p class="vd-doc-hint">Disponible tras el firmado.</p>
+          <div class="vd-doc-act">
+            <p class="vd-doc-hint vd-grow">Disponible tras el firmado.</p>
+            <button type="button" class="vd-ibtn" (click)="ubicarDocumento('escritura')" [disabled]="anulada()" title="Ubicación física" aria-label="Registrar ubicación física de la escritura">
+              <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s7-5.2 7-11a7 7 0 1 0-14 0c0 5.8 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>
+            </button>
+          </div>
         }
       </article>
 
@@ -294,6 +372,40 @@
           </span>
         </header>
         <h3>Título de propiedad</h3>
+
+        <!-- Ubicación física (título) -->
+        @if (documentos()[2]; as d) {
+          <div class="vd-loc">
+            @if (d.actual; as a) {
+              <div class="vd-loc-line">
+                <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s7-5.2 7-11a7 7 0 1 0-14 0c0 5.8 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>
+                <span>{{ etiquetaUbicacion(a.ubicacion) }}@if (a.notaria_nombre) { · {{ a.notaria_nombre }} }@if (a.numero_tramite) { · Trám. {{ a.numero_tramite }} }</span>
+              </div>
+              <div class="vd-mseg" role="group" [attr.aria-label]="'Estado del trámite de ' + d.etiqueta">
+                @for (e of estadosTramite; track e.valor) {
+                  <button type="button" [class.is-on]="a.estado_tramite === e.valor" [attr.data-tramite]="e.valor"
+                          [disabled]="procesando() || anulada()" (click)="cambiarTramite(d.tipo, e.valor)">{{ e.etiqueta }}</button>
+                }
+              </div>
+              @if (d.historial.length > 1) {
+                <details class="vd-hist">
+                  <summary>Historial ({{ d.historial.length }})</summary>
+                  <ul>
+                    @for (h of d.historial; track h.id) {
+                      <li><span>{{ fmtFecha(h.created_at) }}</span>{{ etiquetaUbicacion(h.ubicacion) }} · {{ etiquetaTramite(h.estado_tramite) }}</li>
+                    }
+                  </ul>
+                </details>
+              }
+            } @else {
+              <div class="vd-loc-line is-empty">
+                <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s7-5.2 7-11a7 7 0 1 0-14 0c0 5.8 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>
+                <span>Sin ubicar físicamente</span>
+              </div>
+            }
+          </div>
+        }
+
         @if (v.documento_firmado_url) {
           <div class="vd-doc-act">
             @if (v.titulo_url) {
@@ -312,281 +424,239 @@
                 {{ subiendoLegal() === 'titulo' ? 'Subiendo...' : 'Subir' }}
               </label>
             }
+            <button type="button" class="vd-ibtn" (click)="ubicarDocumento('titulo')" [disabled]="anulada()" title="Ubicación física" aria-label="Registrar ubicación física del título">
+              <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s7-5.2 7-11a7 7 0 1 0-14 0c0 5.8 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>
+            </button>
           </div>
         } @else {
-          <p class="vd-doc-hint">Disponible tras el firmado.</p>
+          <div class="vd-doc-act">
+            <p class="vd-doc-hint vd-grow">Disponible tras el firmado.</p>
+            <button type="button" class="vd-ibtn" (click)="ubicarDocumento('titulo')" [disabled]="anulada()" title="Ubicación física" aria-label="Registrar ubicación física del título">
+              <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s7-5.2 7-11a7 7 0 1 0-14 0c0 5.8 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>
+            </button>
+          </div>
         }
       </article>
     </section>
 
-    <!-- ===================== DETALLES (3 columnas) ===================== -->
-    <div class="vd-cols">
+    <!-- ===================== CUERPO: cronograma (izq) + resumen y compradores (der) ===================== -->
+    <div class="vd-layout" [class.is-solo]="cronogramaPagos().length === 0">
 
-      <!-- Ubicación física -->
-      <section class="vd-card vd-panel">
-        <header class="vd-panel-head">
-          <h2>Documentos físicos</h2>
-          <span class="vd-panel-note">Dónde está cada uno</span>
-        </header>
-        <ul class="vd-rows">
-          @for (d of documentos(); track d.tipo) {
-            <li class="vd-row vd-row--doc">
-              <div class="vd-row-line">
-                <span class="vd-row-k">{{ d.etiqueta }}</span>
-                <span class="vd-row-end">
-                  @if (d.actual; as a) {
-                    <span class="vd-pill" [attr.data-tramite]="a.estado_tramite">{{ etiquetaTramite(a.estado_tramite) }}</span>
-                  } @else {
-                    <span class="vd-row-muted">Sin ubicar</span>
-                  }
-                  <button type="button" class="vd-edit" (click)="ubicarDocumento(d.tipo)" [disabled]="anulada()"
-                          [attr.title]="d.actual ? 'Mover documento' : 'Ubicar documento'" [attr.aria-label]="d.actual ? 'Mover documento' : 'Ubicar documento'">
-                    <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4"/></svg>
-                  </button>
-                </span>
+      <!-- ---------- IZQUIERDA: CRONOGRAMA ---------- -->
+      @if (cronogramaPagos().length > 0) {
+        <section class="vd-card vd-crono">
+          <header class="vd-crono-head">
+            <div class="vd-crono-title">
+              <h2>Cronograma de pagos</h2>
+              <span class="vd-panel-note">{{ cuotasPagadas() }} de {{ cronogramaPagos().length }} cuotas pagadas · cobrado S/ {{ totalCobrado() | number:'1.2-2' }} de S/ {{ totalCronograma() | number:'1.2-2' }}</span>
+            </div>
+            @if (cronogramaMensual().length > 0) {
+              <div class="vd-tabs" role="tablist" aria-label="Vista del cronograma">
+                <button type="button" role="tab" [attr.aria-selected]="vistaCrono() === 'pagos'" [class.is-on]="vistaCrono() === 'pagos'" (click)="vistaCrono.set('pagos')">Pagos ({{ filasPago().length }})</button>
+                <button type="button" role="tab" [attr.aria-selected]="vistaCrono() === 'mensual'" [class.is-on]="vistaCrono() === 'mensual'" (click)="vistaCrono.set('mensual')">Detalle mensual</button>
               </div>
+            }
+          </header>
 
-              @if (d.actual; as a) {
-                <div class="vd-row-meta">
-                  <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s7-5.2 7-11a7 7 0 1 0-14 0c0 5.8 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>
-                  <span>{{ etiquetaUbicacion(a.ubicacion) }}@if (a.notaria_nombre) { · {{ a.notaria_nombre }} }@if (a.numero_tramite) { · Trám. {{ a.numero_tramite }} }</span>
-                </div>
-                <div class="vd-mseg vd-mseg--3" role="group" [attr.aria-label]="'Estado del trámite de ' + d.etiqueta">
-                  @for (e of estadosTramite; track e.valor) {
-                    <button type="button" [class.is-on]="a.estado_tramite === e.valor"
-                            [attr.data-tramite]="e.valor"
-                            [disabled]="procesando() || anulada()"
-                            (click)="cambiarTramite(d.tipo, e.valor)">{{ e.etiqueta }}</button>
+          @if (vistaCrono() === 'pagos' || cronogramaMensual().length === 0) {
+            <div class="vd-table-wrap vd-table-wrap--cards">
+              <table class="vd-table vd-table--cards">
+                <thead>
+                  <tr>
+                    <th class="c-n">Nro</th>
+                    <th>Fecha de pago</th>
+                    <th class="num">Capital</th>
+                    <th class="num">Amortización</th>
+                    <th class="num">Interés</th>
+                    <th class="num">Cuota</th>
+                    <th>Estado</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (f of filasPago(); track f.c.id) {
+                    <tr>
+                      <td class="c-n" data-label="Nro">{{ f.c.numero_pago ?? f.c.numero_cuota }}</td>
+                      <td data-label="Fecha de pago">{{ fmtFecha(f.c.fecha_pago_programada) }}</td>
+                      <td class="num" data-label="Capital">{{ f.capital | number:'1.2-2' }}</td>
+                      <td class="num" data-label="Amortización">{{ f.amortizacion | number:'1.2-2' }}</td>
+                      <td class="num" data-label="Interés">{{ f.acumulado | number:'1.2-2' }}</td>
+                      <td class="num" data-label="Cuota">
+                        <strong>{{ f.cuota | number:'1.2-2' }}</strong>
+                        @if (f.pagado) {
+                          <small class="vd-parcial">Pagado {{ f.pagado | number:'1.2-2' }} de {{ f.cuotaOriginal | number:'1.2-2' }}</small>
+                        }
+                      </td>
+                      <td data-label="Estado"><span class="vd-mini" [attr.data-cuota]="f.c.estado">{{ f.c.estado | titlecase }}</span></td>
+                    </tr>
                   }
-                </div>
-              }
-
-              @if (d.historial.length > 1) {
-                <details class="vd-hist">
-                  <summary>Historial ({{ d.historial.length }})</summary>
-                  <ul>
-                    @for (h of d.historial; track h.id) {
-                      <li><span>{{ fmtFecha(h.created_at) }}</span>{{ etiquetaUbicacion(h.ubicacion) }} · {{ etiquetaTramite(h.estado_tramite) }}</li>
-                    }
-                  </ul>
-                </details>
-              }
-            </li>
-          }
-        </ul>
-      </section>
-
-      <!-- Resumen económico -->
-      <section class="vd-card vd-panel">
-        <header class="vd-panel-head">
-          <h2>Resumen económico</h2>
-          <span class="vd-panel-note">{{ v.forma_pago === 'contado' ? 'Contado' : 'Crédito' }}</span>
-        </header>
-
-        @if (v.forma_pago === 'contado') {
-          <dl class="vd-rows">
-            <div class="vd-row"><dt>Precio total</dt><dd>S/ {{ v.precio_total | number:'1.2-2' }}</dd></div>
-            @for (p of pagosPrevios(); track $index) {
-              <div class="vd-row"><dt>Pago · {{ fmtFecha(p.fecha) }}</dt><dd>S/ {{ p.monto | number:'1.2-2' }}</dd></div>
-            }
-            <div class="vd-row"><dt>Total pagado</dt><dd>S/ {{ totalPagado() | number:'1.2-2' }}</dd></div>
-            <div class="vd-row is-strong"><dt>Saldo por cobrar</dt><dd>S/ {{ saldo() | number:'1.2-2' }}</dd></div>
-            @if (v.fecha_limite_saldo) {
-              <div class="vd-row"><dt>Fecha límite del saldo</dt><dd>{{ fmtFecha(v.fecha_limite_saldo) }}</dd></div>
-            }
-          </dl>
-        } @else {
-          @if (v.datos_credito; as dc) {
-            <dl class="vd-rows">
-              <div class="vd-row"><dt>Inicial</dt><dd>S/ {{ dc.inicial_monto | number:'1.2-2' }}</dd></div>
-              @if (plazoMeses() !== null) {
-                <div class="vd-row"><dt>Plazo</dt><dd>{{ plazoMeses() }} meses</dd></div>
-              }
-              <div class="vd-row"><dt>Frecuencia</dt><dd>{{ etiquetaFrecuencia(dc.frecuencia_cuota) }}</dd></div>
-              <div class="vd-row"><dt>TEA financiamiento</dt><dd>{{ interesAnual() | number:'1.2-2' }}%</dd></div>
-              @if (interesAnual() > 0) {
-                <div class="vd-row"><dt>TCEA</dt><dd>{{ interesAnual() | number:'1.2-2' }}%</dd></div>
-                <div class="vd-row"><dt>TEM</dt><dd>{{ tem() | number:'1.2-2' }}% mensual</dd></div>
-              }
-              @if (dc.tasa_interes != null) {
-                <div class="vd-row"><dt>Interés por mora</dt><dd>{{ dc.tasa_interes }}% anual</dd></div>
-              }
-              @if (cronogramaPagos().length > 0) {
-                <div class="vd-row is-strong"><dt>Saldo por pagar</dt><dd>S/ {{ resumenSaldo().saldo | number:'1.2-2' }}</dd></div>
-              }
-            </dl>
-            @if (dc.observaciones) {
-              <p class="vd-note">{{ dc.observaciones }}</p>
-            }
-          }
-        }
-      </section>
-
-      <!-- Compradores + Lote -->
-      <section class="vd-card vd-panel">
-        <header class="vd-panel-head">
-          <h2>Compradores</h2>
-          @if (puedeAgregarComprador()) {
-            <button type="button" class="vd-link" (click)="abrirComprador()" [disabled]="procesando()">
-              <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
-              Agregar
-            </button>
-          }
-        </header>
-        <ul class="vd-people">
-          @for (c of v.clientes; track c.id_cliente) {
-            <li class="vd-person">
-              <span class="vd-avatar" aria-hidden="true">{{ c.nombres.charAt(0) }}</span>
-              <div class="vd-person-info">
-                <strong>{{ c.nombres }} {{ c.apellidos }}</strong>
-                <span>{{ c.numero_documento }}</span>
-              </div>
-              <span class="vd-tag" [class.is-main]="c.rol === 'titular'">{{ etiquetaRol(c.rol) }}</span>
-              @if (c.rol !== 'titular' && compradoresEditables()) {
-                <button type="button" class="vd-x" (click)="quitarComprador(c.id_cliente)" [disabled]="procesando()" aria-label="Quitar comprador" title="Quitar comprador">
-                  <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
-                </button>
-              }
-            </li>
-          }
-        </ul>
-
-        <header class="vd-panel-head vd-panel-head--sub">
-          <h2>Lote</h2>
-          @if (v.lote?.sunarp_url) {
-            <a class="vd-link" [href]="v.lote!.sunarp_url!" target="_blank" rel="noopener">
-              Partida registral
-              <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5H5v14h14v-4M13 3h8v8M21 3l-9 9"/></svg>
-            </a>
-          }
-        </header>
-        <dl class="vd-rows vd-rows--grid">
-          <div class="vd-row"><dt>Manzana</dt><dd>{{ v.lote?.manzana_nombre || '—' }}</dd></div>
-          <div class="vd-row"><dt>Lote</dt><dd>{{ v.lote?.codigo }}</dd></div>
-          <div class="vd-row"><dt>Área</dt><dd>{{ v.lote?.area_m2 }} m²</dd></div>
-          @if (v.lote?.perimetro) {
-            <div class="vd-row"><dt>Perímetro</dt><dd>{{ v.lote?.perimetro }} m</dd></div>
-          }
-          @if (v.lote?.frontis) {
-            <div class="vd-row"><dt>Frontis</dt><dd>{{ v.lote?.frontis }}</dd></div>
-          }
-        </dl>
-      </section>
-    </div>
-
-    <!-- ===================== CRONOGRAMA ===================== -->
-    @if (cronogramaPagos().length > 0) {
-      <section class="vd-card vd-crono">
-        <header class="vd-crono-head">
-          <div class="vd-crono-title">
-            <h2>Cronograma de pagos</h2>
-            <span class="vd-panel-note">{{ cuotasPagadas() }} de {{ cronogramaPagos().length }} cuotas pagadas · cobrado S/ {{ totalCobrado() | number:'1.2-2' }} de S/ {{ totalCronograma() | number:'1.2-2' }}</span>
-          </div>
-          @if (cronogramaMensual().length > 0) {
-            <div class="vd-tabs" role="tablist" aria-label="Vista del cronograma">
-              <button type="button" role="tab" [attr.aria-selected]="vistaCrono() === 'pagos'" [class.is-on]="vistaCrono() === 'pagos'" (click)="vistaCrono.set('pagos')">Pagos ({{ filasPago().length }})</button>
-              <button type="button" role="tab" [attr.aria-selected]="vistaCrono() === 'mensual'" [class.is-on]="vistaCrono() === 'mensual'" (click)="vistaCrono.set('mensual')">Detalle mensual</button>
+                </tbody>
+                <tfoot>
+                  <tr>
+                    <td colspan="3" class="tf-label">Total del contrato</td>
+                    <td class="num" data-label="Amortización">{{ totalesCronograma().amortizacion | number:'1.2-2' }}</td>
+                    <td class="num" data-label="Interés">{{ totalesCronograma().interes | number:'1.2-2' }}</td>
+                    <td class="num" data-label="Cuota">{{ resumenSaldo().totalContrato | number:'1.2-2' }}</td>
+                    <td class="tf-vacio"></td>
+                  </tr>
+                  @if (resumenSaldo().pagado > 0) {
+                    <tr>
+                      <td colspan="5" class="tf-label">Pagado</td>
+                      <td class="num" data-label="Pagado">{{ resumenSaldo().pagado | number:'1.2-2' }}</td>
+                      <td class="tf-vacio"></td>
+                    </tr>
+                    <tr>
+                      <td colspan="5" class="tf-label">Saldo por pagar</td>
+                      <td class="num" data-label="Saldo por pagar"><strong>{{ resumenSaldo().saldo | number:'1.2-2' }}</strong></td>
+                      <td class="tf-vacio"></td>
+                    </tr>
+                  }
+                </tfoot>
+              </table>
+            </div>
+          } @else {
+            <p class="vd-crono-hint">Interés mes a mes; las filas resaltadas son las fechas de pago.</p>
+            <div class="vd-table-wrap">
+              <table class="vd-table">
+                <thead>
+                  <tr>
+                    <th class="c-n">Nro</th>
+                    <th>Fecha de pago</th>
+                    <th class="num">Capital</th>
+                    <th class="num">Amortización</th>
+                    <th class="num">Interés acumulado</th>
+                    <th class="num">Cuota</th>
+                    <th class="num">Interés mensual</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (f of filasCronograma(); track f.c.id) {
+                    <tr [class.is-pago]="f.paga">
+                      <td class="c-n">{{ f.paga ? (f.c.numero_pago ?? f.c.numero_cuota) : f.c.numero_cuota }}</td>
+                      <td>{{ fmtFecha(f.c.fecha_pago_programada) }}</td>
+                      <td class="num">{{ f.capital | number:'1.2-2' }}</td>
+                      <td class="num">@if (f.paga) { {{ f.amortizacion | number:'1.2-2' }} }</td>
+                      <td class="num">{{ f.acumulado | number:'1.2-2' }}</td>
+                      <td class="num">@if (f.paga) { {{ f.cuota | number:'1.2-2' }} }</td>
+                      <td class="num">{{ f.interesMensual | number:'1.2-2' }}</td>
+                    </tr>
+                  }
+                </tbody>
+                <tfoot>
+                  <tr>
+                    <td colspan="3" class="tf-label">Totales</td>
+                    <td class="num">{{ totalesCronograma().amortizacion | number:'1.2-2' }}</td>
+                    <td class="num">{{ totalesCronograma().interes | number:'1.2-2' }}</td>
+                    <td class="num">{{ totalesCronograma().cuota | number:'1.2-2' }}</td>
+                    <td class="num">{{ totalesCronograma().interes | number:'1.2-2' }}</td>
+                  </tr>
+                </tfoot>
+              </table>
             </div>
           }
-        </header>
+        </section>
+      }
 
-        @if (vistaCrono() === 'pagos' || cronogramaMensual().length === 0) {
-          <div class="vd-table-wrap vd-table-wrap--cards">
-            <table class="vd-table vd-table--cards">
-              <thead>
-                <tr>
-                  <th class="c-n">Nro</th>
-                  <th>Fecha de pago</th>
-                  <th class="num">Capital</th>
-                  <th class="num">Amortización</th>
-                  <th class="num">Interés</th>
-                  <th class="num">Cuota</th>
-                  <th>Estado</th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (f of filasPago(); track f.c.id) {
-                  <tr>
-                    <td class="c-n" data-label="Nro">{{ f.c.numero_pago ?? f.c.numero_cuota }}</td>
-                    <td data-label="Fecha de pago">{{ fmtFecha(f.c.fecha_pago_programada) }}</td>
-                    <td class="num" data-label="Capital">{{ f.capital | number:'1.2-2' }}</td>
-                    <td class="num" data-label="Amortización">{{ f.amortizacion | number:'1.2-2' }}</td>
-                    <td class="num" data-label="Interés">{{ f.acumulado | number:'1.2-2' }}</td>
-                    <td class="num" data-label="Cuota">
-                      <strong>{{ f.cuota | number:'1.2-2' }}</strong>
-                      @if (f.pagado) {
-                        <small class="vd-parcial">Pagado {{ f.pagado | number:'1.2-2' }} de {{ f.cuotaOriginal | number:'1.2-2' }}</small>
-                      }
-                    </td>
-                    <td data-label="Estado"><span class="vd-mini" [attr.data-cuota]="f.c.estado">{{ f.c.estado | titlecase }}</span></td>
-                  </tr>
+      <!-- ---------- DERECHA: RESUMEN (arriba) + COMPRADORES (abajo) ---------- -->
+      <aside class="vd-side">
+
+        <!-- Resumen económico -->
+        <section class="vd-card vd-panel">
+          <header class="vd-panel-head">
+            <h2>Resumen económico</h2>
+            <span class="vd-panel-note">{{ v.forma_pago === 'contado' ? 'Contado' : 'Crédito' }}</span>
+          </header>
+
+          @if (v.forma_pago === 'contado') {
+            <dl class="vd-rows">
+              <div class="vd-row"><dt>Precio total</dt><dd>S/ {{ v.precio_total | number:'1.2-2' }}</dd></div>
+              @for (p of pagosPrevios(); track $index) {
+                <div class="vd-row"><dt>Pago · {{ fmtFecha(p.fecha) }}</dt><dd>S/ {{ p.monto | number:'1.2-2' }}</dd></div>
+              }
+              <div class="vd-row"><dt>Total pagado</dt><dd>S/ {{ totalPagado() | number:'1.2-2' }}</dd></div>
+              <div class="vd-row is-strong"><dt>Saldo por cobrar</dt><dd>S/ {{ saldo() | number:'1.2-2' }}</dd></div>
+              @if (v.fecha_limite_saldo) {
+                <div class="vd-row"><dt>Fecha límite del saldo</dt><dd>{{ fmtFecha(v.fecha_limite_saldo) }}</dd></div>
+              }
+            </dl>
+          } @else {
+            @if (v.datos_credito; as dc) {
+              <dl class="vd-rows">
+                <div class="vd-row"><dt>Inicial</dt><dd>S/ {{ dc.inicial_monto | number:'1.2-2' }}</dd></div>
+                @if (plazoMeses() !== null) {
+                  <div class="vd-row"><dt>Plazo</dt><dd>{{ plazoMeses() }} meses</dd></div>
                 }
-              </tbody>
-              <tfoot>
-                <tr>
-                  <td colspan="3" class="tf-label">Total del contrato</td>
-                  <td class="num" data-label="Amortización">{{ totalesCronograma().amortizacion | number:'1.2-2' }}</td>
-                  <td class="num" data-label="Interés">{{ totalesCronograma().interes | number:'1.2-2' }}</td>
-                  <td class="num" data-label="Cuota">{{ resumenSaldo().totalContrato | number:'1.2-2' }}</td>
-                  <td class="tf-vacio"></td>
-                </tr>
-                @if (resumenSaldo().pagado > 0) {
-                  <tr>
-                    <td colspan="5" class="tf-label">Pagado</td>
-                    <td class="num" data-label="Pagado">{{ resumenSaldo().pagado | number:'1.2-2' }}</td>
-                    <td class="tf-vacio"></td>
-                  </tr>
-                  <tr>
-                    <td colspan="5" class="tf-label">Saldo por pagar</td>
-                    <td class="num" data-label="Saldo por pagar"><strong>{{ resumenSaldo().saldo | number:'1.2-2' }}</strong></td>
-                    <td class="tf-vacio"></td>
-                  </tr>
+                <div class="vd-row"><dt>Frecuencia</dt><dd>{{ etiquetaFrecuencia(dc.frecuencia_cuota) }}</dd></div>
+                <div class="vd-row"><dt>TEA financiamiento</dt><dd>{{ interesAnual() | number:'1.2-2' }}%</dd></div>
+                @if (interesAnual() > 0) {
+                  <div class="vd-row"><dt>TCEA</dt><dd>{{ interesAnual() | number:'1.2-2' }}%</dd></div>
+                  <div class="vd-row"><dt>TEM</dt><dd>{{ tem() | number:'1.2-2' }}% mensual</dd></div>
                 }
-              </tfoot>
-            </table>
-          </div>
-        } @else {
-          <p class="vd-crono-hint">Interés mes a mes; las filas resaltadas son las fechas de pago.</p>
-          <div class="vd-table-wrap">
-            <table class="vd-table">
-              <thead>
-                <tr>
-                  <th class="c-n">Nro</th>
-                  <th>Fecha de pago</th>
-                  <th class="num">Capital</th>
-                  <th class="num">Amortización</th>
-                  <th class="num">Interés acumulado</th>
-                  <th class="num">Cuota</th>
-                  <th class="num">Interés mensual</th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (f of filasCronograma(); track f.c.id) {
-                  <tr [class.is-pago]="f.paga">
-                    <td class="c-n">{{ f.paga ? (f.c.numero_pago ?? f.c.numero_cuota) : f.c.numero_cuota }}</td>
-                    <td>{{ fmtFecha(f.c.fecha_pago_programada) }}</td>
-                    <td class="num">{{ f.capital | number:'1.2-2' }}</td>
-                    <td class="num">@if (f.paga) { {{ f.amortizacion | number:'1.2-2' }} }</td>
-                    <td class="num">{{ f.acumulado | number:'1.2-2' }}</td>
-                    <td class="num">@if (f.paga) { {{ f.cuota | number:'1.2-2' }} }</td>
-                    <td class="num">{{ f.interesMensual | number:'1.2-2' }}</td>
-                  </tr>
+                @if (dc.tasa_interes != null) {
+                  <div class="vd-row"><dt>Interés por mora</dt><dd>{{ dc.tasa_interes }}% anual</dd></div>
                 }
-              </tbody>
-              <tfoot>
-                <tr>
-                  <td colspan="3" class="tf-label">Totales</td>
-                  <td class="num">{{ totalesCronograma().amortizacion | number:'1.2-2' }}</td>
-                  <td class="num">{{ totalesCronograma().interes | number:'1.2-2' }}</td>
-                  <td class="num">{{ totalesCronograma().cuota | number:'1.2-2' }}</td>
-                  <td class="num">{{ totalesCronograma().interes | number:'1.2-2' }}</td>
-                </tr>
-              </tfoot>
-            </table>
-          </div>
-        }
-      </section>
-    }
+                @if (cronogramaPagos().length > 0) {
+                  <div class="vd-row is-strong"><dt>Saldo por pagar</dt><dd>S/ {{ resumenSaldo().saldo | number:'1.2-2' }}</dd></div>
+                }
+              </dl>
+              @if (dc.observaciones) {
+                <p class="vd-note">{{ dc.observaciones }}</p>
+              }
+            }
+          }
+        </section>
+
+        <!-- Compradores + Lote -->
+        <section class="vd-card vd-panel">
+          <header class="vd-panel-head">
+            <h2>Compradores</h2>
+            @if (puedeAgregarComprador()) {
+              <button type="button" class="vd-link" (click)="abrirComprador()" [disabled]="procesando()">
+                <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+                Agregar
+              </button>
+            }
+          </header>
+          <ul class="vd-people">
+            @for (c of v.clientes; track c.id_cliente) {
+              <li class="vd-person">
+                <span class="vd-avatar" aria-hidden="true">{{ c.nombres.charAt(0) }}</span>
+                <div class="vd-person-info">
+                  <strong>{{ c.nombres }} {{ c.apellidos }}</strong>
+                  <span>{{ c.numero_documento }}</span>
+                </div>
+                <span class="vd-tag" [class.is-main]="c.rol === 'titular'">{{ etiquetaRol(c.rol) }}</span>
+                @if (c.rol !== 'titular' && compradoresEditables()) {
+                  <button type="button" class="vd-x" (click)="quitarComprador(c.id_cliente)" [disabled]="procesando()" aria-label="Quitar comprador" title="Quitar comprador">
+                    <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+                  </button>
+                }
+              </li>
+            }
+          </ul>
+
+          <header class="vd-panel-head vd-panel-head--sub">
+            <h2>Lote</h2>
+            @if (v.lote?.sunarp_url) {
+              <a class="vd-link" [href]="v.lote!.sunarp_url!" target="_blank" rel="noopener">
+                Partida registral
+                <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5H5v14h14v-4M13 3h8v8M21 3l-9 9"/></svg>
+              </a>
+            }
+          </header>
+          <dl class="vd-rows vd-rows--grid">
+            <div class="vd-row"><dt>Manzana</dt><dd>{{ v.lote?.manzana_nombre || '—' }}</dd></div>
+            <div class="vd-row"><dt>Lote</dt><dd>{{ v.lote?.codigo }}</dd></div>
+            <div class="vd-row"><dt>Área</dt><dd>{{ v.lote?.area_m2 }} m²</dd></div>
+            @if (v.lote?.perimetro) {
+              <div class="vd-row"><dt>Perímetro</dt><dd>{{ v.lote?.perimetro }} m</dd></div>
+            }
+            @if (v.lote?.frontis) {
+              <div class="vd-row"><dt>Frontis</dt><dd>{{ v.lote?.frontis }}</dd></div>
+            }
+          </dl>
+        </section>
+      </aside>
+    </div>
 
     }
   }

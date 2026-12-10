@@ -18,85 +18,91 @@
 
   --font: 'DM Sans', Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 
-  --bg: #f4f5fb;
+  /* Marca: verde jade del logo + azul marino */
+  --bg: #f3f6f8;
   --surface: #ffffff;
-  --surface-2: #f6f7fb;
-  --strip: #f2f3f6;
-  --border: #e5e6ec;
-  --border-strong: #d4d6df;
+  --surface-2: #f6f9fa;
+  --strip: #eef3f4;
+  --border: #e1e8eb;
+  --border-strong: #cfd9dd;
 
-  --text: #1d1e20;
-  --text-2: #36344d;
-  --text-3: #6d7081;
-  --text-4: #a3a6b4;
+  --text: #121a2b;
+  --text-2: #2c3a4f;
+  --text-3: #5f6e80;
+  --text-4: #9aa7b4;
 
-  --brand: #673de6;
-  --brand-hover: #5025d1;
-  --brand-soft: #efeaff;
-  --brand-ring: rgba(103, 61, 230, 0.22);
+  --brand: #13987f;
+  --brand-hover: #0e7f6a;
+  --brand-text: #0c7663;
+  --brand-soft: #e3f4f0;
+  --brand-ring: rgba(19, 152, 127, 0.22);
   --on-brand: #ffffff;
+  --navy: #121a2b;
+  --on-navy: #ffffff;
 
-  --ok: #008361;
-  --ok-bg: #def4f0;
-  --ok-dot: #00b090;
+  --ok: #0c7663;
+  --ok-bg: #dff3ee;
   --warn: #8a5a00;
-  --warn-bg: #fff4d6;
-  --warn-dot: #fea419;
-  --bad: #d63163;
-  --bad-bg: #ffe8ef;
-  --bad-dot: #fc5185;
-  --info: #1f5fd6;
-  --info-bg: #e7efff;
+  --warn-bg: #fff3d6;
+  --bad: #c62f55;
+  --bad-bg: #fde8ee;
+  --bad-solid: #e0436b;
+  --info: #1f5fbf;
+  --info-bg: #e6eefc;
   --sky: #0b6c94;
-  --sky-bg: #e1f4fb;
+  --sky-bg: #e1f3fa;
 
-  --row-hover: #faf9ff;
-  --row-pay: #f3efff;
+  --row-hover: #f4faf8;
+  --row-pay: #e9f6f2;
 
   --r-sm: 8px;
   --r-md: 12px;
   --r-lg: 18px;
-  --overlay: rgba(23, 18, 48, 0.45);
-  --sh-lg: 0 24px 60px rgba(29, 30, 32, 0.22);
+  --overlay: rgba(10, 16, 30, 0.5);
+  --sh-lg: 0 24px 60px rgba(18, 26, 43, 0.22);
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 :host-context([data-tema='oscuro']) {
   color-scheme: dark;
 
-  --bg: #0f0f17;
-  --surface: #181824;
-  --surface-2: #1e1e2d;
-  --strip: #222233;
-  --border: #2a2a3d;
-  --border-strong: #38384f;
+  --bg: #0e1524;
+  --surface: #151e31;
+  --surface-2: #1a253b;
+  --strip: #1f2b43;
+  --border: #253250;
+  --border-strong: #33425f;
 
-  --text: #f1f0f7;
-  --text-2: #cfcde0;
-  --text-3: #9b99b0;
-  --text-4: #6c6a84;
+  --text: #eef3f8;
+  --text-2: #c8d3e0;
+  --text-3: #93a1b5;
+  --text-4: #66758c;
 
-  --brand: #8c6dff;
-  --brand-hover: #a28aff;
-  --brand-soft: rgba(140, 109, 255, 0.15);
-  --brand-ring: rgba(140, 109, 255, 0.32);
-  --on-brand: #ffffff;
+  --brand: #22ad93;
+  --brand-hover: #3cc3a8;
+  --brand-text: #4fd1b6;
+  --brand-soft: rgba(34, 173, 147, 0.16);
+  --brand-ring: rgba(34, 173, 147, 0.35);
+  --on-brand: #06231d;
+  --navy: #eef3f8;
+  --on-navy: #0e1524;
 
-  --ok: #4fd8b4;
-  --ok-bg: rgba(0, 176, 144, 0.16);
-  --warn: #fcc45c;
-  --warn-bg: rgba(254, 164, 25, 0.15);
-  --bad: #ff7ea3;
-  --bad-bg: rgba(252, 81, 133, 0.15);
+  --ok: #4fd1b6;
+  --ok-bg: rgba(34, 173, 147, 0.16);
+  --warn: #f6c35a;
+  --warn-bg: rgba(246, 176, 40, 0.15);
+  --bad: #ff8aa5;
+  --bad-bg: rgba(224, 67, 107, 0.18);
+  --bad-solid: #e0436b;
   --info: #86aeff;
-  --info-bg: rgba(53, 125, 249, 0.16);
+  --info-bg: rgba(64, 128, 240, 0.17);
   --sky: #6fd0f5;
   --sky-bg: rgba(14, 165, 233, 0.15);
 
-  --row-hover: #1f1f30;
-  --row-pay: rgba(140, 109, 255, 0.12);
+  --row-hover: #1b2740;
+  --row-pay: rgba(34, 173, 147, 0.12);
 
-  --overlay: rgba(4, 4, 10, 0.7);
+  --overlay: rgba(3, 6, 14, 0.72);
   --sh-lg: 0 24px 60px rgba(0, 0, 0, 0.6);
 }
 
@@ -222,7 +228,7 @@
 
 .vd-btn-outline {
   background: var(--surface);
-  color: var(--brand);
+  color: var(--brand-text);
   border-color: var(--brand);
 }
 
@@ -232,7 +238,7 @@
 
 .vd-btn-soft {
   background: var(--brand-soft);
-  color: var(--brand);
+  color: var(--brand-text);
 }
 
 .vd-btn-soft:hover {
@@ -241,7 +247,7 @@
 }
 
 .vd-btn-danger {
-  background: var(--bad-dot);
+  background: var(--bad-solid);
   color: #fff;
 }
 
@@ -303,7 +309,7 @@
   padding: 0;
   background: none;
   border: 0;
-  color: var(--brand);
+  color: var(--brand-text);
   font: inherit;
   font-size: 12.5px;
   font-weight: 700;
@@ -414,8 +420,8 @@
 
 .vd-mseg button.is-on {
   background: var(--surface);
-  color: var(--brand);
-  box-shadow: 0 1px 3px rgba(29, 30, 32, 0.12);
+  color: var(--brand-text);
+  box-shadow: 0 1px 3px rgba(18, 26, 43, 0.14);
 }
 
 .vd-mseg button.is-on[data-tramite='concretado'] {
@@ -483,9 +489,9 @@
   place-items: center;
   width: 48px;
   height: 48px;
-  background: var(--brand-soft);
-  color: var(--brand);
-  border-radius: 12px;
+  background: var(--brand);
+  color: var(--on-brand);
+  border-radius: 50%;
   font-size: 24px;
 }
 
@@ -545,7 +551,7 @@
 
 .vd-status[data-estado='escriturada'] {
   --st-bg: var(--brand-soft);
-  --st-fg: var(--brand);
+  --st-fg: var(--brand-text);
 }
 
 .vd-status[data-estado='finalizada'] {
@@ -732,7 +738,7 @@
 }
 
 .vd-metric.is-key .vd-metric-v {
-  color: var(--brand);
+  color: var(--brand-text);
 }
 
 .vd-bar {
@@ -797,7 +803,7 @@
 }
 
 .vd-track li[data-estado='actual'] span {
-  color: var(--brand);
+  color: var(--brand-text);
   font-weight: 700;
 }
 
@@ -886,7 +892,7 @@
 
 .vd-doc[data-estado='actual'] .vd-doc-badge {
   background: var(--brand-soft);
-  color: var(--brand);
+  color: var(--brand-text);
 }
 
 .vd-doc-badge .ico {
@@ -919,13 +925,62 @@
 }
 
 /* =========================================================
-   COLUMNAS DE DETALLE (tipo "Detalles del VPS")
+   CUERPO: cronograma (izq) + resumen y compradores (der)
    ========================================================= */
-.vd-cols {
+.vd-layout {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr) minmax(320px, 380px);
   gap: 12px;
   align-items: start;
+}
+
+.vd-side {
+  display: grid;
+  grid-template-rows: auto auto;
+  gap: 12px;
+  min-width: 0;
+}
+
+/* Sin cronograma (contado): los dos paneles lado a lado */
+.vd-layout.is-solo {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.vd-layout.is-solo .vd-side {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: none;
+  align-items: start;
+}
+
+.vd-crono .vd-table-wrap {
+  max-height: 560px;
+}
+
+/* Ubicación física dentro del mosaico */
+.vd-loc {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.vd-loc-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 5px;
+  color: var(--text-2);
+  font-size: 12px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.vd-loc-line .ico {
+  margin-top: 1px;
+  color: var(--brand-text);
+}
+
+.vd-loc-line.is-empty,
+.vd-loc-line.is-empty .ico {
+  color: var(--text-4);
 }
 
 .vd-panel {
@@ -999,7 +1054,7 @@
 }
 
 .vd-row.is-strong dd {
-  color: var(--brand);
+  color: var(--brand-text);
   font-size: 15px;
   font-weight: 700;
 }
@@ -1098,7 +1153,7 @@
 
 .vd-hist summary {
   display: inline-block;
-  color: var(--brand);
+  color: var(--brand-text);
   font-size: 12px;
   font-weight: 700;
   cursor: pointer;
@@ -1200,8 +1255,8 @@
 }
 
 .vd-tag.is-main {
-  background: var(--brand);
-  color: var(--on-brand);
+  background: var(--navy);
+  color: var(--on-navy);
 }
 
 /* =========================================================
@@ -1261,8 +1316,8 @@
 
 .vd-tabs button.is-on {
   background: var(--surface);
-  color: var(--brand);
-  box-shadow: 0 1px 3px rgba(29, 30, 32, 0.12);
+  color: var(--brand-text);
+  box-shadow: 0 1px 3px rgba(18, 26, 43, 0.14);
 }
 
 .vd-table-wrap {
@@ -1517,13 +1572,15 @@
 /* =========================================================
    RESPONSIVE
    ========================================================= */
-@media (max-width: 1280px) {
-  .vd-cols {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+@media (max-width: 1180px) {
+  .vd-layout {
+    grid-template-columns: minmax(0, 1fr);
   }
 
-  .vd-cols > .vd-panel:last-child {
-    grid-column: 1 / -1;
+  .vd-side {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: none;
+    align-items: start;
   }
 }
 
@@ -1619,13 +1676,15 @@
     padding: 10px 12px;
   }
 
-  .vd-cols {
+  .vd-layout,
+  .vd-side,
+  .vd-layout.is-solo .vd-side {
     grid-template-columns: minmax(0, 1fr);
     gap: 10px;
   }
 
-  .vd-cols > .vd-panel:last-child {
-    grid-column: auto;
+  .vd-crono .vd-table-wrap--cards {
+    max-height: none;
   }
 
   /* Cuotas como tarjetas */

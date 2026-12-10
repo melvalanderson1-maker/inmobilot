@@ -142,10 +142,15 @@ export class VentaDetalleComponent implements OnInit, OnDestroy {
   /** Agregar se permite aunque el documento esté firmado (pide motivo); solo se bloquea en ventas cerradas */
   puedeAgregarComprador = computed(() => {
     const v = this.venta();
-    return !!v && !['cancelada', 'anulada', 'escriturada', 'finalizada'].includes(v.estado) && v.clientes.length < 4;
+    if (!v || v.clientes.length >= 4) return false;
+    if (['cancelada', 'anulada', 'finalizada'].includes(v.estado)) return false;
+    if (v.estado === 'escriturada') {
+      return ['admin', 'gerencia'].includes(this.auth.usuario()?.rol?.clave ?? '');
+    }
+    return true;
   });
 
-  requiereAdenda = computed(() => !!this.venta()?.documento_firmado_url);
+  requiereAdenda = computed(() => !!this.venta()?.documento_firmado_url || this.venta()?.estado === 'escriturada');
   motivoComprador = '';
 
   /** Un renglón por documento; "actual" = el último registro de ese documento */

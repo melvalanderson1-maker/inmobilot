@@ -921,11 +921,12 @@ async def agregar_comprador(
 ):
     venta = svc.cargar_venta(db, id_venta, usuario)
     if venta.estado in (
-        m.EstadoVentaEnum.cancelada, m.EstadoVentaEnum.anulada,
-        m.EstadoVentaEnum.escriturada, m.EstadoVentaEnum.finalizada,
+        m.EstadoVentaEnum.cancelada, m.EstadoVentaEnum.anulada, m.EstadoVentaEnum.finalizada,
     ):
         raise HTTPException(status_code=409, detail="La venta está cerrada: no se pueden agregar compradores.")
-    despues_de_firma = bool(venta.documento_firmado_url)
+    if venta.estado == m.EstadoVentaEnum.escriturada and usuario.rol.clave not in ("admin", "gerencia"):
+        raise HTTPException(status_code=403, detail="La venta ya está escriturada: solo admin o gerencia pueden agregar compradores.")
+    despues_de_firma = bool(venta.documento_firmado_url) or venta.estado == m.EstadoVentaEnum.escriturada
     motivo = (payload.motivo or "").strip()
     if despues_de_firma and len(motivo) < 5:
         raise HTTPException(

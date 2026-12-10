@@ -832,7 +832,7 @@
    ========================================================= */
 .vd-docs {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
   gap: 10px;
 }
 
@@ -934,22 +934,26 @@
   align-items: start;
 }
 
-.vd-side {
-  display: grid;
-  grid-template-rows: auto auto;
+.vd-main {
+  display: flex;
+  flex-direction: column;
   gap: 12px;
   min-width: 0;
 }
 
-/* Sin cronograma (contado): los dos paneles lado a lado */
-.vd-layout.is-solo {
-  grid-template-columns: minmax(0, 1fr);
+.vd-side {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
 }
 
-.vd-layout.is-solo .vd-side {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  grid-template-rows: none;
-  align-items: start;
+/* Tarjeta de indicadores + barra de avance */
+.vd-kpis {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 14px 16px;
 }
 
 .vd-crono .vd-table-wrap {
@@ -1578,17 +1582,13 @@
   }
 
   .vd-side {
+    display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    grid-template-rows: none;
     align-items: start;
   }
 }
 
-@media (max-width: 1100px) {
-  .vd-docs {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
+
 
 @media (max-width: 760px) {
   .vd {
@@ -1596,7 +1596,8 @@
     gap: 10px;
   }
 
-  .vd-hero {
+  .vd-hero,
+  .vd-kpis {
     padding: 12px;
     gap: 12px;
   }
@@ -1677,8 +1678,7 @@
   }
 
   .vd-layout,
-  .vd-side,
-  .vd-layout.is-solo .vd-side {
+  .vd-side {
     grid-template-columns: minmax(0, 1fr);
     gap: 10px;
   }

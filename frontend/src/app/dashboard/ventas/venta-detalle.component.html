@@ -81,7 +81,14 @@
         }
       </div>
 
-      <!-- Indicadores -->
+    </section>
+
+    <!-- ===================== CUERPO: izquierda (avance, documentos, cronograma) + derecha (resumen, compradores) ===================== -->
+    <div class="vd-layout">
+    <div class="vd-main">
+
+    <!-- Indicadores + avance -->
+    <section class="vd-card vd-kpis">
       <div class="vd-metrics">
         <div class="vd-metric">
           <span class="vd-metric-k">Precio total</span>
@@ -439,10 +446,7 @@
       </article>
     </section>
 
-    <!-- ===================== CUERPO: cronograma (izq) + resumen y compradores (der) ===================== -->
-    <div class="vd-layout" [class.is-solo]="cronogramaPagos().length === 0">
-
-      <!-- ---------- IZQUIERDA: CRONOGRAMA ---------- -->
+      <!-- Cronograma (debajo de los documentos) -->
       @if (cronogramaPagos().length > 0) {
         <section class="vd-card vd-crono">
           <header class="vd-crono-head">
@@ -555,6 +559,9 @@
           }
         </section>
       }
+
+    </div>
+    <!-- /vd-main -->
 
       <!-- ---------- DERECHA: RESUMEN (arriba) + COMPRADORES (abajo) ---------- -->
       <aside class="vd-side">

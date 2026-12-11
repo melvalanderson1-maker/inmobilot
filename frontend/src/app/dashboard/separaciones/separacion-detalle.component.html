@@ -1,655 +1,689 @@
-<div class="detalle-page">
+<div class="sd">
   @if (cargando()) {
-    <div class="estado-carga">
-      <span class="spinner"></span>
-      Cargando separación...
-    </div>
+    <div class="sd-state" role="status" aria-live="polite"><span class="sd-spinner" aria-hidden="true"></span> Cargando separación...</div>
   } @else if (!separacion()) {
-    <div class="estado-vacio">No se encontró la separación</div>
+    <div class="sd-state">No se encontró la separación</div>
   } @else {
-    <header class="page-header">
-      <button class="btn-volver" (click)="volver()">
-        <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5l-5 5 5 5"/></svg>
-        Separaciones
-      </button>
-      <div class="header-fila">
-        <div class="header-titulo">
-          <h1>Lote {{ separacion()!.lote?.codigo || '—' }}</h1>
-          <span class="chip chip-grande" [ngClass]="'chip-' + separacion()!.estado">
-            <span class="chip-punto"></span>
-            {{ etiquetaEstado(separacion()!.estado) }}
+    @if (separacion(); as s) {
+
+    <!-- ===================== CABECERA ===================== -->
+    <section class="sd-card sd-hero">
+      <div class="sd-hero-top">
+        <div class="sd-id">
+          <button type="button" class="sd-back" (click)="volver()" title="Volver a separaciones" aria-label="Volver a separaciones">
+            <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+          </button>
+          <span class="sd-logo" aria-hidden="true">
+            <svg class="ico" viewBox="0 0 24 24"><path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3z"/><path d="M9 3v15M15 6v15"/></svg>
           </span>
+          <div class="sd-id-text">
+            <div class="sd-id-row">
+              <h1>Lote {{ s.lote?.codigo || '—' }}</h1>
+              <span class="sd-status" [attr.data-estado]="s.estado">{{ etiquetaEstado(s.estado) }}</span>
+            </div>
+            <p class="sd-id-sub">
+              Separación n.º {{ idSeparacion }}
+              @if (s.lote?.manzana_nombre) { <span>· Mz. {{ s.lote?.manzana_nombre }}</span> }
+              @if (s.lote?.area_m2) { <span>· {{ s.lote?.area_m2 }} m²</span> }
+            </p>
+          </div>
         </div>
-        <div class="header-importe">
-          <span>Importe separado</span>
-          <strong>S/ {{ separacion()!.importe | number:'1.2-2' }}</strong>
+
+        <div class="sd-hero-actions">
+          @if (puedeValidar()) {
+            <button type="button" class="sd-btn sd-btn-primary" (click)="validar()" [disabled]="procesando()">
+              <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+              Validar voucher
+            </button>
+          }
+          @if (puedeSubirComprobante()) {
+            <button type="button" class="sd-btn sd-btn-primary" (click)="abrirComprobante()" [disabled]="procesando()">
+              <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M5 20h14"/></svg>
+              Subir comprobante
+            </button>
+          }
+          @if (puedeConvertir()) {
+            <button type="button" class="sd-btn sd-btn-primary" (click)="convertir()" [disabled]="procesando()">
+              Convertir a venta
+              <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+            </button>
+          }
+          @if (puedeIniciarVenta()) {
+            <button type="button" class="sd-btn sd-btn-primary" (click)="iniciarVenta()" [disabled]="procesando()">
+              Iniciar venta
+              <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+            </button>
+          }
+          @if (s.estado === 'convertida' && idVenta()) {
+            <button type="button" class="sd-btn sd-btn-primary" (click)="verVenta()">
+              Ver venta
+              <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+            </button>
+          }
+          @if (puedeResolverDevolucion()) {
+            <button type="button" class="sd-btn sd-btn-primary" (click)="abrirResolverDevolucion()" [disabled]="procesando()">
+              Resolver devolución
+            </button>
+          }
+
+          @if (puedeEditar() || puedeSolicitarDevolucion() || puedeLiberar() || puedeRechazar()) {
+            <details class="sd-menu" #menu>
+              <summary class="sd-btn sd-btn-outline" aria-label="Más acciones">
+                Más acciones
+                <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+              </summary>
+              <div class="sd-menu-list" role="menu">
+                @if (puedeEditar()) {
+                  <button type="button" role="menuitem" (click)="menu.open = false; abrirEditar()" [disabled]="procesando()">
+                    <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>
+                    <span><strong>Editar y agendar</strong><small>Datos, fechas y agendamiento</small></span>
+                  </button>
+                }
+                @if (puedeSolicitarDevolucion()) {
+                  <button type="button" role="menuitem" (click)="menu.open = false; abrirDevolucion()" [disabled]="procesando()">
+                    <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg>
+                    <span><strong>Solicitar devolución</strong><small>Devolver el importe separado</small></span>
+                  </button>
+                }
+                @if (puedeLiberar()) {
+                  <button type="button" role="menuitem" (click)="menu.open = false; liberar()" [disabled]="procesando()">
+                    <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.5-2"/></svg>
+                    <span><strong>Confirmar liberación</strong><small>El lote vuelve a libre</small></span>
+                  </button>
+                }
+                @if (puedeRechazar()) {
+                  <button type="button" role="menuitem" class="is-danger" (click)="menu.open = false; abrirRechazo()" [disabled]="procesando()">
+                    <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/></svg>
+                    <span><strong>Rechazar separación</strong><small>Requiere un motivo</small></span>
+                  </button>
+                }
+              </div>
+            </details>
+          }
         </div>
       </div>
-    </header>
 
-    <div class="detalle-grid">
+      <!-- Franja de datos rápidos -->
+      <div class="sd-strip">
+        <div><span>Inicio</span><strong>{{ s.fecha_inicio || '—' }}</strong></div>
+        <div><span>Vence</span><strong>{{ s.fecha_vencimiento || '—' }}</strong></div>
+        <div><span>Ejecutivo</span><strong>{{ s.ejecutivo_nombre || '—' }}</strong></div>
+        @if (s.agenda_fecha) {
+          <div><span>Agendado</span><strong>{{ s.agenda_fecha | date:'dd/MM/yyyy HH:mm' }}</strong></div>
+        }
+      </div>
+    </section>
 
-      <!-- ============ COLUMNA 1: DOCUMENTOS ============ -->
-      <div class="col-visor">
+    <!-- ===================== CUERPO ===================== -->
+    <div class="sd-layout">
+      <div class="sd-main">
 
-        <section class="card card-visor">
-          <div class="visor-cabecera">
-            <h3>Documentos</h3>
-            <span class="visor-progreso">{{ docsDisponibles() }} de {{ documentos().length }} disponibles</span>
+        <!-- Indicadores -->
+        <section class="sd-metrics">
+          <div class="sd-metric is-key">
+            <span class="sd-metric-k">Importe separado</span>
+            <strong class="sd-metric-v"><small>S/</small> {{ s.importe | number:'1.2-2' }}</strong>
+            <span class="sd-metric-s">{{ s.medio_pago || 'Medio de pago sin definir' }}</span>
           </div>
+          <div class="sd-metric">
+            <span class="sd-metric-k">{{ etiquetaPrecioFinal() }}</span>
+            <strong class="sd-metric-v">
+              @if (s.precio_descontado) { <small>S/</small> {{ s.precio_descontado | number:'1.2-2' }} } @else { — }
+            </strong>
+            <span class="sd-metric-s">Válido hasta {{ s.precio_valido_hasta || '—' }}</span>
+          </div>
+        </section>
 
-          <div class="visor">
-            <!-- PESTAÑAS -->
-            <div class="visor-tabs" role="tablist">
-              @for (d of documentos(); track d.clave) {
-                <button
-                  type="button"
-                  role="tab"
-                  class="visor-tab"
-                  [class.activa]="tabActiva() === d.clave"
-                  [attr.aria-selected]="tabActiva() === d.clave"
-                  (click)="tabActiva.set(d.clave)"
-                >
-                  @switch (d.clave) {
-                    @case ('proforma') {
-                      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg>
-                    }
-                    @case ('contrato') {
-                      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 12h6M9 16h6"/></svg>
-                    }
-                    @case ('contrato_firmado') {
-                      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>
-                    }
-                    @case ('dni_frente') {
-                      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="11" r="2"/><path d="M14 10h4M14 14h4M6 16c.7-1.5 2-2 3-2s2.3.5 3 2"/></svg>
-                    }
-                    @case ('dni_reverso') {
-                      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 10h10M7 14h6"/></svg>
-                    }
-                    @case ('voucher') {
-                      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/></svg>
-                    }
-                  }
-                  <span class="tab-texto">{{ d.etiqueta }}</span>
-                  <i class="tab-estado" [class.ok]="!!d.url" [attr.title]="d.url ? 'Disponible' : 'Pendiente'"></i>
-                </button>
-              }
+        @if (s.estado === 'rechazada') {
+          <div class="sd-alert" role="alert">
+            <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg>
+            <div>
+              <strong>Separación rechazada</strong>
+              <p>{{ s.motivo_rechazo || 'Sin motivo registrado' }}</p>
+              <small>Para subsanar, reemplaza el voucher en su pestaña o corrige los datos desde "Editar y agendar". Al guardar, la separación vuelve a Caja y se le notifica.</small>
             </div>
+          </div>
+        }
 
-            <!-- BARRA DEL ARCHIVO + ACCIONES -->
-            <div class="visor-barra">
-              <div class="visor-archivo">
-                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>
-                <span class="visor-nombre" [attr.title]="nombreDoc()">{{ nombreDoc() }}</span>
-              </div>
+        <!-- Documentos -->
+        <section class="sd-card sd-viewer">
+          <header class="sd-panel-head">
+            <h2>Documentos</h2>
+            <span class="sd-panel-note">{{ docsDisponibles() }} de {{ documentos().length }} disponibles</span>
+          </header>
 
-              <div class="visor-acciones">
-                @if (docActivo().url) {
-                  <a [href]="docActivo().url!" target="_blank" rel="noopener" class="btn-secundario btn-doc">
-                    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>
-                    Abrir
-                  </a>
-                }
-
-                @switch (tabActiva()) {
+          <div class="sd-tabs" role="tablist" aria-label="Documentos de la separación">
+            @for (d of documentos(); track d.clave) {
+              <button
+                type="button"
+                role="tab"
+                class="sd-tab"
+                [class.is-on]="tabActiva() === d.clave"
+                [attr.aria-selected]="tabActiva() === d.clave"
+                (click)="tabActiva.set(d.clave)"
+              >
+                @switch (d.clave) {
                   @case ('proforma') {
-                    <button type="button" class="btn-primary btn-doc" (click)="generarProforma()" [disabled]="generandoProforma()">
-                      <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7M21 4v5h-5"/></svg>
-                      {{ generandoProforma() ? 'Generando...' : (docActivo().url ? 'Regenerar' : 'Generar') }}
-                    </button>
+                    <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg>
                   }
                   @case ('contrato') {
-                    <button
-                      type="button"
-                      class="btn-primary btn-doc"
-                      (click)="generarContrato()"
-                      [disabled]="generandoContrato() || separacion()!.estado === 'pendiente_caja'"
-                      [attr.title]="separacion()!.estado === 'pendiente_caja' ? 'Disponible cuando Caja valide el voucher' : ''"
-                    >
-                      <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7M21 4v5h-5"/></svg>
-                      {{ generandoContrato() ? 'Generando...' : (docActivo().url ? 'Regenerar' : 'Generar') }}
-                    </button>
+                    <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 12h6M9 16h6"/></svg>
                   }
                   @case ('contrato_firmado') {
-                    <label class="btn-primary btn-doc" [class.btn-deshabilitado]="subiendoContratoFirmado()">
-                      <input type="file" accept="image/jpeg,image/png,application/pdf" (change)="onContratoFirmadoSeleccionado($event)" [disabled]="subiendoContratoFirmado()" hidden />
-                      <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M7 9l5-5 5 5M5 20h14"/></svg>
-                      {{ subiendoContratoFirmado() ? 'Subiendo...' : (docActivo().url ? 'Reemplazar' : 'Subir') }}
-                    </label>
+                    <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>
+                  }
+                  @case ('dni_frente') {
+                    <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="11" r="2"/><path d="M14 10h4M14 14h4M6 16c.7-1.5 2-2 3-2s2.3.5 3 2"/></svg>
+                  }
+                  @case ('dni_reverso') {
+                    <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 10h10M7 14h6"/></svg>
+                  }
+                  @case ('voucher') {
+                    <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/></svg>
                   }
                 }
+                <span class="sd-tab-text">{{ d.etiqueta }}</span>
+                <i class="sd-dot" [class.is-ok]="!!d.url" [attr.title]="d.url ? 'Disponible' : 'Pendiente'"></i>
+              </button>
+            }
+          </div>
 
-                @if (permitirEditarTodo && tabActiva() !== 'contrato_firmado') {
-                  <label class="btn-secundario btn-doc" [class.btn-deshabilitado]="reemplazandoArchivo()">
-                    <input type="file" accept="image/jpeg,image/png,application/pdf" (change)="onReemplazarArchivo($event)" [disabled]="reemplazandoArchivo()" hidden />
-                    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M7 9l5-5 5 5M5 20h14"/></svg>
-                    {{ reemplazandoArchivo() ? 'Subiendo...' : (docActivo().url ? 'Reemplazar archivo' : 'Subir archivo') }}
-                  </label>
-                }
-
-              </div>
+          <div class="sd-toolbar">
+            <div class="sd-file">
+              <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>
+              <span class="sd-file-name" [attr.title]="nombreDoc()">{{ nombreDoc() }}</span>
             </div>
 
-            <!-- LIENZO DE VISTA PREVIA -->
-            <div class="visor-lienzo">
+            <div class="sd-toolbar-actions">
               @if (docActivo().url) {
-                @if (esImagen()) {
-                  <div class="visor-imagen">
-                    <img [src]="docActivo().url!" [alt]="docActivo().etiqueta" />
-                  </div>
-                } @else {
-                  <iframe class="visor-frame" [src]="urlSegura()!" [title]="docActivo().etiqueta"></iframe>
+                <a [href]="docActivo().url!" target="_blank" rel="noopener" class="sd-btn sd-btn-soft sd-btn-sm">
+                  <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5H5v14h14v-4M13 3h8v8M21 3l-9 9"/></svg>
+                  Abrir
+                </a>
+              }
+
+              @switch (tabActiva()) {
+                @case ('proforma') {
+                  <button type="button" class="sd-btn sd-btn-primary sd-btn-sm" (click)="generarProforma()" [disabled]="generandoProforma()">
+                    <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7M21 4v5h-5"/></svg>
+                    {{ generandoProforma() ? 'Generando...' : (docActivo().url ? 'Regenerar' : 'Generar') }}
+                  </button>
                 }
-              } @else {
-                <div class="visor-vacio">
-                  <div class="visor-vacio-icono">
-                    <svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>
-                  </div>
-                  <strong>{{ docActivo().etiqueta }}</strong>
-                  <span>{{ mensajeVacio(docActivo().clave) }}</span>
-                </div>
+                @case ('contrato') {
+                  <button
+                    type="button"
+                    class="sd-btn sd-btn-primary sd-btn-sm"
+                    (click)="generarContrato()"
+                    [disabled]="generandoContrato() || s.estado === 'pendiente_caja'"
+                    [attr.title]="s.estado === 'pendiente_caja' ? 'Disponible cuando Caja valide el voucher' : ''"
+                  >
+                    <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7M21 4v5h-5"/></svg>
+                    {{ generandoContrato() ? 'Generando...' : (docActivo().url ? 'Regenerar' : 'Generar') }}
+                  </button>
+                }
+                @case ('contrato_firmado') {
+                  <label class="sd-btn sd-btn-primary sd-btn-sm" [class.is-disabled]="subiendoContratoFirmado()">
+                    <input type="file" accept="image/jpeg,image/png,application/pdf" (change)="onContratoFirmadoSeleccionado($event)" [disabled]="subiendoContratoFirmado()" hidden />
+                    <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M5 20h14"/></svg>
+                    {{ subiendoContratoFirmado() ? 'Subiendo...' : (docActivo().url ? 'Reemplazar' : 'Subir') }}
+                  </label>
+                }
+              }
+
+              @if (permitirEditarTodo && tabActiva() !== 'contrato_firmado') {
+                <label class="sd-btn sd-btn-outline sd-btn-sm" [class.is-disabled]="reemplazandoArchivo()">
+                  <input type="file" accept="image/jpeg,image/png,application/pdf" (change)="onReemplazarArchivo($event)" [disabled]="reemplazandoArchivo()" hidden />
+                  <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M5 20h14"/></svg>
+                  {{ reemplazandoArchivo() ? 'Subiendo...' : (docActivo().url ? 'Reemplazar archivo' : 'Subir archivo') }}
+                </label>
               }
             </div>
           </div>
 
-          @if (!separacion()!.contrato_firmado_url) {
-            <small class="ayuda-doc">
-              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg>
+          <div class="sd-canvas">
+            @if (docActivo().url) {
+              @if (esImagen()) {
+                <div class="sd-img">
+                  <img [src]="docActivo().url!" [alt]="docActivo().etiqueta" />
+                </div>
+              } @else {
+                <iframe class="sd-frame" [src]="urlSegura()!" [title]="docActivo().etiqueta"></iframe>
+              }
+            } @else {
+              <div class="sd-empty">
+                <span class="sd-empty-ico" aria-hidden="true">
+                  <svg class="ico" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>
+                </span>
+                <strong>{{ docActivo().etiqueta }}</strong>
+                <span>{{ mensajeVacio(docActivo().clave) }}</span>
+              </div>
+            }
+          </div>
+
+          @if (!s.contrato_firmado_url) {
+            <p class="sd-hint">
+              <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg>
               Sin el contrato firmado no se puede convertir esta separación en venta.
-            </small>
+            </p>
           }
         </section>
 
         <app-autorizacion-venta [idSeparacion]="idSeparacion" />
 
-        @if (separacion()!.comprobantes.length > 0) {
-          <section class="card">
-            <h3>Comprobantes</h3>
-            @for (c of separacion()!.comprobantes; track c.id) {
-              <div class="fila-comprobante">
-                <span class="comprobante-nombre">{{ c.tipo | titlecase }} {{ c.numero }}</span>
-                <a [href]="c.archivo_url" target="_blank">Ver archivo</a>
-                @if (permitirEditarTodo) {
-                  <button type="button" class="btn-secundario btn-doc" (click)="abrirEditarComprobante(c)">Editar</button>
-                }
-              </div>
-            }
-          </section>
-        }
-
-        @if (separacion()!.devoluciones.length > 0) {
-          <section class="card">
-            <h3>Devoluciones</h3>
-            @for (d of separacion()!.devoluciones; track d.id) {
-              <div class="fila-devolucion">
-                <div class="devolucion-cabecera">
-                  <strong>S/ {{ d.monto | number:'1.2-2' }}</strong>
-                  <span class="chip" [ngClass]="'chip-' + d.estado">{{ etiquetaDevolucion(d.estado) }}</span>
-                  @if (d.continua_venta) {
-                    <span class="chip">Continúa con la venta</span>
+        @if (s.comprobantes.length > 0) {
+          <section class="sd-card sd-panel">
+            <header class="sd-panel-head">
+              <h2>Comprobantes</h2>
+              <span class="sd-panel-note">{{ s.comprobantes.length }} registrados</span>
+            </header>
+            <ul class="sd-list">
+              @for (c of s.comprobantes; track c.id) {
+                <li class="sd-list-row">
+                  <span class="sd-list-ico" aria-hidden="true">
+                    <svg class="ico" viewBox="0 0 24 24"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/></svg>
+                  </span>
+                  <span class="sd-list-main">{{ c.tipo | titlecase }} {{ c.numero }}</span>
+                  <a class="sd-link" [href]="c.archivo_url" target="_blank" rel="noopener">
+                    Ver archivo
+                    <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5H5v14h14v-4M13 3h8v8M21 3l-9 9"/></svg>
+                  </a>
+                  @if (permitirEditarTodo) {
+                    <button type="button" class="sd-btn sd-btn-outline sd-btn-sm" (click)="abrirEditarComprobante(c)">Editar</button>
                   }
-                </div>
-                <p class="dato-secundario">{{ d.sustento }}</p>
-                @if (d.respuesta) {
-                  <p class="dato-secundario">Respuesta: {{ d.respuesta }}</p>
-                }
-                @if (d.voucher_url) {
-                  <p class="dato-secundario">Devuelto por Caja (op. {{ d.numero_operacion }}) · <a [href]="d.voucher_url" target="_blank" rel="noopener">Ver voucher</a></p>
-                }
-                @if (d.nota_credito_numero) {
-                  <p class="dato-secundario">Nota de crédito {{ d.nota_credito_numero }} · <a [href]="d.nota_credito_url" target="_blank" rel="noopener">Ver archivo</a></p>
-                }
-              </div>
-            }
+                </li>
+              }
+            </ul>
           </section>
         }
 
-        @if (separacion()!.estado === 'rechazada') {
-          <section class="card card-alerta">
-            <h3>Separación rechazada</h3>
-            <p class="texto-alerta">{{ separacion()!.motivo_rechazo || 'Sin motivo registrado' }}</p>
-            <p class="dato-secundario">
-              Para subsanar: corrige el voucher en la pestaña Voucher (Reemplazar archivo) o los datos con
-              "Editar / agendamiento". Al guardar, la separación vuelve a Caja y se le notifica.
-            </p>
+        @if (s.devoluciones.length > 0) {
+          <section class="sd-card sd-panel">
+            <header class="sd-panel-head">
+              <h2>Devoluciones</h2>
+              <span class="sd-panel-note">{{ s.devoluciones.length }} registradas</span>
+            </header>
+            <ul class="sd-list">
+              @for (d of s.devoluciones; track d.id) {
+                <li class="sd-refund">
+                  <div class="sd-refund-head">
+                    <strong>S/ {{ d.monto | number:'1.2-2' }}</strong>
+                    <span class="sd-status" [attr.data-estado]="d.estado">{{ etiquetaDevolucion(d.estado) }}</span>
+                    @if (d.continua_venta) {
+                      <span class="sd-tag">Continúa con la venta</span>
+                    }
+                  </div>
+                  <p class="sd-muted">{{ d.sustento }}</p>
+                  @if (d.respuesta) {
+                    <p class="sd-muted">Respuesta: {{ d.respuesta }}</p>
+                  }
+                  @if (d.voucher_url) {
+                    <p class="sd-muted">Devuelto por Caja (op. {{ d.numero_operacion }}) · <a class="sd-link" [href]="d.voucher_url" target="_blank" rel="noopener">Ver voucher</a></p>
+                  }
+                  @if (d.nota_credito_numero) {
+                    <p class="sd-muted">Nota de crédito {{ d.nota_credito_numero }} · <a class="sd-link" [href]="d.nota_credito_url" target="_blank" rel="noopener">Ver archivo</a></p>
+                  }
+                </li>
+              }
+            </ul>
           </section>
         }
       </div>
 
-      <!-- ============ COLUMNA 2: PANEL LATERAL (Cliente + Detalle + Acciones) ============ -->
-      <aside class="col-lateral">
-        <section class="card panel">
+      <!-- ---------- DERECHA: CLIENTE + LOTE + DETALLE ---------- -->
+      <aside class="sd-side">
 
-          <!-- Cliente -->
-          <div class="panel-bloque">
-            <h3>Cliente</h3>
-            <div class="cliente-fila">
-              <div class="avatar">{{ (separacion()!.cliente?.nombres || '?').charAt(0) }}</div>
-              <div class="cliente-datos">
-                <strong>{{ separacion()!.cliente?.nombres }} {{ separacion()!.cliente?.apellidos }}</strong>
-                <span class="dato-linea">
-                  <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="11" r="2"/><path d="M14 10h4M14 14h4"/></svg>
-                  {{ separacion()!.cliente?.numero_documento }}
-                </span>
-                <span class="dato-linea">
-                  <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"/></svg>
-                  {{ separacion()!.cliente?.telefono || 'Sin teléfono' }}
-                </span>
-              </div>
+        <section class="sd-card sd-panel">
+          <header class="sd-panel-head">
+            <h2>Cliente</h2>
+          </header>
+          <div class="sd-person">
+            <span class="sd-avatar" aria-hidden="true">{{ (s.cliente?.nombres || '?').charAt(0) }}</span>
+            <div class="sd-person-info">
+              <strong>{{ s.cliente?.nombres }} {{ s.cliente?.apellidos }}</strong>
+              <span>
+                <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="11" r="2"/><path d="M14 10h4M14 14h4"/></svg>
+                {{ s.cliente?.numero_documento }}
+              </span>
+              <span>
+                <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"/></svg>
+                {{ s.cliente?.telefono || 'Sin teléfono' }}
+              </span>
             </div>
           </div>
+        </section>
 
-          <!-- Lote -->
-          <div class="panel-bloque">
-            <h3>Datos del lote</h3>
-            <dl class="dato-lista">
-              <div class="dato-item">
-                <dt>Manzana</dt>
-                <dd>{{ separacion()!.lote?.manzana_nombre || '—' }}</dd>
-              </div>
-              <div class="dato-item">
-                <dt>Lote</dt>
-                <dd>{{ separacion()!.lote?.codigo || '—' }}</dd>
-              </div>
-              <div class="dato-item">
-                <dt>N° Partida</dt>
-                <dd>{{ separacion()!.lote?.partida_registral || 'Sin registrar' }}</dd>
-              </div>
-              <div class="dato-item">
-                <dt>Área</dt>
-                <dd>{{ separacion()!.lote?.area_m2 }} m²</dd>
-              </div>
-              @if (separacion()!.lote?.perimetro) {
-                <div class="dato-item">
-                  <dt>Perímetro</dt>
-                  <dd>{{ separacion()!.lote?.perimetro }} m</dd>
-                </div>
-              }
-              @if (separacion()!.lote?.frontis) {
-                <div class="dato-item">
-                  <dt>Frontis</dt>
-                  <dd>{{ separacion()!.lote?.frontis }}</dd>
-                </div>
-              }
-            </dl>
-            @if (separacion()!.lote?.sunarp_url) {
-              <a [href]="separacion()!.lote!.sunarp_url!" target="_blank" rel="noopener" class="btn-secundario btn-doc">
-                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>
-                Ver partida registral
+        <section class="sd-card sd-panel">
+          <header class="sd-panel-head">
+            <h2>Lote</h2>
+            @if (s.lote?.sunarp_url) {
+              <a class="sd-link" [href]="s.lote!.sunarp_url!" target="_blank" rel="noopener">
+                Partida registral
+                <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5H5v14h14v-4M13 3h8v8M21 3l-9 9"/></svg>
               </a>
             }
-          </div>
-
-          <!-- Detalle -->
-          <div class="panel-bloque">
-            <h3>Detalle de la separación</h3>
-            <dl class="dato-lista">
-              <div class="dato-item dato-destacado">
-                <dt>Importe</dt>
-                <dd>S/ {{ separacion()!.importe | number:'1.2-2' }}</dd>
-              </div>
-              <div class="dato-item">
-                <dt>Medio de pago</dt>
-                <dd>{{ separacion()!.medio_pago || '—' }}</dd>
-              </div>
-              <div class="dato-item">
-                <dt>N° voucher</dt>
-                <dd>{{ separacion()!.voucher_numero || '—' }}</dd>
-              </div>
-              <div class="dato-item">
-                <dt>Fecha inicial</dt>
-                <dd>{{ separacion()!.fecha_inicio }}</dd>
-              </div>
-              <div class="dato-item">
-                <dt>Vencimiento de la separación</dt>
-                <dd>{{ separacion()!.fecha_vencimiento }}</dd>
-              </div>
-              <div class="dato-item">
-                <dt>Precio válido hasta</dt>
-                <dd>{{ separacion()!.precio_valido_hasta || '—' }}</dd>
-              </div>
-              <div class="dato-item">
-                <dt>{{ etiquetaPrecioFinal() }}</dt>
-                <dd>
-                  @if (separacion()!.precio_descontado) {
-                    S/ {{ separacion()!.precio_descontado | number:'1.2-2' }}
-                  } @else { — }
-                </dd>
-              </div>
-              <div class="dato-item">
-                <dt>Ejecutivo</dt>
-                <dd>{{ separacion()!.ejecutivo_nombre || '—' }}</dd>
-              </div>
-              @if (separacion()!.agenda_fecha) {
-                <div class="dato-item">
-                  <dt>Agendamiento</dt>
-                  <dd>{{ separacion()!.agenda_fecha | date:'dd/MM/yyyy HH:mm' }}</dd>
-                </div>
-              }
-              @if (separacion()!.motivo) {
-                <div class="dato-item dato-ancho">
-                  <dt>Motivo</dt>
-                  <dd>{{ separacion()!.motivo }}</dd>
-                </div>
-              }
-              @if (separacion()!.notas) {
-                <div class="dato-item dato-ancho">
-                  <dt>Notas</dt>
-                  <dd>{{ separacion()!.notas }}</dd>
-                </div>
-              }
-            </dl>
-          </div>
-
-          <!-- Acciones -->
-          <div class="panel-bloque panel-acciones">
-            <h3>Acciones</h3>
-
-            @if (puedeValidar()) {
-              <button class="btn-primary btn-bloque" (click)="validar()" [disabled]="procesando()">Validar voucher</button>
+          </header>
+          <dl class="sd-rows sd-rows--grid">
+            <div class="sd-row"><dt>Manzana</dt><dd>{{ s.lote?.manzana_nombre || '—' }}</dd></div>
+            <div class="sd-row"><dt>Lote</dt><dd>{{ s.lote?.codigo || '—' }}</dd></div>
+            <div class="sd-row"><dt>Área</dt><dd>{{ s.lote?.area_m2 }} m²</dd></div>
+            <div class="sd-row"><dt>Partida</dt><dd>{{ s.lote?.partida_registral || 'Sin registrar' }}</dd></div>
+            @if (s.lote?.perimetro) {
+              <div class="sd-row"><dt>Perímetro</dt><dd>{{ s.lote?.perimetro }} m</dd></div>
             }
-
-            @if (puedeSubirComprobante()) {
-              <button class="btn-primary btn-bloque" (click)="abrirComprobante()" [disabled]="procesando()">Subir comprobante</button>
+            @if (s.lote?.frontis) {
+              <div class="sd-row"><dt>Frontis</dt><dd>{{ s.lote?.frontis }}</dd></div>
             }
+          </dl>
+        </section>
 
-            @if (puedeRechazar()) {
-              <button class="btn-peligro btn-bloque" (click)="abrirRechazo()" [disabled]="procesando()">Rechazar</button>
+        <section class="sd-card sd-panel">
+          <header class="sd-panel-head">
+            <h2>Detalle del pago</h2>
+          </header>
+          <dl class="sd-rows">
+            <div class="sd-row"><dt>Medio de pago</dt><dd>{{ s.medio_pago || '—' }}</dd></div>
+            <div class="sd-row"><dt>N° voucher</dt><dd>{{ s.voucher_numero || '—' }}</dd></div>
+            @if (s.motivo) {
+              <div class="sd-row sd-row--wide"><dt>Motivo</dt><dd>{{ s.motivo }}</dd></div>
             }
-
-            @if (puedeConvertir()) {
-              <button class="btn-primary btn-bloque" (click)="convertir()" [disabled]="procesando()">Convertir a venta</button>
+            @if (s.notas) {
+              <div class="sd-row sd-row--wide"><dt>Notas</dt><dd>{{ s.notas }}</dd></div>
             }
-
-            @if (puedeIniciarVenta()) {
-              <button class="btn-primary btn-bloque" (click)="iniciarVenta()" [disabled]="procesando()">Iniciar venta</button>
-            }
-
-            @if (separacion()!.estado === 'convertida' && idVenta()) {
-              <button class="btn-primary btn-bloque" (click)="verVenta()">Ver venta</button>
-            }
-
-            @if (puedeResolverDevolucion()) {
-              <button class="btn-primary btn-bloque" (click)="abrirResolverDevolucion()" [disabled]="procesando()">Resolver devolución</button>
-            }
-
-            @if (puedeLiberar()) {
-              <button class="btn-secundario btn-bloque" (click)="liberar()" [disabled]="procesando()">Confirmar liberación del lote</button>
-            }
-
-            @if (puedeEditar()) {
-              <button class="btn-secundario btn-bloque" (click)="abrirEditar()" [disabled]="procesando()">Editar / agendamiento</button>
-            }
-
-            @if (puedeSolicitarDevolucion()) {
-              <button class="btn-secundario btn-bloque" (click)="abrirDevolucion()" [disabled]="procesando()">Solicitar devolución</button>
-            }
-
-            @if (!puedeValidar() && !puedeRechazar() && !puedeSubirComprobante() && !puedeConvertir() && !puedeSolicitarDevolucion() && !puedeResolverDevolucion() && !puedeLiberar() && separacion()!.estado !== 'convertida') {
-              <p class="dato-secundario">No hay acciones disponibles para tu rol en este estado.</p>
-            }
-          </div>
-
+          </dl>
         </section>
       </aside>
     </div>
+
+    }
   }
 </div>
 
+<!-- ===================== MODAL RECHAZO ===================== -->
 @if (mostrarRechazo()) {
-  <div class="modal-overlay" (click)="mostrarRechazo.set(false)">
-    <div class="modal" (click)="$event.stopPropagation()">
-      <div class="modal-header">
-        <h2>Rechazar separación</h2>
-        <button class="modal-cerrar" type="button" (click)="mostrarRechazo.set(false)" aria-label="Cerrar">×</button>
+  <div class="sd-overlay" (click)="mostrarRechazo.set(false)">
+    <div class="sd-modal" role="dialog" aria-modal="true" aria-labelledby="sd-rechazo-title" (click)="$event.stopPropagation()">
+      <div class="sd-modal-head">
+        <h2 id="sd-rechazo-title">Rechazar separación</h2>
+        <button type="button" class="sd-x" (click)="mostrarRechazo.set(false)" aria-label="Cerrar">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
       </div>
-      <div class="modal-body">
-        <div class="campo">
-          <label>Motivo</label>
+      <div class="sd-modal-body">
+        <label class="sd-field">
+          <span>Motivo</span>
           <textarea rows="3" [(ngModel)]="motivoRechazo" placeholder="Explica por qué se rechaza"></textarea>
-        </div>
+        </label>
       </div>
-      <div class="modal-footer">
-        <button class="btn-secundario" (click)="mostrarRechazo.set(false)">Cancelar</button>
-        <button class="btn-peligro-solido" (click)="confirmarRechazo()" [disabled]="procesando()">Rechazar</button>
+      <div class="sd-modal-foot">
+        <button type="button" class="sd-btn sd-btn-outline" (click)="mostrarRechazo.set(false)">Cancelar</button>
+        <button type="button" class="sd-btn sd-btn-danger" (click)="confirmarRechazo()" [disabled]="procesando()">Rechazar</button>
       </div>
     </div>
   </div>
 }
 
+<!-- ===================== MODAL COMPROBANTE ===================== -->
 @if (mostrarComprobante()) {
-  <div class="modal-overlay" (click)="mostrarComprobante.set(false)">
-    <div class="modal" (click)="$event.stopPropagation()">
-      <div class="modal-header">
-        <h2>Subir comprobante</h2>
-        <button class="modal-cerrar" type="button" (click)="mostrarComprobante.set(false)" aria-label="Cerrar">×</button>
+  <div class="sd-overlay" (click)="mostrarComprobante.set(false)">
+    <div class="sd-modal" role="dialog" aria-modal="true" aria-labelledby="sd-comp-title" (click)="$event.stopPropagation()">
+      <div class="sd-modal-head">
+        <h2 id="sd-comp-title">Subir comprobante</h2>
+        <button type="button" class="sd-x" (click)="mostrarComprobante.set(false)" aria-label="Cerrar">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
       </div>
-      <div class="modal-body">
-        <div class="campo">
-          <label>Tipo</label>
-          <select [(ngModel)]="comprobanteForm.tipo">
-            <option value="boleta">Boleta</option>
-            <option value="factura">Factura</option>
-            <option value="recibo">Recibo</option>
-          </select>
+      <div class="sd-modal-body">
+        <div class="sd-field-2">
+          <label class="sd-field">
+            <span>Tipo</span>
+            <select [(ngModel)]="comprobanteForm.tipo">
+              <option value="boleta">Boleta</option>
+              <option value="factura">Factura</option>
+              <option value="recibo">Recibo</option>
+            </select>
+          </label>
+          <label class="sd-field">
+            <span>Número</span>
+            <input type="text" [(ngModel)]="comprobanteForm.numero" placeholder="B001-00123" />
+          </label>
         </div>
-        <div class="campo">
-          <label>Número</label>
-          <input type="text" [(ngModel)]="comprobanteForm.numero" placeholder="B001-00123" />
-        </div>
-        <div class="campo">
-          <label>Archivo</label>
+        <div class="sd-field">
+          <span>Archivo</span>
           @if (comprobanteForm.archivo_url) {
-            <span class="doc-ok">Archivo subido ✓</span>
+            <span class="sd-ok">
+              <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+              Archivo subido
+            </span>
           } @else {
-            <label class="dropzone dropzone-compacta">
+            <label class="sd-drop" [class.is-disabled]="subiendoArchivoComprobante()">
               <input type="file" accept="image/jpeg,image/png,application/pdf" (change)="onArchivoComprobante($event)" [disabled]="subiendoArchivoComprobante()" hidden />
+              <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M5 20h14"/></svg>
               <span>{{ subiendoArchivoComprobante() ? 'Subiendo...' : 'Subir archivo (JPG, PNG o PDF)' }}</span>
             </label>
           }
         </div>
       </div>
-      <div class="modal-footer">
-        <button class="btn-secundario" (click)="mostrarComprobante.set(false)">Cancelar</button>
-        <button class="btn-primary" (click)="confirmarComprobante()" [disabled]="procesando()">Guardar</button>
+      <div class="sd-modal-foot">
+        <button type="button" class="sd-btn sd-btn-outline" (click)="mostrarComprobante.set(false)">Cancelar</button>
+        <button type="button" class="sd-btn sd-btn-primary" (click)="confirmarComprobante()" [disabled]="procesando()">Guardar</button>
       </div>
     </div>
   </div>
 }
 
+<!-- ===================== MODAL DEVOLUCIÓN ===================== -->
 @if (mostrarDevolucion()) {
-  <div class="modal-overlay" (click)="mostrarDevolucion.set(false)">
-    <div class="modal" (click)="$event.stopPropagation()">
-      <div class="modal-header">
-        <h2>Solicitar devolución</h2>
-        <button class="modal-cerrar" type="button" (click)="mostrarDevolucion.set(false)" aria-label="Cerrar">×</button>
+  <div class="sd-overlay" (click)="mostrarDevolucion.set(false)">
+    <div class="sd-modal" role="dialog" aria-modal="true" aria-labelledby="sd-dev-title" (click)="$event.stopPropagation()">
+      <div class="sd-modal-head">
+        <h2 id="sd-dev-title">Solicitar devolución</h2>
+        <button type="button" class="sd-x" (click)="mostrarDevolucion.set(false)" aria-label="Cerrar">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
       </div>
-      <div class="modal-body">
-        <div class="campo">
-          <label>Monto (S/)</label>
+      <div class="sd-modal-body">
+        <label class="sd-field">
+          <span>Monto (S/)</span>
           <input type="number" [(ngModel)]="devolucionForm.monto" />
-        </div>
-        <div class="campo">
-          <label>¿Qué pasará con la separación?</label>
+        </label>
+        <label class="sd-field">
+          <span>¿Qué pasará con la separación?</span>
           <select [(ngModel)]="devolucionForm.continua_venta" [disabled]="separacion()!.estado === 'convertida'">
             <option [ngValue]="false">El cliente NO continúa: liberar el lote</option>
             <option [ngValue]="true">El cliente continúa con la compra: devolver el monto y mantener el lote</option>
           </select>
-        </div>
-        <div class="campo">
-          <label>Sustento</label>
+        </label>
+        <label class="sd-field">
+          <span>Sustento</span>
           <textarea rows="3" [(ngModel)]="devolucionForm.sustento" placeholder="Motivo de la devolución"></textarea>
-        </div>
+        </label>
       </div>
-      <div class="modal-footer">
-        <button class="btn-secundario" (click)="mostrarDevolucion.set(false)">Cancelar</button>
-        <button class="btn-primary" (click)="confirmarDevolucion()" [disabled]="procesando()">Solicitar</button>
+      <div class="sd-modal-foot">
+        <button type="button" class="sd-btn sd-btn-outline" (click)="mostrarDevolucion.set(false)">Cancelar</button>
+        <button type="button" class="sd-btn sd-btn-primary" (click)="confirmarDevolucion()" [disabled]="procesando()">Solicitar</button>
       </div>
     </div>
   </div>
 }
 
+<!-- ===================== MODAL RESOLVER DEVOLUCIÓN ===================== -->
 @if (mostrarResolverDevolucion()) {
-  <div class="modal-overlay" (click)="mostrarResolverDevolucion.set(false)">
-    <div class="modal" (click)="$event.stopPropagation()">
-      <div class="modal-header">
-        <h2>Resolver devolución</h2>
-        <button class="modal-cerrar" type="button" (click)="mostrarResolverDevolucion.set(false)" aria-label="Cerrar">×</button>
+  <div class="sd-overlay" (click)="mostrarResolverDevolucion.set(false)">
+    <div class="sd-modal" role="dialog" aria-modal="true" aria-labelledby="sd-resol-title" (click)="$event.stopPropagation()">
+      <div class="sd-modal-head">
+        <h2 id="sd-resol-title">Resolver devolución</h2>
+        <button type="button" class="sd-x" (click)="mostrarResolverDevolucion.set(false)" aria-label="Cerrar">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
       </div>
-      <div class="modal-body">
-        <div class="campo">
-          <label>Respuesta (opcional)</label>
+      <div class="sd-modal-body">
+        <label class="sd-field">
+          <span>Respuesta <em>· opcional</em></span>
           <textarea rows="3" [(ngModel)]="respuestaDevolucion"></textarea>
-        </div>
+        </label>
       </div>
-      <div class="modal-footer">
-        <button class="btn-peligro" (click)="resolverDevolucion(false)" [disabled]="procesando()">Rechazar</button>
-        <button class="btn-primary" (click)="resolverDevolucion(true)" [disabled]="procesando()">Aprobar</button>
+      <div class="sd-modal-foot">
+        <button type="button" class="sd-btn sd-btn-danger-soft" (click)="resolverDevolucion(false)" [disabled]="procesando()">Rechazar</button>
+        <button type="button" class="sd-btn sd-btn-primary" (click)="resolverDevolucion(true)" [disabled]="procesando()">Aprobar</button>
       </div>
     </div>
   </div>
 }
 
+<!-- ===================== MODAL EDITAR ===================== -->
 @if (mostrarEditar()) {
-  <div class="modal-overlay" (click)="mostrarEditar.set(false)">
-    <div class="modal" (click)="$event.stopPropagation()">
-      <div class="modal-header">
-        <h2>Editar separación</h2>
-        <button class="modal-cerrar" type="button" (click)="mostrarEditar.set(false)" aria-label="Cerrar">×</button>
+  <div class="sd-overlay" (click)="mostrarEditar.set(false)">
+    <div class="sd-modal sd-modal-lg" role="dialog" aria-modal="true" aria-labelledby="sd-edit-title" (click)="$event.stopPropagation()">
+      <div class="sd-modal-head">
+        <h2 id="sd-edit-title">Editar separación</h2>
+        <button type="button" class="sd-x" (click)="mostrarEditar.set(false)" aria-label="Cerrar">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
       </div>
 
-
-      <div class="modal-body">
-
+      <div class="sd-modal-body">
         @if (permitirEditarTodo) {
-          <div class="campo">
-            <label>Lote</label>
+          <label class="sd-field">
+            <span>Lote</span>
             <select [(ngModel)]="editarForm.id_lote">
               @for (l of lotesEdicion(); track l.id) {
                 <option [ngValue]="l.id">{{ etiquetaLoteEdicion(l) }}</option>
               }
             </select>
-          </div>
-        }
+          </label>
 
-        @if (permitirEditarTodo) {
-          <div class="campo">
-            <label>Cliente</label>
+          <div class="sd-field">
+            <span>Cliente</span>
             @if (!buscandoClienteEdicion()) {
-              <div>
-                <strong>{{ clienteEdicion()?.nombres }} {{ clienteEdicion()?.apellidos }}</strong>
-                <span> · {{ clienteEdicion()?.numero_documento }}</span>
-                <button type="button" class="btn-secundario btn-doc" (click)="buscandoClienteEdicion.set(true)">Cambiar cliente</button>
+              <div class="sd-inline">
+                <p><strong>{{ clienteEdicion()?.nombres }} {{ clienteEdicion()?.apellidos }}</strong> · {{ clienteEdicion()?.numero_documento }}</p>
+                <button type="button" class="sd-btn sd-btn-outline sd-btn-sm" (click)="buscandoClienteEdicion.set(true)">Cambiar cliente</button>
               </div>
             } @else {
               <app-cliente-buscador (seleccionado)="elegirClienteEdicion($event)" (crearNuevo)="crearClienteDesdeEdicion()" />
-              <button type="button" class="btn-secundario btn-doc" (click)="buscandoClienteEdicion.set(false)">Cancelar</button>
+              <button type="button" class="sd-btn sd-btn-outline sd-btn-sm sd-self-start" (click)="buscandoClienteEdicion.set(false)">Cancelar</button>
             }
           </div>
         }
 
+        <div class="sd-field-2">
+          <label class="sd-field">
+            <span>Importe (S/)</span>
+            <input type="number" [(ngModel)]="editarForm.importe" placeholder="0.00" />
+          </label>
+          <label class="sd-field">
+            <span>Precio final (S/)</span>
+            <input type="number" [(ngModel)]="editarForm.precio_descontado" placeholder="0.00" />
+          </label>
+        </div>
 
+        <div class="sd-field-2">
+          <label class="sd-field">
+            <span>Medio de pago</span>
+            <select [(ngModel)]="editarForm.medio_pago">
+              <option value="">Sin definir</option>
+              <option value="Transferencia (Yape)">Transferencia (Yape)</option>
+              <option value="Transferencia (Plin)">Transferencia (Plin)</option>
+              <option value="Transferencia bancaria">Transferencia bancaria</option>
+              <option value="Depósito en cuenta">Depósito en cuenta</option>
+              <option value="Efectivo">Efectivo</option>
+            </select>
+          </label>
+          <label class="sd-field">
+            <span>N° de voucher / operación</span>
+            <input type="text" [(ngModel)]="editarForm.voucher_numero" maxlength="60" />
+          </label>
+        </div>
 
-        <div class="campo">
-          <label>Importe (S/)</label>
-          <input type="number" [(ngModel)]="editarForm.importe" placeholder="0.00" />
+        <div class="sd-field-2">
+          <label class="sd-field">
+            <span>Fecha inicial</span>
+            <input type="date" [(ngModel)]="editarForm.fecha_inicio" />
+          </label>
+          <label class="sd-field">
+            <span>Vencimiento</span>
+            <input type="date" [(ngModel)]="editarForm.fecha_vencimiento" />
+          </label>
         </div>
-        <div class="campo">
-          <label>Medio de pago</label>
-          <select [(ngModel)]="editarForm.medio_pago">
-            <option value="">Sin definir</option>
-            <option value="Transferencia (Yape)">Transferencia (Yape)</option>
-            <option value="Transferencia (Plin)">Transferencia (Plin)</option>
-            <option value="Transferencia bancaria">Transferencia bancaria</option>
-            <option value="Depósito en cuenta">Depósito en cuenta</option>
-            <option value="Efectivo">Efectivo</option>
-          </select>
+
+        <div class="sd-field-2">
+          <label class="sd-field">
+            <span>Precio válido hasta</span>
+            <input type="date" [(ngModel)]="editarForm.precio_valido_hasta" />
+          </label>
+          <label class="sd-field">
+            <span>Tipo de pago previsto</span>
+            <select [(ngModel)]="editarForm.tipo_pago">
+              <option [ngValue]="null">Sin definir</option>
+              <option value="contado">Contado</option>
+              <option value="credito">Crédito</option>
+            </select>
+          </label>
         </div>
-        <div class="campo">
-          <label>N° de voucher / operación</label>
-          <input type="text" [(ngModel)]="editarForm.voucher_numero" maxlength="60" />
-        </div>
-        <div class="campo">
-          <label>Fecha inicial</label>
-          <input type="date" [(ngModel)]="editarForm.fecha_inicio" />
-        </div>
-        <div class="campo">
-          <label>Vencimiento de la separación</label>
-          <input type="date" [(ngModel)]="editarForm.fecha_vencimiento" />
-        </div>
-        <div class="campo">
-          <label>Precio válido hasta</label>
-          <input type="date" [(ngModel)]="editarForm.precio_valido_hasta" />
-        </div>
-        <div class="campo">
-          <label>Precio final (S/)</label>
-          <input type="number" [(ngModel)]="editarForm.precio_descontado" placeholder="0.00" />
-        </div>
-        <div class="campo">
-          <label>Tipo de pago previsto</label>
-          <select [(ngModel)]="editarForm.tipo_pago">
-            <option [ngValue]="null">Sin definir</option>
-            <option value="contado">Contado</option>
-            <option value="credito">Crédito</option>
-          </select>
-        </div>
-        <div class="campo">
-          <label>Agendamiento (depósito o firma de contrato)</label>
+
+        <label class="sd-field">
+          <span>Agendamiento (depósito o firma de contrato)</span>
           <input type="datetime-local" [(ngModel)]="editarForm.agenda_fecha" />
-        </div>
-        <div class="campo">
-          <label>Motivo</label>
+        </label>
+        <label class="sd-field">
+          <span>Motivo</span>
           <input type="text" [(ngModel)]="editarForm.motivo" />
-        </div>
-        <div class="campo">
-          <label>Notas</label>
+        </label>
+        <label class="sd-field">
+          <span>Notas</span>
           <textarea rows="3" [(ngModel)]="editarForm.notas"></textarea>
-        </div>
+        </label>
       </div>
 
-
-      <div class="modal-footer">
-        <button class="btn-secundario" (click)="mostrarEditar.set(false)">Cancelar</button>
-        <button class="btn-primary" (click)="guardarEdicion()" [disabled]="procesando()">Guardar</button>
+      <div class="sd-modal-foot">
+        <button type="button" class="sd-btn sd-btn-outline" (click)="mostrarEditar.set(false)">Cancelar</button>
+        <button type="button" class="sd-btn sd-btn-primary" (click)="guardarEdicion()" [disabled]="procesando()">Guardar</button>
       </div>
     </div>
   </div>
 }
 
-
-
+<!-- ===================== MODAL EDITAR COMPROBANTE ===================== -->
 @if (mostrarEditarComprobante()) {
-  <div class="modal-overlay" (click)="mostrarEditarComprobante.set(false)">
-    <div class="modal" (click)="$event.stopPropagation()">
-      <div class="modal-header">
-        <h2>Editar comprobante</h2>
-        <button class="modal-cerrar" type="button" (click)="mostrarEditarComprobante.set(false)" aria-label="Cerrar">×</button>
+  <div class="sd-overlay" (click)="mostrarEditarComprobante.set(false)">
+    <div class="sd-modal" role="dialog" aria-modal="true" aria-labelledby="sd-editcomp-title" (click)="$event.stopPropagation()">
+      <div class="sd-modal-head">
+        <h2 id="sd-editcomp-title">Editar comprobante</h2>
+        <button type="button" class="sd-x" (click)="mostrarEditarComprobante.set(false)" aria-label="Cerrar">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
       </div>
-      <div class="modal-body">
-        <div class="campo">
-          <label>Tipo</label>
-          <select [(ngModel)]="editarComprobanteForm.tipo">
-            <option value="boleta">Boleta</option>
-            <option value="factura">Factura</option>
-            <option value="recibo">Recibo</option>
-          </select>
+      <div class="sd-modal-body">
+        <div class="sd-field-2">
+          <label class="sd-field">
+            <span>Tipo</span>
+            <select [(ngModel)]="editarComprobanteForm.tipo">
+              <option value="boleta">Boleta</option>
+              <option value="factura">Factura</option>
+              <option value="recibo">Recibo</option>
+            </select>
+          </label>
+          <label class="sd-field">
+            <span>Número</span>
+            <input type="text" [(ngModel)]="editarComprobanteForm.numero" />
+          </label>
         </div>
-        <div class="campo">
-          <label>Número</label>
-          <input type="text" [(ngModel)]="editarComprobanteForm.numero" />
-        </div>
-        <div class="campo">
-          <label>Archivo</label>
-          <a [href]="editarComprobanteForm.archivo_url" target="_blank">Ver archivo actual</a>
-          <label class="dropzone dropzone-compacta">
+        <div class="sd-field">
+          <span>Archivo</span>
+          <a class="sd-link" [href]="editarComprobanteForm.archivo_url" target="_blank" rel="noopener">
+            Ver archivo actual
+            <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5H5v14h14v-4M13 3h8v8M21 3l-9 9"/></svg>
+          </a>
+          <label class="sd-drop" [class.is-disabled]="subiendoArchivoEditarComprobante()">
             <input type="file" accept="image/jpeg,image/png,application/pdf" (change)="onArchivoEditarComprobante($event)" [disabled]="subiendoArchivoEditarComprobante()" hidden />
+            <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M5 20h14"/></svg>
             <span>{{ subiendoArchivoEditarComprobante() ? 'Subiendo...' : 'Cambiar archivo (JPG, PNG o PDF)' }}</span>
           </label>
         </div>
       </div>
-      <div class="modal-footer">
-        <button class="btn-secundario" (click)="mostrarEditarComprobante.set(false)">Cancelar</button>
-        <button class="btn-primary" (click)="guardarEdicionComprobante()" [disabled]="procesando()">Guardar</button>
+      <div class="sd-modal-foot">
+        <button type="button" class="sd-btn sd-btn-outline" (click)="mostrarEditarComprobante.set(false)">Cancelar</button>
+        <button type="button" class="sd-btn sd-btn-primary" (click)="guardarEdicionComprobante()" [disabled]="procesando()">Guardar</button>
       </div>
     </div>
   </div>

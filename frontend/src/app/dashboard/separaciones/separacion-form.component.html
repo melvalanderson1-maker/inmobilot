@@ -1,39 +1,31 @@
-<div class="form-page" (input)="guardarBorrador()" (change)="guardarBorrador()" (click)="guardarBorrador()">
-  <!-- HERO -->
-  <div class="hero">
-    <span class="coin c1"></span>
-    <span class="coin c2"></span>
-    <span class="coin c3"></span>
-    <span class="coin c4"></span>
-    <span class="coin c5"></span>
-    <span class="dollar d1">$</span>
-    <span class="dollar d2">$</span>
-    <span class="dollar d3">$</span>
+<div class="sf" (input)="guardarBorrador()" (change)="guardarBorrador()" (click)="guardarBorrador()">
 
-    <div class="hero-text">
-      <h1>Nueva separación</h1>
-      <p>Registra al cliente, el lote y los documentos del voucher.</p>
+  <!-- ===================== CABECERA ===================== -->
+  <section class="sf-card sf-hero">
+    <div class="sf-id">
+      <button type="button" class="sf-back" (click)="cancelar()" title="Volver" aria-label="Volver">
+        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+      </button>
+      <span class="sf-logo" aria-hidden="true">
+        <svg class="ico" viewBox="0 0 24 24"><path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3z"/><path d="M9 3v15M15 6v15"/></svg>
+      </span>
+      <div class="sf-id-text">
+        <h1>Nueva separación</h1>
+        <p>Registra al cliente, el lote y los documentos del voucher.</p>
+      </div>
     </div>
-
-    <div class="hero-badge">
-      <svg viewBox="0 0 24 24" width="44" height="44" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M12 21s7-6.2 7-11a7 7 0 1 0-14 0c0 4.8 7 11 7 11z" />
-        <circle cx="12" cy="10" r="2.6" />
-      </svg>
-    </div>
-  </div>
+  </section>
 
   @if ((intentoGuardar() && mensajeFaltante()) || error()) {
-    <div class="mensaje-error" role="alert">
-      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <circle cx="12" cy="12" r="10" /><line x1="12" y1="8" x2="12" y2="12" /><line x1="12" y1="16" x2="12.01" y2="16" />
-      </svg>
+    <div class="sf-alert is-error" role="alert">
+      <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg>
       <span>{{ (intentoGuardar() && mensajeFaltante()) || error() }}</span>
     </div>
   }
 
   @if (idProforma) {
-    <div class="mensaje-error" role="status" style="background:#eff6ff;border-color:#bfdbfe;color:#1e40af;">
+    <div class="sf-alert is-info" role="status">
+      <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg>
       <span>
         Esta separación parte de la <strong>proforma n.º {{ idProforma }}</strong>: el lote, el precio y la validez ya vienen cargados.
         @if (avisoProforma(); as aviso) { <br />{{ aviso }} }
@@ -41,58 +33,59 @@
     </div>
   }
 
-  <div class="layout">
-    <!-- COLUMNA PRINCIPAL -->
-    <div class="col-main">
+  <div class="sf-layout">
+    <!-- ===================== COLUMNA PRINCIPAL ===================== -->
+    <div class="sf-main">
+
       <!-- 1. CLIENTE -->
-      <section class="card">
-        <header class="card-head">
-          <div class="card-title">
-            <span class="step" [class.step-ok]="clienteEncontrado()">
-              @if (clienteEncontrado()) { ✓ } @else { 1 }
-            </span>
-            <h3>Cliente</h3>
-          </div>
+      <section class="sf-card sf-section">
+        <header class="sf-head">
+          <span class="sf-step" [class.is-ok]="clienteEncontrado()">
+            @if (clienteEncontrado()) {
+              <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+            } @else { 1 }
+          </span>
+          <h2>Cliente</h2>
         </header>
 
-        @if (!clienteEncontrado()) {
-          <app-cliente-buscador
-            (seleccionado)="onClienteElegido($event)"
-            (crearNuevo)="irACrearClienteNuevo($event)"
-          />
-          <p class="ayuda">Busca por DNI, celular, nombre o apellido. Si no existe, puedes crearlo desde la misma lista y volverás aquí.</p>
-        } @else {
-          <div class="cliente-encontrado">
-            <div class="avatar">
-              {{ clienteEncontrado()!.nombres.charAt(0) }}{{ clienteEncontrado()!.apellidos.charAt(0) }}
+        <div class="sf-body">
+          @if (!clienteEncontrado()) {
+            <app-cliente-buscador
+              (seleccionado)="onClienteElegido($event)"
+              (crearNuevo)="irACrearClienteNuevo($event)"
+            />
+            <p class="sf-help">Busca por DNI, celular, nombre o apellido. Si no existe, puedes crearlo desde la misma lista y volverás aquí.</p>
+          } @else {
+            <div class="sf-client">
+              <span class="sf-avatar" aria-hidden="true">{{ clienteEncontrado()!.nombres.charAt(0) }}{{ clienteEncontrado()!.apellidos.charAt(0) }}</span>
+              <div class="sf-client-info">
+                <strong>{{ clienteEncontrado()!.nombres }} {{ clienteEncontrado()!.apellidos }}</strong>
+                <span>{{ clienteEncontrado()!.tipo_documento }} {{ clienteEncontrado()!.numero_documento }}</span>
+              </div>
+              <button type="button" class="sf-btn sf-btn-outline sf-btn-sm" (click)="cambiarCliente()">Cambiar</button>
             </div>
-            <div class="cliente-info">
-              <strong>{{ clienteEncontrado()!.nombres }} {{ clienteEncontrado()!.apellidos }}</strong>
-              <span>{{ clienteEncontrado()!.tipo_documento }} {{ clienteEncontrado()!.numero_documento }}</span>
-            </div>
-            <button class="btn btn-outline btn-sm" (click)="cambiarCliente()">Cambiar</button>
-          </div>
-        }
+          }
+        </div>
       </section>
 
       <!-- 2. LOTE Y SEPARACIÓN -->
-      <section class="card">
-        <header class="card-head">
-          <div class="card-title">
-            <span class="step" [class.step-ok]="loteSeleccionado()">
-              @if (loteSeleccionado()) { ✓ } @else { 2 }
-            </span>
-            <h3>Lote y separación</h3>
-          </div>
+      <section class="sf-card sf-section">
+        <header class="sf-head">
+          <span class="sf-step" [class.is-ok]="loteSeleccionado()">
+            @if (loteSeleccionado()) {
+              <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+            } @else { 2 }
+          </span>
+          <h2>Lote y separación</h2>
         </header>
 
-        <div class="sep-grid">
-          <!-- COLUMNA IZQUIERDA: LOTE -->
-          <div class="sep-col">
-            <div class="campo">
-              <label>{{ mostrarTodosLosLotes ? 'Lote' : 'Lote libre' }}</label>
-              <div class="select-wrap">
-                <select [(ngModel)]="form.id_lote" (ngModelChange)="onLoteSeleccionado()">
+        <div class="sf-body sf-split">
+          <!-- LOTE -->
+          <div class="sf-col">
+            <div class="sf-field">
+              <label for="sf-lote">{{ mostrarTodosLosLotes ? 'Lote' : 'Lote libre' }}</label>
+              <div class="sf-select">
+                <select id="sf-lote" [(ngModel)]="form.id_lote" (ngModelChange)="onLoteSeleccionado()">
                   <option [ngValue]="null" disabled>Selecciona un lote</option>
                   @for (l of lotesSeleccionables(); track l.id) {
                     <option [ngValue]="l.id">{{ etiquetaLote(l) }}</option>
@@ -100,96 +93,104 @@
                 </select>
               </div>
               @if (lotesSeleccionables().length === 0) {
-                <small class="ayuda ayuda-warn">No hay lotes {{ mostrarTodosLosLotes ? '' : 'libres ' }}en este proyecto.</small>
+                <small class="sf-help is-warn">No hay lotes {{ mostrarTodosLosLotes ? '' : 'libres ' }}en este proyecto.</small>
               }
-              @if (loteSeleccionado() && loteSeleccionado()!.estado !== 'libre') {
-                <small class="ayuda ayuda-warn">Este lote figura como {{ loteSeleccionado()!.estado }}. Se registra como carga de datos existentes.</small>
+              @if (loteSeleccionado(); as l) {
+                @if (l.estado !== 'libre') {
+                  <small class="sf-help is-warn">Este lote figura como {{ l.estado }}. Se registra como carga de datos existentes.</small>
+                }
               }
             </div>
 
-            @if (loteSeleccionado()) {
-              <div class="lote-detalle-panel">
-                <div class="lote-detalle-fila"><span>Manzana</span><strong>{{ nombreManzana(loteSeleccionado()!) }}</strong></div>
-                <div class="lote-detalle-fila"><span>Lote</span><strong>{{ loteSeleccionado()!.codigo }}</strong></div>
-                <div class="lote-detalle-fila"><span>N° Partida</span><strong>{{ loteSeleccionado()!.partida_registral || 'Sin registrar' }}</strong></div>
-                <div class="lote-detalle-fila"><span>Área</span><strong>{{ loteSeleccionado()!.area_m2 }} m²</strong></div>
-                @if (loteSeleccionado()!.precio_total_base) {
-                  <div class="lote-detalle-fila"><span>Precio regular</span><strong>S/ {{ loteSeleccionado()!.precio_total_base | number: '1.2-2' }}</strong></div>
+            @if (loteSeleccionado(); as l) {
+              <dl class="sf-rows">
+                <div class="sf-row"><dt>Manzana</dt><dd>{{ nombreManzana(l) }}</dd></div>
+                <div class="sf-row"><dt>Lote</dt><dd>{{ l.codigo }}</dd></div>
+                <div class="sf-row"><dt>Partida</dt><dd>{{ l.partida_registral || 'Sin registrar' }}</dd></div>
+                <div class="sf-row"><dt>Área</dt><dd>{{ l.area_m2 }} m²</dd></div>
+                @if (l.precio_total_base) {
+                  <div class="sf-row"><dt>Precio regular</dt><dd>S/ {{ l.precio_total_base | number: '1.2-2' }}</dd></div>
                 }
-                @if (loteSeleccionado()!.precio_total_contado) {
-                  <div class="lote-detalle-fila"><span>Precio contado (lista)</span><strong>S/ {{ loteSeleccionado()!.precio_total_contado | number: '1.2-2' }}</strong></div>
+                @if (l.precio_total_contado) {
+                  <div class="sf-row"><dt>Precio contado (lista)</dt><dd>S/ {{ l.precio_total_contado | number: '1.2-2' }}</dd></div>
                 }
-                @if (loteSeleccionado()!.perimetro) {
-                  <div class="lote-detalle-fila"><span>Perímetro</span><strong>{{ loteSeleccionado()!.perimetro }} m</strong></div>
+                @if (l.perimetro) {
+                  <div class="sf-row"><dt>Perímetro</dt><dd>{{ l.perimetro }} m</dd></div>
                 }
-                @if (loteSeleccionado()!.frontis) {
-                  <div class="lote-detalle-fila"><span>Frontis</span><strong>{{ loteSeleccionado()!.frontis }}</strong></div>
+                @if (l.frontis) {
+                  <div class="sf-row"><dt>Frontis</dt><dd>{{ l.frontis }}</dd></div>
                 }
-                @if (loteSeleccionado()!.sunarp_url) {
-                  <a [href]="loteSeleccionado()!.sunarp_url!" target="_blank" class="link-doc-lote">
-                    Ver documento de partida registral ↗
-                  </a>
+                @if (l.sunarp_url) {
+                  <div class="sf-row sf-row-link">
+                    <a class="sf-link" [href]="l.sunarp_url!" target="_blank" rel="noopener">
+                      Ver partida registral
+                      <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5H5v14h14v-4M13 3h8v8M21 3l-9 9"/></svg>
+                    </a>
+                  </div>
                 }
-              </div>
+              </dl>
             } @else {
-              <div class="lote-vacio">Selecciona un lote para ver sus datos aquí</div>
+              <div class="sf-empty">
+                <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3z"/><path d="M9 3v15M15 6v15"/></svg>
+                Selecciona un lote para ver sus datos
+              </div>
             }
           </div>
 
-          <!-- COLUMNA DERECHA: DATOS DE LA SEPARACIÓN -->
-          <div class="sep-col sep-col-form">
-            <div class="campo campo-span-2">
-              <label>Importe</label>
-              <div class="input-prefix">
+          <!-- DATOS DE LA SEPARACIÓN -->
+          <div class="sf-col sf-grid-2">
+            <div class="sf-field sf-span-2">
+              <label for="sf-importe">Importe</label>
+              <div class="sf-prefix">
                 <span>S/</span>
-                <input type="number" [(ngModel)]="form.importe" placeholder="0.00" />
+                <input id="sf-importe" type="number" [(ngModel)]="form.importe" placeholder="0.00" />
               </div>
             </div>
 
-            <div class="campo campo-span-2">
-              <label>Tipo de pago previsto</label>
-              <div class="segmented">
-                <label class="seg-item">
+            <div class="sf-field sf-span-2">
+              <label id="sf-tp-label">Tipo de pago previsto</label>
+              <div class="sf-seg" role="radiogroup" aria-labelledby="sf-tp-label">
+                <label class="sf-seg-item">
                   <input type="radio" name="tipo_pago" [value]="null" [(ngModel)]="form.tipo_pago" (ngModelChange)="onTipoPagoCambiado()" />
                   <span>Sin definir</span>
                 </label>
-                <label class="seg-item">
+                <label class="sf-seg-item">
                   <input type="radio" name="tipo_pago" value="contado" [(ngModel)]="form.tipo_pago" (ngModelChange)="onTipoPagoCambiado()" />
                   <span>Contado</span>
                 </label>
-                <label class="seg-item">
+                <label class="sf-seg-item">
                   <input type="radio" name="tipo_pago" value="credito" [(ngModel)]="form.tipo_pago" (ngModelChange)="onTipoPagoCambiado()" />
                   <span>Crédito</span>
                 </label>
               </div>
             </div>
 
-            <div class="campo">
-              <label>Fecha inicial</label>
-              <input type="date" [(ngModel)]="form.fecha_inicio" />
+            <div class="sf-field">
+              <label for="sf-fi">Fecha inicial</label>
+              <input id="sf-fi" type="date" [(ngModel)]="form.fecha_inicio" />
             </div>
 
-            <div class="campo">
-              <label>Vencimiento de la separación</label>
-              <input type="date" [(ngModel)]="form.fecha_vencimiento" />
+            <div class="sf-field">
+              <label for="sf-fv">Vencimiento</label>
+              <input id="sf-fv" type="date" [(ngModel)]="form.fecha_vencimiento" />
             </div>
 
-            <div class="campo">
-              <label>Precio válido hasta</label>
-              <input type="date" [(ngModel)]="form.precio_valido_hasta" />
+            <div class="sf-field sf-span-2">
+              <label for="sf-pvh">Precio válido hasta</label>
+              <input id="sf-pvh" type="date" [(ngModel)]="form.precio_valido_hasta" />
             </div>
 
-            <div class="campo campo-span-2">
-              <label>{{ etiquetaPrecioFinal }}</label>
-              <div class="input-prefix">
+            <div class="sf-field sf-span-2">
+              <label for="sf-pf">{{ etiquetaPrecioFinal }}</label>
+              <div class="sf-prefix">
                 <span>S/</span>
-                <input type="number" [(ngModel)]="form.precio_descontado" placeholder="0.00" />
+                <input id="sf-pf" type="number" [(ngModel)]="form.precio_descontado" placeholder="0.00" />
               </div>
               @if (loteSeleccionado()) {
                 @if (precioReferencia(); as ref) {
-                  <small class="ayuda"
-                    [class.ayuda-descuento]="descuentoSeparacion !== null && descuentoSeparacion > 0"
-                    [class.ayuda-aumento]="descuentoSeparacion !== null && descuentoSeparacion < 0">
+                  <small class="sf-help"
+                    [class.is-discount]="descuentoSeparacion !== null && descuentoSeparacion > 0"
+                    [class.is-raise]="descuentoSeparacion !== null && descuentoSeparacion < 0">
                     {{ etiquetaPrecioReferencia() }}: S/ {{ ref | number: '1.2-2' }}.
                     @if (descuentoSeparacion !== null && descuentoSeparacion > 0) {
                       Descuento de <strong>S/ {{ descuentoSeparacion | number: '1.2-2' }}</strong> sobre la lista
@@ -201,140 +202,145 @@
                       Sin descuento ni aumento.
                     }
                     @if (descuentoSeparacion !== 0) {
-                      <button type="button" class="btn btn-outline btn-sm" (click)="aplicarPrecioReferencia()">Restablecer</button>
+                      <button type="button" class="sf-link" (click)="aplicarPrecioReferencia()">Restablecer</button>
                     }
                   </small>
                 } @else {
-                  <small class="ayuda ayuda-warn">Este lote no tiene cargado el {{ etiquetaPrecioReferencia().toLowerCase() }}. Ingresa el precio manualmente.</small>
+                  <small class="sf-help is-warn">Este lote no tiene cargado el {{ etiquetaPrecioReferencia().toLowerCase() }}. Ingresa el precio manualmente.</small>
                 }
               }
             </div>
-            <div class="campo campo-span-2">
-              <label>Agendamiento (depósito o firma) <em>· opcional</em></label>
-              <input type="datetime-local" [(ngModel)]="form.agenda_fecha" />
+
+            <div class="sf-field sf-span-2">
+              <label for="sf-ag">Agendamiento (depósito o firma) <em>· opcional</em></label>
+              <input id="sf-ag" type="datetime-local" [(ngModel)]="form.agenda_fecha" />
             </div>
 
-            <div class="campo campo-span-2">
-              <label>Motivo</label>
-              <input type="text" [(ngModel)]="form.motivo" placeholder="Ej: cliente reservó en visita al proyecto" />
+            <div class="sf-field sf-span-2">
+              <label for="sf-motivo">Motivo</label>
+              <input id="sf-motivo" type="text" [(ngModel)]="form.motivo" placeholder="Ej: cliente reservó en visita al proyecto" />
             </div>
 
-            <div class="campo campo-span-2">
-              <label>Notas</label>
-              <textarea rows="2" [(ngModel)]="form.notas" placeholder="Observaciones adicionales..."></textarea>
+            <div class="sf-field sf-span-2">
+              <label for="sf-notas">Notas</label>
+              <textarea id="sf-notas" rows="2" [(ngModel)]="form.notas" placeholder="Observaciones adicionales..."></textarea>
             </div>
           </div>
         </div>
       </section>
 
       <!-- 3. DOCUMENTOS -->
-      <section class="card">
-        <header class="card-head">
-          <div class="card-title">
-            <span class="step" [class.step-ok]="dniFrenteUrl && voucherUrl">
-              @if (dniFrenteUrl && voucherUrl) { ✓ } @else { 3 }
-            </span>
-            <h3>Documentos</h3>
-          </div>
-          <span class="hint">JPG, PNG o PDF · máx. 8MB</span>
+      <section class="sf-card sf-section">
+        <header class="sf-head">
+          <span class="sf-step" [class.is-ok]="dniFrenteUrl && voucherUrl">
+            @if (dniFrenteUrl && voucherUrl) {
+              <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+            } @else { 3 }
+          </span>
+          <h2>Documentos</h2>
+          <span class="sf-head-note">JPG, PNG o PDF · máx. 8 MB</span>
         </header>
 
-        <div class="docs-grid">
-          <!-- DNI frente -->
-          <div class="doc-item">
-            <label class="doc-label">DNI (frente y reverso en un solo archivo)</label>
-            @if (dniFrenteUrl) {
-              <a [href]="dniFrenteUrl" target="_blank" class="doc-ok">
-                <span class="doc-check">✓</span>
-                <span>Archivo subido</span>
-                <small>Ver archivo ↗</small>
-              </a>
-            } @else {
-              <label class="dropzone" [class.dropzone-loading]="subiendoDniFrente()">
-                <input type="file" accept="image/jpeg,image/png,application/pdf" (change)="onDniFrenteSeleccionado($event)" [disabled]="subiendoDniFrente()" hidden />
-                @if (subiendoDniFrente()) {
-                  <span class="spinner spinner-blue"></span>
-                } @else {
-                  <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="17 8 12 3 7 8" /><line x1="12" y1="3" x2="12" y2="15" />
-                  </svg>
-                }
-                <span>{{ subiendoDniFrente() ? 'Subiendo...' : 'Subir DNI (frente y reverso)' }}</span>
-              </label>
-            }
-          </div>
+        <div class="sf-body">
+          <div class="sf-docs">
+            <!-- DNI -->
+            <div class="sf-field">
+              <span class="sf-label">DNI (frente y reverso en un solo archivo)</span>
+              @if (dniFrenteUrl) {
+                <a [href]="dniFrenteUrl" target="_blank" rel="noopener" class="sf-doc-ok">
+                  <span class="sf-doc-check">
+                    <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+                  </span>
+                  <span class="sf-doc-text"><strong>Archivo subido</strong><small>Ver archivo</small></span>
+                  <svg class="ico sf-doc-go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5H5v14h14v-4M13 3h8v8M21 3l-9 9"/></svg>
+                </a>
+              } @else {
+                <label class="sf-drop" [class.is-loading]="subiendoDniFrente()">
+                  <input type="file" accept="image/jpeg,image/png,application/pdf" (change)="onDniFrenteSeleccionado($event)" [disabled]="subiendoDniFrente()" hidden />
+                  @if (subiendoDniFrente()) {
+                    <span class="sf-spinner is-brand" aria-hidden="true"></span>
+                  } @else {
+                    <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M5 20h14"/></svg>
+                  }
+                  <span>{{ subiendoDniFrente() ? 'Subiendo...' : 'Subir DNI' }}</span>
+                </label>
+              }
+            </div>
 
-          <!-- Voucher -->
-          <div class="doc-item">
-            <label class="doc-label">Voucher de pago</label>
-            @if (voucherUrl) {
-              <a [href]="voucherUrl" target="_blank" class="doc-ok">
-                <span class="doc-check">✓</span>
-                <span>Archivo subido</span>
-                <small>Ver archivo ↗</small>
-              </a>
-            } @else {
-              <label class="dropzone" [class.dropzone-loading]="subiendoVoucher()">
-                <input type="file" accept="image/jpeg,image/png,application/pdf" (change)="onVoucherSeleccionado($event)" [disabled]="subiendoVoucher()" hidden />
-                @if (subiendoVoucher()) {
-                  <span class="spinner spinner-blue"></span>
-                } @else {
-                  <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="17 8 12 3 7 8" /><line x1="12" y1="3" x2="12" y2="15" />
-                  </svg>
-                }
-                <span>{{ subiendoVoucher() ? 'Subiendo...' : 'Subir voucher' }}</span>
-              </label>
-            }
-          </div>
-        </div>
-
-        <div class="sep-grid" style="margin-top: 16px;">
-          <div class="campo">
-            <label>Medio de pago</label>
-            <div class="select-wrap">
-              <select [(ngModel)]="form.medio_pago">
-                <option value="" disabled>Selecciona el medio de pago</option>
-                <option value="Transferencia (Yape)">Transferencia (Yape)</option>
-                <option value="Transferencia (Plin)">Transferencia (Plin)</option>
-                <option value="Transferencia bancaria">Transferencia bancaria</option>
-                <option value="Depósito en cuenta">Depósito en cuenta</option>
-                <option value="Efectivo">Efectivo</option>
-              </select>
+            <!-- Voucher -->
+            <div class="sf-field">
+              <span class="sf-label">Voucher de pago</span>
+              @if (voucherUrl) {
+                <a [href]="voucherUrl" target="_blank" rel="noopener" class="sf-doc-ok">
+                  <span class="sf-doc-check">
+                    <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+                  </span>
+                  <span class="sf-doc-text"><strong>Archivo subido</strong><small>Ver archivo</small></span>
+                  <svg class="ico sf-doc-go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5H5v14h14v-4M13 3h8v8M21 3l-9 9"/></svg>
+                </a>
+              } @else {
+                <label class="sf-drop" [class.is-loading]="subiendoVoucher()">
+                  <input type="file" accept="image/jpeg,image/png,application/pdf" (change)="onVoucherSeleccionado($event)" [disabled]="subiendoVoucher()" hidden />
+                  @if (subiendoVoucher()) {
+                    <span class="sf-spinner is-brand" aria-hidden="true"></span>
+                  } @else {
+                    <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M5 20h14"/></svg>
+                  }
+                  <span>{{ subiendoVoucher() ? 'Subiendo...' : 'Subir voucher' }}</span>
+                </label>
+              }
             </div>
           </div>
 
-          <div class="campo">
-            <label>N° de voucher / operación</label>
-            <input type="text" [(ngModel)]="form.voucher_numero" placeholder="Ej: 26086944" maxlength="60" />
+          <div class="sf-grid-2">
+            <div class="sf-field">
+              <label for="sf-medio">Medio de pago</label>
+              <div class="sf-select">
+                <select id="sf-medio" [(ngModel)]="form.medio_pago">
+                  <option value="" disabled>Selecciona el medio de pago</option>
+                  <option value="Transferencia (Yape)">Transferencia (Yape)</option>
+                  <option value="Transferencia (Plin)">Transferencia (Plin)</option>
+                  <option value="Transferencia bancaria">Transferencia bancaria</option>
+                  <option value="Depósito en cuenta">Depósito en cuenta</option>
+                  <option value="Efectivo">Efectivo</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="sf-field">
+              <label for="sf-op">N° de voucher / operación</label>
+              <input id="sf-op" type="text" [(ngModel)]="form.voucher_numero" placeholder="Ej: 26086944" maxlength="60" />
+            </div>
           </div>
         </div>
       </section>
     </div>
 
-    <!-- COLUMNA LATERAL: RESUMEN -->
-    <aside class="col-side">
-      <div class="card card-resumen">
-        <h3 class="resumen-title">Resumen</h3>
+    <!-- ===================== RESUMEN ===================== -->
+    <aside class="sf-side">
+      <section class="sf-card sf-summary">
+        <header class="sf-sum-head">
+          <h2>Resumen</h2>
+        </header>
 
-        <div class="resumen-monto">
+        <div class="sf-amount">
           <span>Importe a separar</span>
-          <strong [class.monto-vacio]="!form.importe">
-            S/ {{ form.importe ? (form.importe | number: '1.2-2') : '0.00' }}
-          </strong>
+          <strong [class.is-empty]="!form.importe">S/ {{ form.importe ? (form.importe | number: '1.2-2') : '0.00' }}</strong>
         </div>
 
-        <button class="btn btn-primary btn-block" (click)="guardar()" [disabled]="guardando()">
-          @if (guardando()) { <span class="spinner"></span> }
-          {{ guardando() ? 'Guardando...' : 'Registrar separación' }}
-        </button>
-        <button class="btn btn-outline btn-block" (click)="cancelar()">Cancelar</button>
+        <div class="sf-sum-actions">
+          <button type="button" class="sf-btn sf-btn-primary sf-btn-block" (click)="guardar()" [disabled]="guardando()">
+            @if (guardando()) { <span class="sf-spinner" aria-hidden="true"></span> }
+            {{ guardando() ? 'Guardando...' : 'Registrar separación' }}
+          </button>
+          <button type="button" class="sf-btn sf-btn-outline sf-btn-block" (click)="cancelar()">Cancelar</button>
+        </div>
 
-        <div class="resumen-sep"></div>
-
-        <ul class="checklist">
-          <li [class.ok]="clienteEncontrado()">
-            <span class="dot">@if (clienteEncontrado()) { ✓ }</span>
+        <ul class="sf-check">
+          <li [class.is-ok]="clienteEncontrado()">
+            <span class="sf-dot" aria-hidden="true">
+              @if (clienteEncontrado()) { <svg class="ico" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg> }
+            </span>
             <div>
               <small>Cliente</small>
               <b>
@@ -344,51 +350,55 @@
               </b>
             </div>
           </li>
-          <li [class.ok]="loteSeleccionado()">
-            <span class="dot">@if (loteSeleccionado()) { ✓ }</span>
+          <li [class.is-ok]="loteSeleccionado()">
+            <span class="sf-dot" aria-hidden="true">
+              @if (loteSeleccionado()) { <svg class="ico" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg> }
+            </span>
             <div>
               <small>Lote</small>
               <b>
-                @if (loteSeleccionado()) {
-                  {{ nombreManzana(loteSeleccionado()!) }} · {{ loteSeleccionado()!.codigo }}
+                @if (loteSeleccionado(); as l) {
+                  {{ nombreManzana(l) }} · {{ l.codigo }}
                 } @else { Pendiente }
               </b>
             </div>
           </li>
-          <li [class.ok]="form.fecha_vencimiento">
-            <span class="dot">@if (form.fecha_vencimiento) { ✓ }</span>
+          <li [class.is-ok]="form.fecha_vencimiento">
+            <span class="sf-dot" aria-hidden="true">
+              @if (form.fecha_vencimiento) { <svg class="ico" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg> }
+            </span>
             <div>
               <small>Vence</small>
               <b>{{ form.fecha_vencimiento || 'Pendiente' }}</b>
             </div>
           </li>
-          <li [class.ok]="dniFrenteUrl && voucherUrl">
-            <span class="dot">@if (dniFrenteUrl && voucherUrl) { ✓ }</span>
+          <li [class.is-ok]="dniFrenteUrl && voucherUrl">
+            <span class="sf-dot" aria-hidden="true">
+              @if (dniFrenteUrl && voucherUrl) { <svg class="ico" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg> }
+            </span>
             <div>
               <small>Documentos</small>
-              <b>
-                {{ (dniFrenteUrl ? 1 : 0) + (voucherUrl ? 1 : 0) }} de 2 subidos
-              </b>
+              <b>{{ (dniFrenteUrl ? 1 : 0) + (voucherUrl ? 1 : 0) }} de 2 subidos</b>
             </div>
           </li>
         </ul>
-      </div>
+      </section>
     </aside>
   </div>
 </div>
 
 @if (confirmarSalida()) {
-  <div class="sf-modal-overlay" (click)="resolverSalida('seguir')">
+  <div class="sf-overlay" (click)="resolverSalida('seguir')">
     <div class="sf-modal" role="dialog" aria-modal="true" aria-labelledby="sf-modal-t" (click)="$event.stopPropagation()">
       <span class="sf-modal-ico" aria-hidden="true">
-        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4l9 16H3L12 4zM12 10v4M12 17h.01" /></svg>
+        <svg class="ico" viewBox="0 0 24 24"><path d="M12 4l9 16H3L12 4zM12 10v4M12 17h.01" /></svg>
       </span>
       <h2 id="sf-modal-t">Tienes cambios sin terminar</h2>
       <p>Puedes guardar esta separación como borrador para retomarla luego, o descartarla y empezar de cero.</p>
       <div class="sf-modal-actions">
-        <button type="button" class="btn btn-primary" (click)="resolverSalida('guardar')">Guardar borrador y salir</button>
-        <button type="button" class="btn btn-outline" (click)="resolverSalida('seguir')">Seguir editando</button>
-        <button type="button" class="sf-btn-danger" (click)="resolverSalida('descartar')">Descartar y salir</button>
+        <button type="button" class="sf-btn sf-btn-primary" (click)="resolverSalida('guardar')">Guardar borrador y salir</button>
+        <button type="button" class="sf-btn sf-btn-outline" (click)="resolverSalida('seguir')">Seguir editando</button>
+        <button type="button" class="sf-btn sf-btn-danger-soft" (click)="resolverSalida('descartar')">Descartar y salir</button>
       </div>
     </div>
   </div>

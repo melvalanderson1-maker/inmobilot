@@ -269,67 +269,9 @@
         </section>
 
         <app-autorizacion-venta [idSeparacion]="idSeparacion" />
-
-        @if (s.comprobantes.length > 0) {
-          <section class="sd-card sd-panel">
-            <header class="sd-panel-head">
-              <h2>Comprobantes</h2>
-              <span class="sd-panel-note">{{ s.comprobantes.length }} registrados</span>
-            </header>
-            <ul class="sd-list">
-              @for (c of s.comprobantes; track c.id) {
-                <li class="sd-list-row">
-                  <span class="sd-list-ico" aria-hidden="true">
-                    <svg class="ico" viewBox="0 0 24 24"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/></svg>
-                  </span>
-                  <span class="sd-list-main">{{ c.tipo | titlecase }} {{ c.numero }}</span>
-                  <a class="sd-link" [href]="c.archivo_url" target="_blank" rel="noopener">
-                    Ver archivo
-                    <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5H5v14h14v-4M13 3h8v8M21 3l-9 9"/></svg>
-                  </a>
-                  @if (permitirEditarTodo) {
-                    <button type="button" class="sd-btn sd-btn-outline sd-btn-sm" (click)="abrirEditarComprobante(c)">Editar</button>
-                  }
-                </li>
-              }
-            </ul>
-          </section>
-        }
-
-        @if (s.devoluciones.length > 0) {
-          <section class="sd-card sd-panel">
-            <header class="sd-panel-head">
-              <h2>Devoluciones</h2>
-              <span class="sd-panel-note">{{ s.devoluciones.length }} registradas</span>
-            </header>
-            <ul class="sd-list">
-              @for (d of s.devoluciones; track d.id) {
-                <li class="sd-refund">
-                  <div class="sd-refund-head">
-                    <strong>S/ {{ d.monto | number:'1.2-2' }}</strong>
-                    <span class="sd-status" [attr.data-estado]="d.estado">{{ etiquetaDevolucion(d.estado) }}</span>
-                    @if (d.continua_venta) {
-                      <span class="sd-tag">Continúa con la venta</span>
-                    }
-                  </div>
-                  <p class="sd-muted">{{ d.sustento }}</p>
-                  @if (d.respuesta) {
-                    <p class="sd-muted">Respuesta: {{ d.respuesta }}</p>
-                  }
-                  @if (d.voucher_url) {
-                    <p class="sd-muted">Devuelto por Caja (op. {{ d.numero_operacion }}) · <a class="sd-link" [href]="d.voucher_url" target="_blank" rel="noopener">Ver voucher</a></p>
-                  }
-                  @if (d.nota_credito_numero) {
-                    <p class="sd-muted">Nota de crédito {{ d.nota_credito_numero }} · <a class="sd-link" [href]="d.nota_credito_url" target="_blank" rel="noopener">Ver archivo</a></p>
-                  }
-                </li>
-              }
-            </ul>
-          </section>
-        }
       </div>
 
-      <!-- ---------- DERECHA: CLIENTE + LOTE + DETALLE ---------- -->
+      <!-- ---------- DERECHA: CLIENTE + LOTE + PAGO + COMPROBANTES + DEVOLUCIONES ---------- -->
       <aside class="sd-side">
 
         <section class="sd-card sd-panel">
@@ -391,6 +333,66 @@
             }
           </dl>
         </section>
+
+        @if (s.comprobantes.length > 0) {
+          <section class="sd-card sd-panel">
+            <header class="sd-panel-head">
+              <h2>Comprobantes</h2>
+              <span class="sd-panel-note">{{ s.comprobantes.length }} {{ s.comprobantes.length === 1 ? 'registrado' : 'registrados' }}</span>
+            </header>
+            <ul class="sd-list">
+              @for (c of s.comprobantes; track c.id) {
+                <li class="sd-list-row">
+                  <span class="sd-list-ico" aria-hidden="true">
+                    <svg class="ico" viewBox="0 0 24 24"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/></svg>
+                  </span>
+                  <span class="sd-list-main">{{ c.tipo | titlecase }} {{ c.numero }}</span>
+                  <div class="sd-list-actions">
+                    <a class="sd-link" [href]="c.archivo_url" target="_blank" rel="noopener">
+                      Ver archivo
+                      <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5H5v14h14v-4M13 3h8v8M21 3l-9 9"/></svg>
+                    </a>
+                    @if (permitirEditarTodo) {
+                      <button type="button" class="sd-btn sd-btn-outline sd-btn-sm" (click)="abrirEditarComprobante(c)">Editar</button>
+                    }
+                  </div>
+                </li>
+              }
+            </ul>
+          </section>
+        }
+
+        @if (s.devoluciones.length > 0) {
+          <section class="sd-card sd-panel">
+            <header class="sd-panel-head">
+              <h2>Devoluciones</h2>
+              <span class="sd-panel-note">{{ s.devoluciones.length }} {{ s.devoluciones.length === 1 ? 'registrada' : 'registradas' }}</span>
+            </header>
+            <ul class="sd-list">
+              @for (d of s.devoluciones; track d.id) {
+                <li class="sd-refund">
+                  <div class="sd-refund-head">
+                    <strong>S/ {{ d.monto | number:'1.2-2' }}</strong>
+                    <span class="sd-status" [attr.data-estado]="d.estado">{{ etiquetaDevolucion(d.estado) }}</span>
+                    @if (d.continua_venta) {
+                      <span class="sd-tag">Continúa con la venta</span>
+                    }
+                  </div>
+                  <p class="sd-muted">{{ d.sustento }}</p>
+                  @if (d.respuesta) {
+                    <p class="sd-muted">Respuesta: {{ d.respuesta }}</p>
+                  }
+                  @if (d.voucher_url) {
+                    <p class="sd-muted">Devuelto por Caja (op. {{ d.numero_operacion }}) · <a class="sd-link" [href]="d.voucher_url" target="_blank" rel="noopener">Ver voucher</a></p>
+                  }
+                  @if (d.nota_credito_numero) {
+                    <p class="sd-muted">Nota de crédito {{ d.nota_credito_numero }} · <a class="sd-link" [href]="d.nota_credito_url" target="_blank" rel="noopener">Ver archivo</a></p>
+                  }
+                </li>
+              }
+            </ul>
+          </section>
+        }
       </aside>
     </div>
 
@@ -541,7 +543,7 @@
         </button>
       </div>
 
-      <div class="sd-modal-body">
+      <div class="sd-modal-body" [class.is-searching]="buscandoClienteEdicion()">
         @if (permitirEditarTodo) {
           <label class="sd-field">
             <span>Lote</span>

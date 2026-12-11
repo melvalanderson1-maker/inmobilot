@@ -1,34 +1,34 @@
-<div class="sep-page">
-  <div class="page-header">
-    <div class="page-titulo">
-      <h1>Separaciones</h1>
-      <p class="subtitle">Sigue el estado de cada separación, desde el voucher hasta el comprobante</p>
+<div class="sl">
+
+  <!-- ===================== CABECERA ===================== -->
+  <section class="sl-card sl-hero">
+    <div class="sl-id">
+      <span class="sl-logo" aria-hidden="true">
+        <svg class="ico" viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4-6 4z"/></svg>
+      </span>
+      <div class="sl-id-text">
+        <h1>Separaciones</h1>
+        <p>Sigue el estado de cada separación, desde el voucher hasta el comprobante</p>
+      </div>
     </div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap;">
-      <button class="btn-secundario" (click)="irAProformaRapida()">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"></path>
-          <path d="M14 3v5h5M9 13h6M9 17h4"></path>
-        </svg>
+
+    <div class="sl-hero-actions">
+      <button type="button" class="sl-btn sl-btn-outline" (click)="irAProformaRapida()">
+        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg>
         <span>Proforma rápida</span>
       </button>
-      <button class="btn-primary" (click)="irANueva()">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <line x1="12" y1="5" x2="12" y2="19"></line>
-          <line x1="5" y1="12" x2="19" y2="12"></line>
-        </svg>
+      <button type="button" class="sl-btn sl-btn-primary" (click)="irANueva()">
+        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
         <span>Nueva separación</span>
       </button>
     </div>
-  </div>
+  </section>
 
-  <!-- ============ BUSCADOR + FILTROS ============ -->
-  <section class="toolbar" aria-label="Buscar y filtrar separaciones">
-    <div class="toolbar-fila">
-      <div class="buscador">
-        <svg class="buscador-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <circle cx="11" cy="11" r="7"></circle><path d="m21 21-4.3-4.3"></path>
-        </svg>
+  <!-- ===================== BUSCADOR + FILTROS ===================== -->
+  <section class="sl-card sl-toolbar" aria-label="Buscar y filtrar separaciones">
+    <div class="sl-toolbar-row">
+      <div class="sl-search">
+        <svg class="sl-search-ico ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
         <input
           #buscador
           type="text"
@@ -41,183 +41,215 @@
           (keydown.escape)="limpiarBusqueda()"
         />
         @if (busqueda()) {
-          <button type="button" class="buscador-limpiar" (click)="limpiarBusqueda()" aria-label="Borrar búsqueda">
-            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"></path></svg>
+          <button type="button" class="sl-search-clear" (click)="limpiarBusqueda()" aria-label="Borrar búsqueda">
+            <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
           </button>
         } @else {
-          <kbd class="atajo" aria-hidden="true">/</kbd>
+          <kbd class="sl-kbd" aria-hidden="true">/</kbd>
         }
       </div>
 
-      <div class="selector-proyecto">
-        <label for="filtro-proyecto">Proyecto</label>
-        <select id="filtro-proyecto" [(ngModel)]="idProyectoSeleccionado" (ngModelChange)="cambiarProyecto()">
-          @for (p of proyectos(); track p.id) {
-            <option [value]="p.id">{{ p.nombre }}</option>
-          }
-        </select>
-      </div>
+      <div class="sl-filters">
+        <div class="sl-field">
+          <label for="filtro-proyecto">Proyecto</label>
+          <div class="sl-select">
+            <select id="filtro-proyecto" [(ngModel)]="idProyectoSeleccionado" (ngModelChange)="cambiarProyecto()">
+              @for (p of proyectos(); track p.id) {
+                <option [value]="p.id">{{ p.nombre }}</option>
+              }
+            </select>
+          </div>
+        </div>
 
-      <div class="selector-proyecto">
-        <label for="filtro-estado">Estado</label>
-        <select id="filtro-estado" [(ngModel)]="filtroEstado" (ngModelChange)="cambiarFiltro()">
-          <option value="todos">Todos</option>
-          @for (e of estados; track e.valor) {
-            <option [value]="e.valor">{{ e.etiqueta }}</option>
-          }
-        </select>
+        <div class="sl-field">
+          <label for="filtro-estado">Estado</label>
+          <div class="sl-select">
+            <select id="filtro-estado" [(ngModel)]="filtroEstado" (ngModelChange)="cambiarFiltro()">
+              <option value="todos">Todos</option>
+              @for (e of estados; track e.valor) {
+                <option [value]="e.valor">{{ e.etiqueta }}</option>
+              }
+            </select>
+          </div>
+        </div>
       </div>
     </div>
 
-    <div class="toolbar-fila toolbar-meta">
+    <div class="sl-toolbar-meta">
       @if (ejecutivosKpi().length > 0) {
-        <div class="ejecutivos-kpis" role="group" aria-label="Separaciones por ejecutivo de ventas">
-          <button type="button" class="ejec-chip" [class.activo]="ejecutivoFiltro() === 'todos'" (click)="ejecutivoFiltro.set('todos')">
-            Todos los ejecutivos
+        <div class="sl-execs" role="group" aria-label="Separaciones por ejecutivo de ventas">
+          <button type="button" class="sl-chip-btn" [class.is-on]="ejecutivoFiltro() === 'todos'" (click)="ejecutivoFiltro.set('todos')">
+            Todos
           </button>
           @for (e of ejecutivosKpi(); track e.id) {
-            <button type="button" class="ejec-chip" [class.activo]="ejecutivoFiltro() === e.id" (click)="ejecutivoFiltro.set(e.id)">
+            <button type="button" class="sl-chip-btn" [class.is-on]="ejecutivoFiltro() === e.id" (click)="ejecutivoFiltro.set(e.id)">
               {{ e.nombre }} <strong>{{ e.total }}</strong>
             </button>
           }
         </div>
       }
-      <div class="meta-der">
-        <span class="filtros-contador" aria-live="polite">
+      <div class="sl-meta-end">
+        <span class="sl-count" aria-live="polite">
           {{ separacionesVista().length }} de {{ separaciones().length }} {{ separaciones().length === 1 ? 'separación' : 'separaciones' }}
         </span>
         @if (hayFiltros) {
-          <button type="button" class="btn-link" (click)="limpiarFiltros()">Limpiar filtros</button>
+          <button type="button" class="sl-link" (click)="limpiarFiltros()">Limpiar filtros</button>
         }
       </div>
     </div>
   </section>
 
   @if (cargando()) {
-    <div class="skeleton-lista" aria-busy="true" aria-label="Cargando separaciones">
+    <!-- ===================== CARGANDO ===================== -->
+    <div class="sl-card sl-skeleton" aria-busy="true" aria-label="Cargando separaciones">
       @for (i of [1, 2, 3, 4, 5]; track i) {
-        <div class="skeleton-fila">
-          <span class="sk sk-corto"></span>
-          <span class="sk sk-largo"></span>
-          <span class="sk sk-medio"></span>
-          <span class="sk sk-chip"></span>
+        <div class="sl-sk-row">
+          <span class="sl-sk sl-sk-s"></span>
+          <span class="sl-sk sl-sk-l"></span>
+          <span class="sl-sk sl-sk-m"></span>
+          <span class="sl-sk sl-sk-chip"></span>
         </div>
       }
     </div>
   } @else if (separacionesVista().length === 0) {
-    <div class="estado-vacio">
-      <div class="vacio-icono">
-        <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <circle cx="11" cy="11" r="7"></circle><path d="m21 21-4.3-4.3"></path>
-        </svg>
-      </div>
+    <!-- ===================== VACÍO ===================== -->
+    <div class="sl-card sl-empty">
+      <span class="sl-empty-ico" aria-hidden="true">
+        <svg class="ico" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+      </span>
       @if (busqueda().trim()) {
         <p>No encontramos resultados para <strong>«{{ busqueda().trim() }}»</strong>. Revisa la ortografía o prueba con el lote o el DNI.</p>
       } @else {
         <p>No hay separaciones que coincidan con este filtro.</p>
       }
-      <div class="vacio-acciones">
+      <div class="sl-empty-actions">
         @if (hayFiltros) {
-          <button class="btn-secundario" (click)="limpiarFiltros()">Limpiar filtros</button>
+          <button type="button" class="sl-btn sl-btn-outline" (click)="limpiarFiltros()">Limpiar filtros</button>
         }
-        <button class="btn-primary" (click)="irANueva()">Nueva separación</button>
+        <button type="button" class="sl-btn sl-btn-primary" (click)="irANueva()">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+          Nueva separación
+        </button>
       </div>
     </div>
   } @else {
-    <div class="tabla-card tabla-card-scroll vista-tabla">
-      <table class="tabla-sep">
-        <thead>
-          <tr>
-            <th class="th-sort" [attr.aria-sort]="ariaSort('lote')">
-              <button type="button" (click)="ordenarPor('lote')">Lote <span class="sort-ico" [attr.data-dir]="dirOrden('lote')"></span></button>
-            </th>
-            <th class="th-sort" [attr.aria-sort]="ariaSort('cliente')">
-              <button type="button" (click)="ordenarPor('cliente')">Cliente <span class="sort-ico" [attr.data-dir]="dirOrden('cliente')"></span></button>
-            </th>
-            <th class="th-sort th-derecha" [attr.aria-sort]="ariaSort('importe')">
-              <button type="button" (click)="ordenarPor('importe')">Importe <span class="sort-ico" [attr.data-dir]="dirOrden('importe')"></span></button>
-            </th>
-            <th class="th-sort" [attr.aria-sort]="ariaSort('vencimiento')">
-              <button type="button" (click)="ordenarPor('vencimiento')">Vencimiento <span class="sort-ico" [attr.data-dir]="dirOrden('vencimiento')"></span></button>
-            </th>
-            <th class="col-ejecutivo">Ejecutivo</th>
-            <th class="th-sort" [attr.aria-sort]="ariaSort('estado')">
-              <button type="button" (click)="ordenarPor('estado')">Estado <span class="sort-ico" [attr.data-dir]="dirOrden('estado')"></span></button>
-            </th>
-            <th class="th-flecha"></th>
-          </tr>
-        </thead>
-        <tbody>
-          @for (sep of separacionesVista(); track sep.id) {
-            <tr tabindex="0" (click)="irADetalle(sep)" (keydown.enter)="irADetalle(sep)">
-              <td class="td-lote"><span class="lote-tag">{{ sep.lote?.codigo || '—' }}</span></td>
-              <td>
-                <div class="cliente-celda">
-                  <span class="avatar" aria-hidden="true">{{ inicial(sep) }}</span>
-                  <div class="cliente-txt">
-                    <span class="cliente-nombre">{{ nombreCliente(sep) || '—' }}</span>
-                    @if (docCliente(sep)) { <span class="cliente-doc">Doc. {{ docCliente(sep) }}</span> }
-                  </div>
-                </div>
-              </td>
-              <td class="td-importe">S/ {{ sep.importe | number:'1.2-2' }}</td>
-              <td class="td-fecha">
-                <span>{{ sep.fecha_vencimiento }}</span>
-                @if (vencimientoInfo(sep); as v) {
-                  <span class="venc" [ngClass]="v.clase">{{ v.texto }}</span>
-                }
-              </td>
-              <td class="col-ejecutivo">{{ sep.ejecutivo_nombre || '—' }}</td>
-              <td>
-                <span class="chip" [ngClass]="'chip-' + sep.estado">{{ etiquetaEstado(sep.estado) }}</span>
-                @if (sep.estado === 'rechazada' && sep.motivo_rechazo) {
-                  <small class="motivo-rechazo">{{ sep.motivo_rechazo }} · abre para corregir</small>
-                }
-              </td>
-              <td class="td-flecha" aria-hidden="true">
-                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"></path></svg>
-              </td>
+    <!-- ===================== TABLA (escritorio) ===================== -->
+    <section class="sl-card sl-table-card sl-view-table">
+      <div class="sl-table-wrap">
+        <table class="sl-table">
+          <thead>
+            <tr>
+              <th class="sl-th-sort" [attr.aria-sort]="ariaSort('lote')">
+                <button type="button" (click)="ordenarPor('lote')">
+                  Lote
+                  <svg class="sl-sort" [attr.data-dir]="dirOrden('lote')" viewBox="0 0 24 24" aria-hidden="true"><path class="up" d="M8 10l4-4 4 4"/><path class="dn" d="M8 14l4 4 4-4"/></svg>
+                </button>
+              </th>
+              <th class="sl-th-sort" [attr.aria-sort]="ariaSort('cliente')">
+                <button type="button" (click)="ordenarPor('cliente')">
+                  Cliente
+                  <svg class="sl-sort" [attr.data-dir]="dirOrden('cliente')" viewBox="0 0 24 24" aria-hidden="true"><path class="up" d="M8 10l4-4 4 4"/><path class="dn" d="M8 14l4 4 4-4"/></svg>
+                </button>
+              </th>
+              <th class="sl-th-sort sl-right" [attr.aria-sort]="ariaSort('importe')">
+                <button type="button" (click)="ordenarPor('importe')">
+                  Importe
+                  <svg class="sl-sort" [attr.data-dir]="dirOrden('importe')" viewBox="0 0 24 24" aria-hidden="true"><path class="up" d="M8 10l4-4 4 4"/><path class="dn" d="M8 14l4 4 4-4"/></svg>
+                </button>
+              </th>
+              <th class="sl-th-sort" [attr.aria-sort]="ariaSort('vencimiento')">
+                <button type="button" (click)="ordenarPor('vencimiento')">
+                  Vencimiento
+                  <svg class="sl-sort" [attr.data-dir]="dirOrden('vencimiento')" viewBox="0 0 24 24" aria-hidden="true"><path class="up" d="M8 10l4-4 4 4"/><path class="dn" d="M8 14l4 4 4-4"/></svg>
+                </button>
+              </th>
+              <th class="sl-col-exec">Ejecutivo</th>
+              <th class="sl-th-sort" [attr.aria-sort]="ariaSort('estado')">
+                <button type="button" (click)="ordenarPor('estado')">
+                  Estado
+                  <svg class="sl-sort" [attr.data-dir]="dirOrden('estado')" viewBox="0 0 24 24" aria-hidden="true"><path class="up" d="M8 10l4-4 4 4"/><path class="dn" d="M8 14l4 4 4-4"/></svg>
+                </button>
+              </th>
+              <th class="sl-th-go"></th>
             </tr>
-          }
-        </tbody>
-      </table>
-    </div>
+          </thead>
+          <tbody>
+            @for (sep of separacionesVista(); track sep.id) {
+              <tr tabindex="0" (click)="irADetalle(sep)" (keydown.enter)="irADetalle(sep)">
+                <td><span class="sl-lote">{{ sep.lote?.codigo || '—' }}</span></td>
+                <td>
+                  <div class="sl-client">
+                    <span class="sl-avatar" aria-hidden="true">{{ inicial(sep) }}</span>
+                    <div class="sl-client-txt">
+                      <span class="sl-client-name">{{ nombreCliente(sep) || '—' }}</span>
+                      @if (docCliente(sep)) { <span class="sl-client-doc">Doc. {{ docCliente(sep) }}</span> }
+                    </div>
+                  </div>
+                </td>
+                <td class="sl-right sl-amount">S/ {{ sep.importe | number:'1.2-2' }}</td>
+                <td class="sl-date">
+                  <span>{{ sep.fecha_vencimiento }}</span>
+                  @if (vencimientoInfo(sep); as v) {
+                    <span class="sl-venc" [ngClass]="v.clase">{{ v.texto }}</span>
+                  }
+                </td>
+                <td class="sl-col-exec sl-exec">{{ sep.ejecutivo_nombre || '—' }}</td>
+                <td>
+                  <span class="sl-chip" [attr.data-estado]="sep.estado">{{ etiquetaEstado(sep.estado) }}</span>
+                  @if (sep.estado === 'rechazada' && sep.motivo_rechazo) {
+                    <small class="sl-reject">{{ sep.motivo_rechazo }} · abre para corregir</small>
+                  }
+                </td>
+                <td class="sl-go" aria-hidden="true">
+                  <svg class="ico" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </section>
 
-    <div class="vista-cards">
+    <!-- ===================== TARJETAS (móvil / tablet) ===================== -->
+    <div class="sl-view-cards">
       @for (sep of separacionesVista(); track sep.id) {
-        <div class="sep-card" tabindex="0" role="button" (click)="irADetalle(sep)" (keydown.enter)="irADetalle(sep)">
-          <div class="sep-card-top">
-            <span class="lote-tag">{{ sep.lote?.codigo || '—' }}</span>
-            <span class="chip" [ngClass]="'chip-' + sep.estado">{{ etiquetaEstado(sep.estado) }}</span>
+        <article class="sl-item" tabindex="0" role="button" (click)="irADetalle(sep)" (keydown.enter)="irADetalle(sep)">
+          <div class="sl-item-top">
+            <span class="sl-lote">{{ sep.lote?.codigo || '—' }}</span>
+            <span class="sl-chip" [attr.data-estado]="sep.estado">{{ etiquetaEstado(sep.estado) }}</span>
           </div>
-          <div class="cliente-celda">
-            <span class="avatar" aria-hidden="true">{{ inicial(sep) }}</span>
-            <div class="cliente-txt">
-              <span class="cliente-nombre">{{ nombreCliente(sep) || 'Sin cliente' }}</span>
-              @if (docCliente(sep)) { <span class="cliente-doc">Doc. {{ docCliente(sep) }}</span> }
+
+          <div class="sl-client">
+            <span class="sl-avatar" aria-hidden="true">{{ inicial(sep) }}</span>
+            <div class="sl-client-txt">
+              <span class="sl-client-name">{{ nombreCliente(sep) || 'Sin cliente' }}</span>
+              @if (docCliente(sep)) { <span class="sl-client-doc">Doc. {{ docCliente(sep) }}</span> }
             </div>
+            <svg class="ico sl-item-go" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
           </div>
+
           @if (sep.estado === 'rechazada' && sep.motivo_rechazo) {
-            <p class="motivo-rechazo">{{ sep.motivo_rechazo }} · toca para corregir</p>
+            <p class="sl-reject">{{ sep.motivo_rechazo }} · toca para corregir</p>
           }
-          <div class="sep-card-datos">
-            <div class="dato">
-              <span class="dato-label">Importe</span>
-              <span class="dato-valor dato-importe">S/ {{ sep.importe | number:'1.2-2' }}</span>
+
+          <dl class="sl-item-data">
+            <div>
+              <dt>Importe</dt>
+              <dd class="sl-amount">S/ {{ sep.importe | number:'1.2-2' }}</dd>
             </div>
-            <div class="dato">
-              <span class="dato-label">Vence</span>
-              <span class="dato-valor">
+            <div>
+              <dt>Vence</dt>
+              <dd>
                 {{ sep.fecha_vencimiento }}
-                @if (vencimientoInfo(sep); as v) { <span class="venc" [ngClass]="v.clase">{{ v.texto }}</span> }
-              </span>
+                @if (vencimientoInfo(sep); as v) { <span class="sl-venc" [ngClass]="v.clase">{{ v.texto }}</span> }
+              </dd>
             </div>
-            <div class="dato dato-ancho">
-              <span class="dato-label">Ejecutivo</span>
-              <span class="dato-valor">{{ sep.ejecutivo_nombre || '—' }}</span>
+            <div class="sl-wide">
+              <dt>Ejecutivo</dt>
+              <dd>{{ sep.ejecutivo_nombre || '—' }}</dd>
             </div>
-          </div>
-        </div>
+          </dl>
+        </article>
       }
     </div>
   }

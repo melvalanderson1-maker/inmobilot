@@ -65,7 +65,7 @@
     </div>
   </section>
 
-  <!-- ===================== FILTROS ===================== -->
+  <!-- ===================== FILTROS + VISTA ===================== -->
   <section class="cb-filtros">
     <div class="cb-seg" role="tablist" aria-label="Filtrar contratos">
       @for (f of filtros; track f.valor) {
@@ -91,9 +91,22 @@
         </button>
       }
     </label>
+
+    <div class="cb-view" role="group" aria-label="Tipo de vista">
+      <button type="button" [class.is-on]="vista() === 'lista'" [attr.aria-pressed]="vista() === 'lista'"
+              (click)="cambiarVista('lista')" title="Vista en lista" aria-label="Vista en lista">
+        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></svg>
+        <span>Lista</span>
+      </button>
+      <button type="button" [class.is-on]="vista() === 'cards'" [attr.aria-pressed]="vista() === 'cards'"
+              (click)="cambiarVista('cards')" title="Vista en tarjetas" aria-label="Vista en tarjetas">
+        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.5"/></svg>
+        <span>Tarjetas</span>
+      </button>
+    </div>
   </section>
 
-  <!-- ===================== LISTADO ===================== -->
+  <!-- ===================== CONTENIDO ===================== -->
   @if (cargando()) {
     <div class="cb-state" role="status" aria-live="polite"><span class="cb-spinner" aria-hidden="true"></span> Cargando cobranza...</div>
   } @else if (filtradas().length === 0) {
@@ -102,118 +115,215 @@
       No hay contratos a crédito para este filtro.
     </div>
   } @else {
-    <div class="cb-grid">
-      @for (f of filtradas(); track f.id_contrato) {
-        <article class="cb-item"
-                 [attr.data-situacion]="f.estado === 'cancelado' ? 'cancelado' : (f.cuotas_vencidas > 0 ? 'atraso' : 'aldia')">
 
-          <!-- Cliente + estado -->
-          <header class="cb-item-head">
-            <span class="cb-avatar" aria-hidden="true">{{ f.cliente_nombre.charAt(0) }}</span>
-            <div class="cb-who">
-              <strong>{{ f.cliente_nombre }}</strong>
-              <span>DNI/Doc. {{ f.cliente_documento }}</span>
+    @if (vista() === 'lista') {
+      <!-- ================= VISTA LISTA ================= -->
+      <div class="cb-list" role="table" aria-label="Contratos a crédito">
+        <div class="cb-lhead cb-cols" role="row">
+          <span role="columnheader">Cliente</span>
+          <span role="columnheader">Avance de pago</span>
+          <span role="columnheader" class="num">Falta cobrar</span>
+          <span role="columnheader">Próximo pago</span>
+          <span role="columnheader">Situación</span>
+          <span role="columnheader" class="cb-h-act">Acciones</span>
+        </div>
+
+        @for (f of filtradas(); track f.id_contrato) {
+          <div class="cb-row cb-cols" role="row"
+               [attr.data-situacion]="f.estado === 'cancelado' ? 'cancelado' : (f.cuotas_vencidas > 0 ? 'atraso' : 'aldia')">
+
+            <!-- Cliente -->
+            <div class="cb-c cb-c-cli" role="cell">
+              <span class="cb-avatar" aria-hidden="true">{{ f.cliente_nombre.charAt(0) }}</span>
+              <div class="cb-who">
+                <strong>{{ f.cliente_nombre }}</strong>
+                <span>Doc. {{ f.cliente_documento }}</span>
+                <small>
+                  {{ f.numero_contrato }} · Lote {{ f.lote_codigo ?? '—' }}
+                  @if (f.ejecutivo_nombre) { · {{ f.ejecutivo_nombre }} }
+                </small>
+              </div>
             </div>
-            <span class="cb-chip" [attr.data-estado]="f.estado">{{ f.estado }}</span>
-          </header>
 
-          <!-- Contrato / lote / ejecutivo -->
-          <div class="cb-meta">
-            <span><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5"/></svg>{{ f.numero_contrato }}</span>
-            <span><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s7-5.2 7-11a7 7 0 1 0-14 0c0 5.8 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>Lote {{ f.lote_codigo ?? '—' }}</span>
-            <span><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/></svg>{{ f.ejecutivo_nombre || 'Sin ejecutivo' }}</span>
-          </div>
+            <!-- Avance -->
+            <div class="cb-c cb-c-ava" role="cell" data-label="Avance de pago">
+              <div class="cb-ava-line">
+                <b>S/ {{ pagadoTotal(f) | number:'1.2-2' }}</b>
+                <span>de S/ {{ f.precio_total | number:'1.2-2' }}</span>
+              </div>
+              <span class="cb-bar" aria-hidden="true"><b [style.width.%]="f.precio_total > 0 ? (pagadoTotal(f) / f.precio_total) * 100 : 0"></b></span>
+              <small>
+                {{ f.precio_total > 0 ? ((pagadoTotal(f) / f.precio_total) * 100 | number:'1.0-0') : 0 }}% pagado · cuotas {{ f.cuotas_pagadas }}/{{ f.cuotas_total }}
+              </small>
+            </div>
 
-          <!-- Dinero: lo que más importa -->
-          <div class="cb-money">
-            <div class="cb-money-main">
-              <span>
-                @if (f.estado === 'cancelado') { Saldo por cobrar } @else { Falta cobrar }
-              </span>
+            <!-- Falta cobrar -->
+            <div class="cb-c cb-c-sal num" role="cell" data-label="Falta cobrar">
               <strong><small>S/</small> {{ f.saldo_pendiente | number:'1.2-2' }}</strong>
+              <small>Inicial S/ {{ f.inicial_pagado | number:'1.2-2' }} · Cuotas S/ {{ f.total_pagado | number:'1.2-2' }}</small>
             </div>
-            <div class="cb-money-side">
-              <div><span>Valor del terreno</span><b>S/ {{ f.precio_total | number:'1.2-2' }}</b></div>
-              <div><span>Ya pagado</span><b class="is-ok">S/ {{ pagadoTotal(f) | number:'1.2-2' }}</b></div>
+
+            <!-- Próximo pago -->
+            <div class="cb-c cb-c-prox" role="cell" data-label="Próximo pago">
+              @if (f.estado === 'cancelado') {
+                <strong class="is-muted">Sin pagos pendientes</strong>
+              } @else if (f.proxima_fecha) {
+                <strong>{{ f.proxima_fecha }}</strong>
+                <small>S/ {{ f.proxima_monto | number:'1.2-2' }} · cuota {{ f.cuotas_pagadas + 1 }}/{{ f.cuotas_total }}</small>
+              } @else {
+                <strong class="is-muted">—</strong>
+              }
+            </div>
+
+            <!-- Situación -->
+            <div class="cb-c cb-c-sit" role="cell" data-label="Situación">
+              @if (f.estado === 'cancelado') {
+                <span class="cb-pill is-done">
+                  <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg>
+                  Cancelado
+                </span>
+              } @else if (f.cuotas_vencidas > 0) {
+                <span class="cb-pill is-late">
+                  <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 2.5 20h19z"/><path d="M12 10v4M12 17h.01"/></svg>
+                  {{ f.dias_atraso }} días de atraso
+                </span>
+                <small>{{ f.cuotas_vencidas }} cuota(s) · S/ {{ f.monto_vencido | number:'1.2-2' }}</small>
+              } @else {
+                <span class="cb-pill is-ok">
+                  <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg>
+                  Al día
+                </span>
+              }
+            </div>
+
+            <!-- Acciones -->
+            <div class="cb-c cb-c-act" role="cell">
+              @if (f.cliente_telefono) {
+                <a class="cb-ibtn" [href]="'tel:' + f.cliente_telefono" [attr.title]="'Llamar ' + f.cliente_telefono" aria-label="Llamar al cliente">
+                  <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"/></svg>
+                </a>
+                @if (waUrl(f.cliente_telefono); as wa) {
+                  <a class="cb-ibtn is-wa" [href]="wa" target="_blank" rel="noopener" title="WhatsApp" aria-label="Escribir por WhatsApp">
+                    <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 0 1-13.4 7.8L3 21l1.3-4.4A9 9 0 1 1 21 12z"/><path d="M9 9c0 3 3 6 6 6l1-2-2-1-1 .8a4 4 0 0 1-1.8-1.8L12 10l-1-2z"/></svg>
+                  </a>
+                }
+              }
+              <button type="button" class="cb-btn" (click)="abrirContrato(f)">
+                Abrir
+                <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+              </button>
             </div>
           </div>
+        }
+      </div>
+    } @else {
+      <!-- ================= VISTA TARJETAS ================= -->
+      <div class="cb-grid">
+        @for (f of filtradas(); track f.id_contrato) {
+          <article class="cb-item"
+                   [attr.data-situacion]="f.estado === 'cancelado' ? 'cancelado' : (f.cuotas_vencidas > 0 ? 'atraso' : 'aldia')">
 
-          <!-- Avance del pago -->
-          <div class="cb-prog">
-            <div class="cb-prog-line">
-              <span>Pagado del terreno</span>
-              <b>{{ f.precio_total > 0 ? ((pagadoTotal(f) / f.precio_total) * 100 | number:'1.0-0') : 0 }}%</b>
-            </div>
-            <span class="cb-bar" aria-hidden="true"><b [style.width.%]="f.precio_total > 0 ? (pagadoTotal(f) / f.precio_total) * 100 : 0"></b></span>
-            <small>Inicial S/ {{ f.inicial_pagado | number:'1.2-2' }} · Cuotas S/ {{ f.total_pagado | number:'1.2-2' }}</small>
-          </div>
+            <header class="cb-item-head">
+              <span class="cb-avatar" aria-hidden="true">{{ f.cliente_nombre.charAt(0) }}</span>
+              <div class="cb-who">
+                <strong>{{ f.cliente_nombre }}</strong>
+                <span>Doc. {{ f.cliente_documento }}</span>
+              </div>
+              <span class="cb-chip" [attr.data-estado]="f.estado">{{ f.estado }}</span>
+            </header>
 
-          <!-- Cuotas -->
-          <div class="cb-prog">
-            <div class="cb-prog-line">
-              <span>Cuotas pagadas</span>
-              <b>{{ f.cuotas_pagadas }} de {{ f.cuotas_total }}</b>
+            <div class="cb-meta">
+              <span><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5"/></svg>{{ f.numero_contrato }}</span>
+              <span><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s7-5.2 7-11a7 7 0 1 0-14 0c0 5.8 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>Lote {{ f.lote_codigo ?? '—' }}</span>
+              <span><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/></svg>{{ f.ejecutivo_nombre || 'Sin ejecutivo' }}</span>
             </div>
-            <span class="cb-bar is-cuotas" aria-hidden="true"><b [style.width.%]="f.cuotas_total > 0 ? (f.cuotas_pagadas / f.cuotas_total) * 100 : 0"></b></span>
-          </div>
 
-          <!-- Situación: atraso / próximo pago / cancelado -->
-          @if (f.estado === 'cancelado') {
-            <div class="cb-box is-done" role="status">
-              <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg>
-              <div><strong>Contrato cancelado</strong><small>No hay cuotas pendientes</small></div>
+            <div class="cb-money">
+              <div class="cb-money-main">
+                <span>Falta cobrar</span>
+                <strong><small>S/</small> {{ f.saldo_pendiente | number:'1.2-2' }}</strong>
+              </div>
+              <div class="cb-money-side">
+                <div><span>Valor del terreno</span><b>S/ {{ f.precio_total | number:'1.2-2' }}</b></div>
+                <div><span>Ya pagado</span><b class="is-ok">S/ {{ pagadoTotal(f) | number:'1.2-2' }}</b></div>
+              </div>
             </div>
-          } @else {
-            @if (f.cuotas_vencidas > 0) {
-              <div class="cb-box is-late" role="alert">
-                <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 2.5 20h19z"/><path d="M12 10v4M12 17h.01"/></svg>
-                <div>
-                  <strong>{{ f.dias_atraso }} días de atraso</strong>
-                  <small>{{ f.cuotas_vencidas }} cuota(s) vencida(s) · S/ {{ f.monto_vencido | number:'1.2-2' }}</small>
-                </div>
+
+            <div class="cb-prog">
+              <div class="cb-prog-line">
+                <span>Pagado del terreno</span>
+                <b>{{ f.precio_total > 0 ? ((pagadoTotal(f) / f.precio_total) * 100 | number:'1.0-0') : 0 }}%</b>
+              </div>
+              <span class="cb-bar" aria-hidden="true"><b [style.width.%]="f.precio_total > 0 ? (pagadoTotal(f) / f.precio_total) * 100 : 0"></b></span>
+              <small>Inicial S/ {{ f.inicial_pagado | number:'1.2-2' }} · Cuotas S/ {{ f.total_pagado | number:'1.2-2' }}</small>
+            </div>
+
+            <div class="cb-prog">
+              <div class="cb-prog-line">
+                <span>Cuotas pagadas</span>
+                <b>{{ f.cuotas_pagadas }} de {{ f.cuotas_total }}</b>
+              </div>
+              <span class="cb-bar is-cuotas" aria-hidden="true"><b [style.width.%]="f.cuotas_total > 0 ? (f.cuotas_pagadas / f.cuotas_total) * 100 : 0"></b></span>
+            </div>
+
+            @if (f.estado === 'cancelado') {
+              <div class="cb-box is-done" role="status">
+                <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg>
+                <div><strong>Contrato cancelado</strong><small>No hay cuotas pendientes</small></div>
               </div>
             } @else {
-              <div class="cb-box is-ok" role="status">
-                <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg>
-                <div><strong>Al día</strong><small>Sin cuotas vencidas</small></div>
-              </div>
-            }
-
-            <div class="cb-next">
-              <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>
-              @if (f.proxima_fecha) {
-                <div>
-                  <span>Próximo pago · cuota {{ f.cuotas_pagadas + 1 }}/{{ f.cuotas_total }}</span>
-                  <strong>{{ f.proxima_fecha }} <em>S/ {{ f.proxima_monto | number:'1.2-2' }}</em></strong>
+              @if (f.cuotas_vencidas > 0) {
+                <div class="cb-box is-late" role="alert">
+                  <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 2.5 20h19z"/><path d="M12 10v4M12 17h.01"/></svg>
+                  <div>
+                    <strong>{{ f.dias_atraso }} días de atraso</strong>
+                    <small>{{ f.cuotas_vencidas }} cuota(s) vencida(s) · S/ {{ f.monto_vencido | number:'1.2-2' }}</small>
+                  </div>
                 </div>
               } @else {
-                <div><span>Próximo pago</span><strong>—</strong></div>
+                <div class="cb-box is-ok" role="status">
+                  <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg>
+                  <div><strong>Al día</strong><small>Sin cuotas vencidas</small></div>
+                </div>
               }
-            </div>
-          }
 
-          <!-- Acciones -->
-          <footer class="cb-actions">
-            @if (f.cliente_telefono) {
-              <a class="cb-ibtn" [href]="'tel:' + f.cliente_telefono" title="Llamar {{ f.cliente_telefono }}" aria-label="Llamar al cliente">
-                <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"/></svg>
-              </a>
-              @if (waUrl(f.cliente_telefono); as wa) {
-                <a class="cb-ibtn is-wa" [href]="wa" target="_blank" rel="noopener" title="WhatsApp" aria-label="Escribir por WhatsApp">
-                  <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 0 1-13.4 7.8L3 21l1.3-4.4A9 9 0 1 1 21 12z"/><path d="M9 9c0 3 3 6 6 6l1-2-2-1-1 .8a4 4 0 0 1-1.8-1.8L12 10l-1-2z"/></svg>
-                </a>
-              }
-              <span class="cb-tel">{{ f.cliente_telefono }}</span>
-            } @else {
-              <span class="cb-tel is-empty">Sin celular</span>
+              <div class="cb-next">
+                <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>
+                @if (f.proxima_fecha) {
+                  <div>
+                    <span>Próximo pago · cuota {{ f.cuotas_pagadas + 1 }}/{{ f.cuotas_total }}</span>
+                    <strong>{{ f.proxima_fecha }} <em>S/ {{ f.proxima_monto | number:'1.2-2' }}</em></strong>
+                  </div>
+                } @else {
+                  <div><span>Próximo pago</span><strong>—</strong></div>
+                }
+              </div>
             }
-            <button type="button" class="cb-btn" (click)="abrirContrato(f)">
-              Abrir
-              <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
-            </button>
-          </footer>
-        </article>
-      }
-    </div>
+
+            <footer class="cb-actions">
+              @if (f.cliente_telefono) {
+                <a class="cb-ibtn" [href]="'tel:' + f.cliente_telefono" [attr.title]="'Llamar ' + f.cliente_telefono" aria-label="Llamar al cliente">
+                  <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"/></svg>
+                </a>
+                @if (waUrl(f.cliente_telefono); as wa) {
+                  <a class="cb-ibtn is-wa" [href]="wa" target="_blank" rel="noopener" title="WhatsApp" aria-label="Escribir por WhatsApp">
+                    <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 0 1-13.4 7.8L3 21l1.3-4.4A9 9 0 1 1 21 12z"/><path d="M9 9c0 3 3 6 6 6l1-2-2-1-1 .8a4 4 0 0 1-1.8-1.8L12 10l-1-2z"/></svg>
+                  </a>
+                }
+                <span class="cb-tel">{{ f.cliente_telefono }}</span>
+              } @else {
+                <span class="cb-tel is-empty">Sin celular</span>
+              }
+              <button type="button" class="cb-btn" (click)="abrirContrato(f)">
+                Abrir
+                <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+              </button>
+            </footer>
+          </article>
+        }
+      </div>
+    }
+
+    <p class="cb-count">Mostrando {{ filtradas().length }} de {{ filas().length }} contratos</p>
   }
 </div>

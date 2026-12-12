@@ -9,6 +9,9 @@ import { SocketService } from '../../core/services/socket.service';
 import { CobranzaFila, Proyecto } from '../../core/models';
 
 type FiltroCobranza = 'todos' | 'vencidos' | 'al_dia' | 'cancelados';
+type VistaCobranza = 'lista' | 'cards';
+
+const CLAVE_VISTA = 'cobranza_vista';
 
 @Component({
   selector: 'app-cobranza-list',
@@ -24,6 +27,9 @@ export class CobranzaListComponent implements OnInit, OnDestroy {
   cargando = signal(false);
   filtro = signal<FiltroCobranza>('todos');
   busqueda = signal('');
+
+  // Vista: lista por defecto; se recuerda la última elegida
+  vista = signal<VistaCobranza>(this.vistaGuardada());
 
   filtros: { valor: FiltroCobranza; etiqueta: string }[] = [
     { valor: 'todos', etiqueta: 'Todos' },
@@ -92,6 +98,23 @@ export class CobranzaListComponent implements OnInit, OnDestroy {
       },
       error: () => this.cargando.set(false),
     });
+  }
+
+  cambiarVista(v: VistaCobranza): void {
+    this.vista.set(v);
+    try {
+      localStorage.setItem(CLAVE_VISTA, v);
+    } catch {
+      /* almacenamiento no disponible: se ignora */
+    }
+  }
+
+  private vistaGuardada(): VistaCobranza {
+    try {
+      return localStorage.getItem(CLAVE_VISTA) === 'cards' ? 'cards' : 'lista';
+    } catch {
+      return 'lista';
+    }
   }
 
   pagadoTotal(f: CobranzaFila): number {

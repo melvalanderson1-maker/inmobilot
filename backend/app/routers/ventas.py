@@ -2,6 +2,7 @@ import logging
 from datetime import date
 from datetime import datetime
 from decimal import Decimal
+from pydantic import BaseModel
 from fastapi import APIRouter, Depends, HTTPException, status
 from starlette.concurrency import run_in_threadpool
 from sqlalchemy.orm import Session, joinedload
@@ -235,6 +236,9 @@ async def _crear_venta(
     ids = [i.id_cliente for i in clientes_in if i.id_cliente]
     if len(ids) != len(set(ids)):
         raise HTTPException(status_code=422, detail="Un mismo cliente no puede figurar dos veces como comprador")
+    n_titulares = sum(1 for i in clientes_in if getattr(i.rol, "value", i.rol) == "titular")
+    if n_titulares != 1:
+        raise HTTPException(status_code=422, detail="La venta debe tener exactamente un titular")
 
 
     # Contado: al menos un pago con voucher; si no cubre el total, hay que fijar fecha límite del saldo
@@ -266,7 +270,9 @@ async def _crear_venta(
     db.add(venta)
     db.flush()
 
+    compradores_aud: list[dict] = []
     for item in clientes_in:
+        creado_nuevo = False
         if item.id_cliente:
             cliente = db.query(m.Cliente).filter(
                 m.Cliente.id == item.id_cliente, m.Cliente.id_empresa == usuario.id_empresa
@@ -274,14 +280,55 @@ async def _crear_venta(
             if not cliente:
                 raise HTTPException(status_code=404, detail=f"Cliente {item.id_cliente} no encontrado")
         elif item.cliente_nuevo:
-            cliente = m.Cliente(id_empresa=usuario.id_empresa, **item.cliente_nuevo.model_dump(exclude={"conyuge"}))
-            db.add(cliente)
-            db.flush()
+            # Si el documento ya existe se reutiliza ese cliente (evita error por documento duplicado)
+            cliente = db.query(m.Cliente).filter(
+                m.Cliente.id_empresa == usuario.id_empresa,
+                m.Cliente.numero_documento == item.cliente_nuevo.numero_documento,
+            ).first()
+            if not cliente:
+                cliente = m.Cliente(id_empresa=usuario.id_empresa, **item.cliente_nuevo.model_dump(exclude={"conyuge"}))
+                db.add(cliente)
+                db.flush()
+                creado_nuevo = True
         else:
             raise HTTPException(status_code=422, detail="Cada comprador requiere id_cliente o cliente_nuevo")
+        if any(c["id_cliente"] == cliente.id for c in compradores_aud):
+            raise HTTPException(status_code=422, detail="Un mismo cliente no puede figurar dos veces como comprador")
+        rol_valor = getattr(item.rol, "value", item.rol)
         db.add(m.VentaCliente(id_venta=venta.id, id_cliente=cliente.id, rol=item.rol))
+        compradores_aud.append({
+            "id_cliente": cliente.id,
+            "nombre": svc._nombre_cliente(cliente),
+            "documento": svc._documento_cliente(cliente),
+            "rol": rol_valor,
+            "cliente_nuevo": creado_nuevo,
+        })
 
     db.flush()
+
+    # Auditoría: quién separó vs. quién(es) compran
+    if sep:
+        ids_finales = [c["id_cliente"] for c in compradores_aud]
+        id_titular = next(c["id_cliente"] for c in compradores_aud if c["rol"] == "titular")
+        cli_sep = sep.cliente
+        datos_comp = {
+            "id_venta": venta.id,
+            "cliente_que_separo": {
+                "id_cliente": sep.id_cliente,
+                "nombre": svc._nombre_cliente(cli_sep) if cli_sep else None,
+                "documento": svc._documento_cliente(cli_sep) if cli_sep else None,
+            },
+            "separante_es_comprador": sep.id_cliente in ids_finales,
+            "titular_distinto_al_separante": id_titular != sep.id_cliente,
+            "compradores": compradores_aud,
+        }
+        aud.registrar(db, usuario, "venta", venta.id, "definir_compradores", datos_comp)
+        if datos_comp["titular_distinto_al_separante"] or not datos_comp["separante_es_comprador"]:
+            aud.registrar(db, usuario, "separacion", sep.id, "venta_con_otro_titular", datos_comp)
+    else:
+        aud.registrar(db, usuario, "venta", venta.id, "definir_compradores", {
+            "id_venta": venta.id, "directa": True, "compradores": compradores_aud,
+        })
 
     venta_completa = svc.cargar_venta(db, venta.id, usuario)
     contrato = svc.generar_contrato_desde_venta(db, venta_completa, usuario)
@@ -980,7 +1027,7 @@ async def quitar_comprador(
     if not vc:
         raise HTTPException(status_code=404, detail="Ese cliente no es comprador de esta venta")
     if vc.rol == m.RolClienteContratoEnum.titular:
-        raise HTTPException(status_code=409, detail="No se puede quitar al titular. Si el titular cambia, desiste la venta y crea otra.")
+        raise HTTPException(status_code=409, detail="No se puede quitar al titular. Usa «Cambiar titular» para reemplazarlo.")
 
     db.delete(vc)
     if venta.id_contrato:
@@ -995,6 +1042,135 @@ async def quitar_comprador(
 
     venta_completa = svc.cargar_venta(db, id_venta, usuario)
     await notificar_venta("venta:actualizada", _resumen_socket(venta_completa), id_proyecto=venta.id_proyecto)
+    return s.VentaOut.desde_venta(venta_completa)
+
+
+# ------------------------------------------------------------ cambio de titular --
+
+class CambioTitularIn(BaseModel):
+    id_cliente_nuevo: int
+    motivo: str
+    titular_anterior: str = "quitar"   # quitar | copropietario | conyuge
+
+
+@router.post("/{id_venta}/cambiar-titular", response_model=s.VentaOut)
+async def cambiar_titular(
+    id_venta: int,
+    payload: CambioTitularIn,
+    usuario: m.Usuario = Depends(require_permiso("crear_venta")),
+    db: Session = Depends(get_db),
+):
+    """Reemplaza al titular de la venta (ej.: separó una persona, compra su empresa).
+    El titular anterior se quita o queda como copropietario/cónyuge. Todo queda en auditoría."""
+    venta = svc.cargar_venta(db, id_venta, usuario)
+    if venta.estado in (m.EstadoVentaEnum.cancelada, m.EstadoVentaEnum.anulada, m.EstadoVentaEnum.finalizada):
+        raise HTTPException(status_code=409, detail="La venta está cerrada: no se puede cambiar el titular.")
+    despues_de_firma = bool(venta.documento_firmado_url) or venta.estado == m.EstadoVentaEnum.escriturada
+    if despues_de_firma and usuario.rol.clave not in ("admin", "gerencia"):
+        raise HTTPException(
+            status_code=403,
+            detail="El documento ya está firmado: solo admin o gerencia pueden cambiar el titular (requiere adenda).",
+        )
+    motivo = (payload.motivo or "").strip()
+    if len(motivo) < 5:
+        raise HTTPException(status_code=422, detail="Indica el motivo del cambio de titular")
+    if payload.titular_anterior not in ("quitar", "copropietario", "conyuge"):
+        raise HTTPException(status_code=422, detail="titular_anterior debe ser quitar, copropietario o conyuge")
+    quitar = payload.titular_anterior == "quitar"
+
+    titular = next((x for x in venta.clientes_rel if x.rol == m.RolClienteContratoEnum.titular), None)
+    if not titular:
+        raise HTTPException(status_code=409, detail="La venta no tiene titular registrado")
+    if titular.id_cliente == payload.id_cliente_nuevo:
+        raise HTTPException(status_code=409, detail="Ese cliente ya es el titular de la venta")
+
+    nuevo = db.query(m.Cliente).filter(
+        m.Cliente.id == payload.id_cliente_nuevo, m.Cliente.id_empresa == usuario.id_empresa
+    ).first()
+    if not nuevo:
+        raise HTTPException(status_code=404, detail="Cliente no encontrado")
+
+    existente = next((x for x in venta.clientes_rel if x.id_cliente == nuevo.id), None)
+    total_final = len(venta.clientes_rel) + (0 if existente else 1) - (1 if quitar else 0)
+    if total_final > 4:
+        raise HTTPException(status_code=422, detail="Una venta admite como máximo 4 compradores")
+
+    id_ant = titular.id_cliente
+    cli_ant = titular.cliente
+    nombre_ant = svc._nombre_cliente(cli_ant) if cli_ant else None
+    documento_ant = svc._documento_cliente(cli_ant) if cli_ant else None
+    rol_ant = None if quitar else m.RolClienteContratoEnum(payload.titular_anterior)
+    rol_tit = m.RolClienteContratoEnum.titular
+
+    # --- venta ---
+    if quitar:
+        db.delete(titular)
+    else:
+        titular.rol = rol_ant
+    if existente:
+        existente.rol = rol_tit
+    else:
+        db.add(m.VentaCliente(id_venta=venta.id, id_cliente=nuevo.id, rol=rol_tit))
+
+    # --- contrato (mismo cambio) ---
+    if venta.id_contrato:
+        cc = {
+            c.id_cliente: c
+            for c in db.query(m.ContratoCliente).filter(m.ContratoCliente.id_contrato == venta.id_contrato).all()
+        }
+        if id_ant in cc:
+            if quitar:
+                db.delete(cc[id_ant])
+            else:
+                cc[id_ant].rol = rol_ant
+        if nuevo.id in cc:
+            cc[nuevo.id].rol = rol_tit
+        else:
+            db.add(m.ContratoCliente(id_contrato=venta.id_contrato, id_cliente=nuevo.id, rol=rol_tit))
+
+    # --- el documento generado (sin firmar) nombra al titular anterior: hay que regenerarlo ---
+    doc_reiniciado = False
+    if venta.documento_generado_url and not venta.documento_firmado_url:
+        venta.documento_generado_url = None
+        if venta.estado == m.EstadoVentaEnum.documento_generado:
+            venta.estado = m.EstadoVentaEnum.iniciada
+        doc_reiniciado = True
+
+    datos = {
+        "id_venta": venta.id,
+        "motivo": motivo,
+        "titular_anterior": {"id_cliente": id_ant, "nombre": nombre_ant, "documento": documento_ant,
+                             "queda_como": None if quitar else payload.titular_anterior},
+        "titular_nuevo": {"id_cliente": nuevo.id, "nombre": svc._nombre_cliente(nuevo),
+                          "documento": svc._documento_cliente(nuevo),
+                          "ya_era_comprador": existente is not None},
+        "despues_de_firma": despues_de_firma,
+        "documento_reiniciado": doc_reiniciado,
+        "id_separacion": venta.id_separacion,
+    }
+    aud.registrar(db, usuario, "venta", venta.id, "cambiar_titular", datos)
+    if venta.id_separacion:
+        aud.registrar(db, usuario, "separacion", venta.id_separacion, "venta_cambio_titular", datos)
+
+    destinatarios = sep_svc.unicos(
+        sep_svc.usuarios_por_roles(
+            db, venta.id_empresa, venta.id_proyecto, ["legal", "caja", "cobranza", "gerencia", "admin"]
+        ),
+        excluir_id=usuario.id,
+    )
+    notifs = sep_svc.crear_notificaciones(
+        db, venta.id_empresa, destinatarios,
+        "venta_cambio_titular",
+        "Cambio de titular en la venta",
+        f"Lote {venta.lote.codigo if venta.lote else ''}: {usuario.nombre} cambió el titular de "
+        f"{nombre_ant} a {svc._nombre_cliente(nuevo)}. Motivo: {motivo}",
+        {"id_venta": venta.id, "id_proyecto": venta.id_proyecto, "id_lote": venta.id_lote},
+    )
+    db.commit()
+
+    venta_completa = svc.cargar_venta(db, id_venta, usuario)
+    await notificar_venta("venta:actualizada", _resumen_socket(venta_completa), id_proyecto=venta.id_proyecto)
+    await notificar_usuarios(sep_svc.notificaciones_a_dict(notifs))
     return s.VentaOut.desde_venta(venta_completa)
 
 

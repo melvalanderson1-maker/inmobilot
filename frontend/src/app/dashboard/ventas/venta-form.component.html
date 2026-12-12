@@ -263,7 +263,7 @@
             <header class="vf-sec-head">
               <div>
                 <h2>Compradores</h2>
-                <p>{{ extras().length + 1 }} de 4 permitidos</p>
+                <p>{{ totalCompradores() }} de 4 permitidos</p>
               </div>
               @if (puedeAgregarMas() && !agregando()) {
                 <button type="button" class="vf-btn vf-btn-ghost vf-btn-sm" (click)="agregando.set(true)">
@@ -275,13 +275,34 @@
 
             <ul class="vf-people">
               <li class="vf-person">
-                <span class="vf-avatar" aria-hidden="true">{{ (separacion()!.cliente?.nombres || '?').charAt(0) }}</span>
+                <span class="vf-avatar" aria-hidden="true">{{ (titularNombre || '?').charAt(0) }}</span>
                 <div class="vf-person-info">
-                  <strong>{{ separacion()!.cliente?.nombres }} {{ separacion()!.cliente?.apellidos }}</strong>
-                  <span>{{ separacion()!.cliente?.numero_documento }}@if (separacion()!.cliente?.telefono) { · {{ separacion()!.cliente?.telefono }} }</span>
+                  <strong>{{ titularNombre }}</strong>
+                  <span>{{ titularDocumento }}@if (titularTelefono) { · {{ titularTelefono }} }</span>
                 </div>
                 <span class="vf-tag is-main">Titular</span>
+                @if (!directo) {
+                  <button type="button" class="vf-link" (click)="cambiandoTitular.set(true)">Cambiar titular</button>
+                }
               </li>
+
+              @if (titularAlterno()) {
+                <li class="vf-person">
+                  <span class="vf-avatar vf-avatar-alt" aria-hidden="true">{{ (nombreCliente(separacion()!.cliente) || '?').charAt(0) }}</span>
+                  <div class="vf-person-info">
+                    <strong>{{ nombreCliente(separacion()!.cliente) }}</strong>
+                    <span>Quien separó el lote · {{ separacion()!.cliente?.numero_documento }}</span>
+                  </div>
+                  <div class="vf-person-actions">
+                    <select class="vf-select-sm" [ngModel]="separanteRol()" (ngModelChange)="onSeparanteRol($event)" aria-label="Cómo figura quien separó">
+                      <option value="ninguno">No figura en el contrato</option>
+                      <option value="copropietario">Copropietario</option>
+                      <option value="conyuge">Cónyuge</option>
+                    </select>
+                    <button type="button" class="vf-link" (click)="restablecerTitular()">Volver a titular</button>
+                  </div>
+                </li>
+              }
 
               @for (e of extras(); track e.cliente.id) {
                 <li class="vf-person">
@@ -291,6 +312,9 @@
                     <span>{{ e.cliente.numero_documento }}@if (e.cliente.telefono) { · {{ e.cliente.telefono }} }</span>
                   </div>
                   <div class="vf-person-actions">
+                    @if (!directo) {
+                      <button type="button" class="vf-link" (click)="hacerTitular(e.cliente.id)">Hacer titular</button>
+                    }
                     <select class="vf-select-sm" [ngModel]="e.rol" (ngModelChange)="cambiarRol(e.cliente.id, $event)" aria-label="Rol del comprador">
                       <option value="conyuge">Cónyuge</option>
                       <option value="copropietario">Copropietario</option>
@@ -305,6 +329,18 @@
 
             @if (extras().length === 0 && !agregando()) {
               <p class="vf-muted">Agrega al cónyuge o copropietarios si la venta tiene más de un titular.</p>
+            }
+
+            @if (titularAlterno()) {
+              <p class="vf-hint">El titular es distinto a quien separó el lote. Quedará registrado en auditoría.</p>
+            }
+
+            @if (cambiandoTitular()) {
+              <div class="vf-add-box">
+                <p class="vf-muted">Busca al cliente que figurará como titular en el contrato (familiar, empresa, etc.).</p>
+                <app-cliente-buscador (seleccionado)="elegirTitular($event)" (crearNuevo)="crearNuevoTitular($event)" />
+                <button type="button" class="vf-btn vf-btn-ghost vf-btn-sm" (click)="cambiandoTitular.set(false)">Cancelar</button>
+              </div>
             }
 
             @if (agregando()) {
@@ -738,7 +774,7 @@
             <div><dt>Lote</dt><dd>{{ separacion()!.lote?.codigo }}@if (separacion()!.lote?.manzana_nombre) { , manzana {{ separacion()!.lote?.manzana_nombre }} }</dd></div>
             <div><dt>Área</dt><dd>{{ separacion()!.lote?.area_m2 }} m²</dd></div>
             <div><dt>Forma de pago</dt><dd>{{ formaPago === 'contado' ? 'Contado' : 'Crédito' }}</dd></div>
-            <div><dt>Compradores</dt><dd>{{ extras().length + 1 }}</dd></div>
+            <div><dt>Compradores</dt><dd>{{ totalCompradores() }}</dd></div>
           </dl>
 
           <div class="vf-total">

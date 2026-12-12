@@ -85,6 +85,13 @@ ETIQUETAS_ACCION = {
     "aprobar_autorizacion": "Aprobó la autorización",
     "rechazar_autorizacion": "Rechazó la autorización",
     "usar_autorizacion": "Creó la venta con la autorización",
+    "definir_compradores": "Definió los compradores de la venta",
+    "venta_con_otro_titular": "La venta salió a nombre de otro titular",
+    "cambiar_titular": "Cambió el titular de la venta",
+    "venta_cambio_titular": "Se cambió el titular de la venta",
+    "agregar_comprador": "Agregó un comprador",
+    "quitar_comprador": "Quitó un comprador",
+    "intercambiar_lotes": "Intercambió lotes entre ventas",
 }
 
 
@@ -167,6 +174,28 @@ def buscar_auditoria(
         if ids_contrato else {}
     )
 
+    # Código de lote de las ventas y separaciones listadas (para la referencia)
+    ids_venta = {f.id_entidad for f in filas if f.entidad == "venta"}
+    lotes_venta = (
+        dict(
+            db.query(m.Venta.id, m.Lote.codigo)
+            .join(m.Lote, m.Lote.id == m.Venta.id_lote)
+            .filter(m.Venta.id.in_(ids_venta))
+            .all()
+        )
+        if ids_venta else {}
+    )
+    ids_sep = {f.id_entidad for f in filas if f.entidad == "separacion"}
+    lotes_sep = (
+        dict(
+            db.query(m.Separacion.id, m.Lote.codigo)
+            .join(m.Lote, m.Lote.id == m.Separacion.id_lote)
+            .filter(m.Separacion.id.in_(ids_sep))
+            .all()
+        )
+        if ids_sep else {}
+    )
+
     def referencia(f: m.Auditoria) -> str:
         c = f.cambios if isinstance(f.cambios, dict) else {}
         if f.entidad == "pago":
@@ -176,6 +205,12 @@ def buscar_auditoria(
             return f"Devolución #{f.id_entidad}" + (f" · separación #{c['id_separacion']}" if c.get("id_separacion") else "")
         if f.entidad == "autorizacion_venta":
             return f"Autorización #{f.id_entidad}" + (f" · lote {c['lote']}" if c.get("lote") else "")
+        if f.entidad == "venta":
+            lote = lotes_venta.get(f.id_entidad)
+            return f"Venta #{f.id_entidad}" + (f" · lote {lote}" if lote else "")
+        if f.entidad == "separacion":
+            lote = lotes_sep.get(f.id_entidad)
+            return f"Separación #{f.id_entidad}" + (f" · lote {lote}" if lote else "")
         return f"{ETIQUETAS_ENTIDAD.get(f.entidad, f.entidad.capitalize())} #{f.id_entidad}"
 
     return {

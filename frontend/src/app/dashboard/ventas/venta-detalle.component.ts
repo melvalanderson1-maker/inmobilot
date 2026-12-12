@@ -8,6 +8,7 @@ import { VentaService } from '../../core/services/venta.service';
 import { SocketService } from '../../core/services/socket.service';
 import { ToastService } from '../../core/services/toast.service';
 import { ContratoService } from '../../core/services/contrato.service';
+import { ClienteService } from '../../core/services/cliente.service';
 
 import { AuthService } from '../../core/services/auth.service';
 import { ClienteBuscadorComponent } from '../../shared/cliente-buscador/cliente-buscador.component';
@@ -46,6 +47,7 @@ interface DocTramite {
 export class VentaDetalleComponent implements OnInit, OnDestroy {
   private readonly ventaService = inject(VentaService);
   private readonly contratoService = inject(ContratoService);
+  private readonly clienteService = inject(ClienteService);
   private readonly socket = inject(SocketService);
   private readonly toastService = inject(ToastService);
 
@@ -168,6 +170,40 @@ export class VentaDetalleComponent implements OnInit, OnDestroy {
 
   requiereAdenda = computed(() => !!this.venta()?.documento_firmado_url || this.venta()?.estado === 'escriturada');
   motivoComprador = '';
+
+  // ---- Cambio de titular ----
+  mostrarTitular = signal(false);
+  nuevoTitular: Cliente | null = null;
+  titularAnterior: 'quitar' | 'copropietario' | 'conyuge' = 'quitar';
+  motivoTitular = '';
+
+  titularActual = computed(() => this.venta()?.clientes.find((c) => c.rol === 'titular') ?? null);
+  idsExcluirTitular = computed(() => {
+    const t = this.titularActual();
+    return t ? [t.id_cliente] : [];
+  });
+
+  /** Igual que el backend: tras el documento firmado o la escritura solo admin/gerencia */
+  puedeCambiarTitular = computed(() => {
+    const v = this.venta();
+    if (!v || ['cancelada', 'anulada', 'finalizada'].includes(v.estado)) return false;
+    if (v.documento_firmado_url || v.estado === 'escriturada') {
+      return ['admin', 'gerencia'].includes(this.auth.usuario()?.rol?.clave ?? '');
+    }
+    return true;
+  });
+
+  /** El cliente elegido ya figura en la venta (por ejemplo, el cónyuge): se promueve a titular */
+  get nuevoYaEsComprador(): boolean {
+    const n = this.nuevoTitular;
+    return !!n && (this.venta()?.clientes ?? []).some((c) => c.id_cliente === n.id);
+  }
+
+  /** El documento generado (sin firmar) se borra al cambiar el titular */
+  get documentoSeReinicia(): boolean {
+    const v = this.venta();
+    return !!v?.documento_generado_url && !v.documento_firmado_url;
+  }
 
   /** Un renglón por documento; "actual" = el último registro de ese documento */
   documentos = computed<DocTramite[]>(() => {
@@ -383,6 +419,15 @@ export class VentaDetalleComponent implements OnInit, OnDestroy {
     this.idVenta = Number(this.route.snapshot.paramMap.get('id'));
     this.cargar();
 
+    // Volvió de crear un cliente nuevo (ej. la empresa) para ponerlo como titular
+    const idNuevo = Number(this.route.snapshot.queryParamMap.get('id_cliente'));
+    if (idNuevo && sessionStorage.getItem('venta-cambio-titular') === String(this.idVenta)) {
+      sessionStorage.removeItem('venta-cambio-titular');
+      this.clienteService.obtener(idNuevo).subscribe((c) => {
+        this.abrirTitular(c);
+        this.router.navigate(['/dashboard/contratos/venta', this.idVenta], { replaceUrl: true });
+      });
+    }
     this.socket.conectar();
     this.suscripcionSocket = this.socket.onEvento.subscribe((evento) => {
       if (evento.evento === 'venta:nueva' || evento.evento === 'venta:actualizada') {
@@ -709,6 +754,59 @@ export class VentaDetalleComponent implements OnInit, OnDestroy {
       error: (err) => {
         this.procesando.set(false);
         this.toastService.error(err?.error?.detail ?? 'No se pudo quitar el comprador');
+      },
+    });
+  }
+
+  // ---------- Cambio de titular ----------
+
+  abrirTitular(cliente?: Cliente): void {
+    this.nuevoTitular = cliente ?? null;
+    this.titularAnterior = 'quitar';
+    this.motivoTitular = '';
+    this.mostrarTitular.set(true);
+  }
+
+  /** Va a crear el cliente (ej. la empresa) y regresa a esta venta con el cliente listo como titular */
+  crearClienteParaTitular(texto: string): void {
+    sessionStorage.setItem('venta-cambio-titular', String(this.idVenta));
+    const esNumero = /^\d{6,}$/.test(texto);
+    this.router.navigate(['/dashboard/clientes/nuevo'], {
+      queryParams: {
+        ...(esNumero ? { documento: texto } : {}),
+        returnTo: `/dashboard/contratos/venta/${this.idVenta}`,
+      },
+    });
+  }
+
+  confirmarTitular(): void {
+    const v = this.venta();
+    if (!v || !this.nuevoTitular) {
+      this.toastService.error('Selecciona al nuevo titular');
+      return;
+    }
+    const motivo = this.motivoTitular.trim();
+    if (motivo.length < 5) {
+      this.toastService.error('Indica el motivo del cambio (mínimo 5 caracteres)');
+      return;
+    }
+    const total =
+      v.clientes.length + (this.nuevoYaEsComprador ? 0 : 1) - (this.titularAnterior === 'quitar' ? 1 : 0);
+    if (total > 4) {
+      this.toastService.error('Una venta admite como máximo 4 compradores. Elige "Quitarlo de la venta".');
+      return;
+    }
+    this.procesando.set(true);
+    this.ventaService.cambiarTitular(this.idVenta, this.nuevoTitular.id, motivo, this.titularAnterior).subscribe({
+      next: () => {
+        this.procesando.set(false);
+        this.mostrarTitular.set(false);
+        this.toastService.exito('Titular cambiado. Quedó registrado en auditoría.');
+        this.cargar();
+      },
+      error: (err) => {
+        this.procesando.set(false);
+        this.toastService.error(err?.error?.detail ?? 'No se pudo cambiar el titular');
       },
     });
   }

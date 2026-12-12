@@ -58,6 +58,28 @@ const NOMBRES_CAMPO: Record<string, string> = {
   motivos: 'Motivos',
   respuesta: 'Respuesta de gerencia',
   id_venta: 'Venta (id)',
+  cliente_que_separo: 'Cliente que separó',
+  separante_es_comprador: 'Quien separó figura como comprador',
+  titular_distinto_al_separante: 'Titular distinto al que separó',
+  compradores: 'Compradores',
+  titular_anterior: 'Titular anterior',
+  titular_nuevo: 'Titular nuevo',
+  despues_de_firma: 'Cambio después de la firma',
+  documento_reiniciado: 'Documento generado eliminado',
+  ya_era_comprador: 'Ya era comprador',
+  queda_como: 'Queda como',
+  cliente_nuevo: 'Cliente creado en la venta',
+  id_cliente: 'Cliente (id)',
+  nombre: 'Nombre',
+  documento: 'Documento',
+  rol: 'Rol',
+  directa: 'Venta directa',
+};
+
+const VALORES_TEXTO: Record<string, string> = {
+  titular: 'Titular',
+  conyuge: 'Cónyuge',
+  copropietario: 'Copropietario',
 };
 
 const FILTROS_VACIOS = { entidad: '', accion: '', id_usuario: '', id_entidad: '', desde: '', hasta: '' };
@@ -175,7 +197,7 @@ export class AuditoriaListComponent implements OnInit {
 
   tono(accion: string): Tono {
     if (/rechaz|revert|eliminar|desist|cancelar/.test(accion)) return 'peligro';
-    if (/editar|corregir|recalcular/.test(accion)) return 'aviso';
+    if (/editar|corregir|recalcular|cambiar_titular|cambio_titular|otro_titular/.test(accion)) return 'aviso';
     if (/validar|facturar|crear|registrar|emitir|convertir|finalizar|ejecutar|liberar|aprobar|usar_autorizacion/.test(accion)) return 'ok';
     return 'info';
   }
@@ -184,10 +206,25 @@ export class AuditoriaListComponent implements OnInit {
     return t.startsWith('http://') || t.startsWith('https://');
   }
 
+  private etiquetaCampo(k: string): string {
+    return NOMBRES_CAMPO[k] ?? k.replace(/_/g, ' ');
+  }
+
   private fmt(v: any): string {
     if (v === null || v === undefined || v === '') return '—';
-    if (Array.isArray(v) && v.every((x) => typeof x === 'string')) return v.join(' · ') || '—';
-    return typeof v === 'object' ? JSON.stringify(v) : String(v);
+    if (typeof v === 'boolean') return v ? 'Sí' : 'No';
+    if (Array.isArray(v)) {
+      if (v.length === 0) return '—';
+      if (v.every((x) => typeof x === 'string')) return v.join(' · ');
+      return v.map((x) => this.fmt(x)).join('  |  ');
+    }
+    if (typeof v === 'object') {
+      const partes = Object.entries(v)
+        .filter(([, x]) => x !== null && x !== undefined && x !== '')
+        .map(([k, x]) => `${this.etiquetaCampo(k)}: ${this.fmt(x)}`);
+      return partes.length ? partes.join(', ') : '—';
+    }
+    return VALORES_TEXTO[String(v)] ?? String(v);
   }
 
   detalle(c: Record<string, any> | null) {
@@ -195,7 +232,7 @@ export class AuditoriaListComponent implements OnInit {
     return Object.entries(c).map(([campo, v]) => {
       const esCambio = v && typeof v === 'object' && 'antes' in v && 'despues' in v;
       return {
-        campo: NOMBRES_CAMPO[campo] ?? campo.replace(/_/g, ' '),
+        campo: this.etiquetaCampo(campo),
         cambio: !!esCambio,
         antes: esCambio ? this.fmt(v.antes) : '',
         despues: esCambio ? this.fmt(v.despues) : this.fmt(v),

@@ -103,4 +103,17 @@ export class VentaService {
   quitarComprador(id: number, idCliente: number) {
     return this.api.delete<Venta>(`/ventas/${id}/compradores/${idCliente}`);
   }
+
+  cambiarTitular(
+    id: number,
+    idClienteNuevo: number,
+    motivo: string,
+    titularAnterior: 'quitar' | 'copropietario' | 'conyuge'
+  ) {
+    return this.api.post<Venta>(`/ventas/${id}/cambiar-titular`, {
+      id_cliente_nuevo: idClienteNuevo,
+      motivo,
+      titular_anterior: titularAnterior,
+    });
+  }
 }

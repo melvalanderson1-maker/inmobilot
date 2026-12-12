@@ -632,6 +632,9 @@
                   <span>{{ c.numero_documento }}</span>
                 </div>
                 <span class="vd-tag" [class.is-main]="c.rol === 'titular'">{{ etiquetaRol(c.rol) }}</span>
+                @if (c.rol === 'titular' && puedeCambiarTitular()) {
+                  <button type="button" class="vd-link" (click)="abrirTitular()" [disabled]="procesando()">Cambiar</button>
+                }
                 @if (c.rol !== 'titular' && compradoresEditables()) {
                   <button type="button" class="vd-x" (click)="quitarComprador(c.id_cliente)" [disabled]="procesando()" aria-label="Quitar comprador" title="Quitar comprador">
                     <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
@@ -768,6 +771,71 @@
       <div class="vd-modal-foot">
         <button type="button" class="vd-btn vd-btn-outline" (click)="mostrarComprador.set(false)">Cancelar</button>
         <button type="button" class="vd-btn vd-btn-primary" (click)="confirmarComprador()" [disabled]="procesando() || !clienteElegido || (requiereAdenda() && motivoComprador.trim().length < 5)">Agregar</button>
+      </div>
+    </div>
+  </div>
+}
+
+<!-- ===================== MODAL CAMBIAR TITULAR ===================== -->
+@if (mostrarTitular()) {
+  <div class="vd-overlay" (click)="mostrarTitular.set(false)">
+    <div class="vd-modal" role="dialog" aria-modal="true" aria-labelledby="vd-titular-title" (click)="$event.stopPropagation()">
+      <div class="vd-modal-head">
+        <h2 id="vd-titular-title">Cambiar titular de la venta</h2>
+        <button type="button" class="vd-x" (click)="mostrarTitular.set(false)" aria-label="Cerrar">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="vd-modal-body">
+        @if (titularActual(); as t) {
+          <p class="vd-muted">Titular actual: <strong>{{ t.nombres }} {{ t.apellidos }}</strong> · {{ t.numero_documento }}</p>
+        }
+
+        <div class="vd-field">
+          <span>Nuevo titular</span>
+          @if (nuevoTitular; as n) {
+            <p class="vd-muted">
+              <strong>{{ n.nombres }} {{ n.apellidos }}</strong> · {{ n.numero_documento }}
+              <button type="button" class="vd-link" (click)="nuevoTitular = null">Cambiar</button>
+            </p>
+          } @else {
+            <app-cliente-buscador
+              [excluirIds]="idsExcluirTitular()"
+              (seleccionado)="nuevoTitular = $event"
+              (crearNuevo)="crearClienteParaTitular($event)"
+            />
+            <small class="vd-muted">Si es una empresa o un familiar que aún no está registrado, créalo y volverás aquí.</small>
+          }
+        </div>
+
+        <label class="vd-field">
+          <span>¿Qué pasa con el titular actual?</span>
+          <select [(ngModel)]="titularAnterior">
+            <option value="quitar">Quitarlo de la venta (no figura en el contrato)</option>
+            <option value="copropietario">Dejarlo como copropietario</option>
+            <option value="conyuge">Dejarlo como cónyuge</option>
+          </select>
+        </label>
+
+        @if (nuevoYaEsComprador) {
+          <p class="vd-note">Este cliente ya figura en la venta: pasará a ser el titular.</p>
+        }
+        @if (documentoSeReinicia) {
+          <p class="vd-note">El documento generado se eliminará y deberás generarlo de nuevo con el nuevo titular.</p>
+        }
+        @if (requiereAdenda()) {
+          <p class="vd-note">El documento ya está firmado con el titular anterior. Haz este cambio solo si existe una adenda firmada por todos.</p>
+        }
+
+        <label class="vd-field">
+          <span>Motivo (obligatorio)</span>
+          <textarea rows="3" [(ngModel)]="motivoTitular" placeholder="Ej: la compra se hará a nombre de la empresa del cliente"></textarea>
+        </label>
+      </div>
+      <div class="vd-modal-foot">
+        <button type="button" class="vd-btn vd-btn-outline" (click)="mostrarTitular.set(false)">Cancelar</button>
+        <button type="button" class="vd-btn vd-btn-primary" (click)="confirmarTitular()"
+                [disabled]="procesando() || !nuevoTitular || motivoTitular.trim().length < 5">Confirmar cambio</button>
       </div>
     </div>
   </div>

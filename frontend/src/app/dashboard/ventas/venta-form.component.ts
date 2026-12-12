@@ -128,8 +128,39 @@ export class VentaFormComponent implements OnInit, OnDestroy {
   conyugeTitular = signal<{ nombres: string; apellidos: string; numero_documento: string } | null>(null);
   creandoConyuge = signal(false);
 
-  idsExcluidos = computed(() => [this.separacion()?.id_cliente ?? 0, ...this.extras().map((e) => e.cliente.id)]);
-  puedeAgregarMas = computed(() => this.extras().length < this.MAX_EXTRAS);
+  /** Si no es null, el titular de la venta es este cliente (distinto al que separó) */
+  titularAlterno = signal<Cliente | null>(null);
+  /** Cómo figura en la venta quien separó cuando el titular es otro */
+  separanteRol = signal<'ninguno' | RolExtra>('ninguno');
+  cambiandoTitular = signal(false);
+  private titularPendiente = false;
+
+  titularId = computed(() => this.titularAlterno()?.id ?? this.separacion()?.id_cliente ?? 0);
+  private separanteFigura = computed(() => !!this.titularAlterno() && this.separanteRol() !== 'ninguno');
+  totalCompradores = computed(() => 1 + (this.separanteFigura() ? 1 : 0) + this.extras().length);
+  idsExcluidos = computed(() => [
+    this.titularId(),
+    ...(this.separanteFigura() ? [this.separacion()?.id_cliente ?? 0] : []),
+    ...this.extras().map((e) => e.cliente.id),
+  ]);
+  puedeAgregarMas = computed(() => this.totalCompradores() < 4);
+
+  nombreCliente(c: any): string {
+    if (!c) return '';
+    return c.tipo_persona === 'juridica' ? (c.razon_social || c.nombres) : `${c.nombres} ${c.apellidos}`.trim();
+  }
+  get titularNombre(): string {
+    return this.nombreCliente(this.titularAlterno() ?? this.separacion()?.cliente);
+  }
+  get titularDocumento(): string {
+    const c: any = this.titularAlterno() ?? this.separacion()?.cliente;
+    if (!c) return '';
+    return c.tipo_persona === 'juridica' ? (c.ruc || c.numero_documento) : c.numero_documento;
+  }
+  get titularTelefono(): string {
+    const c: any = this.titularAlterno() ?? this.separacion()?.cliente;
+    return c?.telefono ?? '';
+  }
   conyugeDisponible = computed(() => {
     const cy = this.conyugeTitular();
     if (!cy) return false;
@@ -669,6 +700,8 @@ export class VentaFormComponent implements OnInit, OnDestroy {
       dc: this.datosCredito,
       cp: this.cuotasPers,
       e: this.extras().map((x) => x.cliente.id),
+      t: this.titularAlterno()?.id ?? null,
+      sr: this.separanteRol(),
       l: this.idLoteDirecto,
     });
   }
@@ -701,6 +734,9 @@ export class VentaFormComponent implements OnInit, OnDestroy {
       datosCredito: this.datosCredito,
       cuotasPers: this.cuotasPers,
       extras: this.extras(),
+      titularAlterno: this.titularAlterno(),
+      separanteRol: this.separanteRol(),
+      titularPendiente: this.titularPendiente,
     };
     if (ahora) this.borrador.guardarYa(this.claveBorrador(), datos);
     else this.borrador.guardar(this.claveBorrador(), datos);
@@ -717,6 +753,12 @@ export class VentaFormComponent implements OnInit, OnDestroy {
     if (b.datosCredito) this.datosCredito = { ...this.datosCredito, ...b.datosCredito };
     if (b.cuotasPers?.length) this.cuotasPers = b.cuotasPers;
     if (b.extras?.length) this.extras.set(b.extras);
+    if (b.titularAlterno) {
+      this.titularAlterno.set(b.titularAlterno);
+      this.conyugeTitular.set(b.titularAlterno.conyuge ?? null);
+    }
+    this.separanteRol.set(b.separanteRol ?? 'ninguno');
+    this.titularPendiente = !!b.titularPendiente;
     this.toastService.exito('Se recuperó un borrador sin guardar');
   }
 
@@ -735,12 +777,17 @@ export class VentaFormComponent implements OnInit, OnDestroy {
         this.cargarAutorizaciones();
 
         this.clienteService.obtener(res.id_cliente).subscribe((titular) => {
-          this.conyugeTitular.set(titular.conyuge ?? null);
+          if (!this.titularAlterno()) this.conyugeTitular.set(titular.conyuge ?? null);
         });
 
         const idNuevo = Number(this.route.snapshot.queryParamMap.get('id_cliente'));
+        const comoTitular = this.titularPendiente;
+        this.titularPendiente = false;
         if (idNuevo && idNuevo !== res.id_cliente) {
-          this.clienteService.obtener(idNuevo).subscribe((c) => this.agregarComprador(c));
+          this.clienteService.obtener(idNuevo).subscribe((c) => {
+            if (comoTitular) this.elegirTitular(c);
+            else this.agregarComprador(c);
+          });
         }
       },
       error: () => this.cargando.set(false),
@@ -949,10 +996,16 @@ export class VentaFormComponent implements OnInit, OnDestroy {
 
   private armarPayload(paraEvaluar: boolean): VentaCreate {
     const sep = this.separacion()!;
-    const clientes: VentaClienteIn[] = [
-      { id_cliente: sep.id_cliente, rol: 'titular' },
-      ...this.extras().map((e) => ({ id_cliente: e.cliente.id, rol: e.rol })),
-    ];
+    const alt = this.titularAlterno();
+    const clientes: VentaClienteIn[] = alt
+      ? [
+          { id_cliente: alt.id, rol: 'titular' },
+          ...(this.separanteRol() !== 'ninguno'
+            ? [{ id_cliente: sep.id_cliente, rol: this.separanteRol() as RolExtra }]
+            : []),
+        ]
+      : [{ id_cliente: sep.id_cliente, rol: 'titular' }];
+    clientes.push(...this.extras().map((e) => ({ id_cliente: e.cliente.id, rol: e.rol })));
     const dc = this.datosCredito;
     const hoy = new Date().toISOString().slice(0, 10);
     const pagosValidos = this.pagosPrevios.filter((p) => p.monto && p.fecha);
@@ -1297,20 +1350,88 @@ export class VentaFormComponent implements OnInit, OnDestroy {
   // ---- Compradores adicionales ----
 
   agregarComprador(c: Cliente, rol: RolExtra = 'copropietario'): void {
-    if (c.id === this.separacion()?.id_cliente) {
+    if (c.id === this.titularId()) {
       this.toastService.error('Ese cliente ya es el comprador titular');
+      return;
+    }
+    // Quien separó y ahora no es titular: se le asigna el rol en lugar de duplicarlo
+    if (this.titularAlterno() && c.id === this.separacion()?.id_cliente) {
+      if (this.separanteRol() !== 'ninguno') {
+        this.toastService.error('Ese cliente ya está agregado');
+        return;
+      }
+      this.onSeparanteRol(rol);
+      this.agregando.set(false);
       return;
     }
     if (this.extras().some((e) => e.cliente.id === c.id)) {
       this.toastService.error('Ese cliente ya está agregado');
       return;
     }
-    if (this.extras().length >= this.MAX_EXTRAS) {
+    if (this.totalCompradores() >= 4) {
       this.toastService.error('Una venta admite como máximo 4 compradores');
       return;
     }
     this.extras.update((lista) => [...lista, { cliente: c, rol }]);
     this.agregando.set(false);
+  }
+
+  /** Pone a otro cliente (familiar, empresa, etc.) como titular de la venta */
+  elegirTitular(c: Cliente): void {
+    const sep = this.separacion();
+    if (!sep) return;
+    this.cambiandoTitular.set(false);
+    if (c.id === sep.id_cliente) {
+      this.restablecerTitular();
+      return;
+    }
+    this.extras.update((l) => l.filter((e) => e.cliente.id !== c.id));
+    this.titularAlterno.set(c);
+    this.conyugeTitular.set(c.conyuge ?? null);
+    this.reevaluar();
+    this.guardarBorrador(true);
+  }
+
+  /** Vuelve a dejar como titular a quien separó */
+  restablecerTitular(): void {
+    this.titularAlterno.set(null);
+    this.separanteRol.set('ninguno');
+    this.cambiandoTitular.set(false);
+    const sep = this.separacion();
+    if (sep) {
+      this.clienteService.obtener(sep.id_cliente).subscribe((t) => this.conyugeTitular.set(t.conyuge ?? null));
+    }
+    this.reevaluar();
+    this.guardarBorrador(true);
+  }
+
+  /** Convierte a un comprador adicional en titular (el titular anterior pasa a copropietario si ya era otro) */
+  hacerTitular(idCliente: number): void {
+    const e = this.extras().find((x) => x.cliente.id === idCliente);
+    if (!e) return;
+    const previo = this.titularAlterno();
+    this.extras.update((l) => l.filter((x) => x.cliente.id !== idCliente));
+    if (previo) this.extras.update((l) => [...l, { cliente: previo, rol: 'copropietario' }]);
+    this.titularAlterno.set(e.cliente);
+    this.conyugeTitular.set(e.cliente.conyuge ?? null);
+    this.reevaluar();
+    this.guardarBorrador(true);
+  }
+
+  onSeparanteRol(valor: 'ninguno' | RolExtra): void {
+    if (valor !== 'ninguno' && 1 + this.extras().length >= 4) {
+      this.toastService.error('Una venta admite como máximo 4 compradores');
+      return;
+    }
+    this.separanteRol.set(valor);
+    this.reevaluar();
+    this.guardarBorrador(true);
+  }
+
+  /** Crear un cliente nuevo (ej. la empresa) y que al volver quede como titular */
+  crearNuevoTitular(texto: string): void {
+    this.titularPendiente = true;
+    this.irACrearCliente(texto);
   }
 
   quitarComprador(idCliente: number): void {
@@ -1337,7 +1458,7 @@ export class VentaFormComponent implements OnInit, OnDestroy {
     const sep = this.separacion();
     if (!sep) return;
     this.creandoConyuge.set(true);
-    this.clienteService.conyugeComoCliente(sep.id_cliente).subscribe({
+    this.clienteService.conyugeComoCliente(this.titularId()).subscribe({
       next: (c) => {
         this.creandoConyuge.set(false);
         this.agregarComprador(c, 'conyuge');

@@ -4,6 +4,8 @@ import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 
 import { ClienteService } from '../../core/services/cliente.service';
+import { ApiService } from '../../core/services/api.service';
+import { AuthService } from '../../core/services/auth.service';
 import { Cliente } from '../../core/models';
 
 @Component({
@@ -18,20 +20,37 @@ export class ClientesListComponent implements OnInit {
   cargando = signal(false);
   busqueda = '';
   filtroTipo: 'todos' | 'natural' | 'juridica' = 'todos';
+  /** '' = todos, 'mios' = los que registré yo, o el id de un usuario */
+  filtroCreador = '';
+  creadores = signal<{ id: number; nombre: string }[]>([]);
 
-  constructor(private clienteService: ClienteService, private router: Router) {}
+  constructor(
+    private clienteService: ClienteService,
+    private router: Router,
+    private api: ApiService,
+    private auth: AuthService
+  ) {}
+
+  get esEjecutivo(): boolean {
+    return this.auth.usuario()?.rol?.clave === 'ejecutivo_ventas';
+  }
 
   ngOnInit(): void {
+    if (!this.esEjecutivo) {
+      this.api.get<{ id: number; nombre: string }[]>('/clientes/creadores').subscribe((l) => this.creadores.set(l));
+    }
     this.cargar();
   }
 
   cargar(): void {
     this.cargando.set(true);
-    const filtros: { busqueda?: string; tipo_persona?: string } = {};
-    if (this.busqueda.trim()) filtros.busqueda = this.busqueda.trim();
-    if (this.filtroTipo !== 'todos') filtros.tipo_persona = this.filtroTipo;
+    const filtros: Record<string, string | number> = {};
+    if (this.busqueda.trim()) filtros['busqueda'] = this.busqueda.trim();
+    if (this.filtroTipo !== 'todos') filtros['tipo_persona'] = this.filtroTipo;
+    if (this.filtroCreador === 'mios') filtros['solo_mios'] = 'true';
+    else if (this.filtroCreador) filtros['id_usuario'] = Number(this.filtroCreador);
 
-    this.clienteService.listar(filtros).subscribe({
+    this.clienteService.listar(filtros as any).subscribe({
       next: (res) => {
         this.clientes.set(res);
         this.cargando.set(false);

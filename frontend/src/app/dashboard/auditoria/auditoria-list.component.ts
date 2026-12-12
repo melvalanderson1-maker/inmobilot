@@ -74,6 +74,8 @@ const NOMBRES_CAMPO: Record<string, string> = {
   documento: 'Documento',
   rol: 'Rol',
   directa: 'Venta directa',
+  ejecutivo_anterior: 'Ejecutivo anterior',
+  ejecutivo_nuevo: 'Ejecutivo nuevo',
 };
 
 const VALORES_TEXTO: Record<string, string> = {

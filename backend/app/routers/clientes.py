@@ -1,6 +1,8 @@
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from pydantic import BaseModel, Field
+from sqlalchemy import exists, or_
 from sqlalchemy.orm import Session, joinedload, selectinload
 
 from app.core.database import get_db
@@ -11,6 +13,41 @@ from app.schemas import schemas as s
 from app.services import auditoria as aud
 
 router = APIRouter(prefix="/clientes", tags=["clientes"])
+
+
+# Roles que solo ven sus propios clientes. Para sumar otro rol, agrégalo aquí (ej. "supervisor").
+ROLES_SOLO_PROPIOS = {"ejecutivo_ventas"}
+
+
+def _solo_propios(usuario: m.Usuario) -> bool:
+    return usuario.rol.clave in ROLES_SOLO_PROPIOS
+
+
+def _condicion_suyo(usuario: m.Usuario):
+    """Cliente suyo = lo registró él, o es el cliente de una separación suya."""
+    return or_(
+        m.Cliente.id_usuario_registro == usuario.id,
+        exists().where(m.Separacion.id_cliente == m.Cliente.id, m.Separacion.id_ejecutivo == usuario.id),
+    )
+
+
+def _es_suyo(db: Session, usuario: m.Usuario, id_cliente: int) -> bool:
+    return db.query(m.Cliente.id).filter(m.Cliente.id == id_cliente, _condicion_suyo(usuario)).first() is not None
+
+
+def _exigir_suyo(db: Session, usuario: m.Usuario, id_cliente: int) -> None:
+    if _solo_propios(usuario) and not _es_suyo(db, usuario, id_cliente):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Este cliente pertenece a otro ejecutivo")
+
+
+def _error_cliente_ajeno(cliente: m.Cliente) -> HTTPException:
+    dueno = cliente.registrador.nombre if cliente.registrador else None
+    return HTTPException(
+        status_code=status.HTTP_409_CONFLICT,
+        detail="Este cliente ya está registrado"
+        + (f" por {dueno}" if dueno else "")
+        + ". Pide a gerencia o admin que te lo reasigne.",
+    )
 
 
 CAMPOS_CONYUGE = ("nombres", "apellidos", "numero_documento", "telefono", "direccion", "dni_frente_url", "dni_reverso_url")
@@ -47,7 +84,7 @@ def buscar_cliente_por_documento(
     db: Session = Depends(get_db),
 ):
     """Devuelve el cliente, o null si no existe (usado por el formulario de separación)."""
-    return (
+    cliente = (
         db.query(m.Cliente)
         .options(joinedload(m.Cliente.conyuge))
         .filter(
@@ -56,6 +93,26 @@ def buscar_cliente_por_documento(
         )
         .first()
     )
+    if cliente and _solo_propios(usuario) and not _es_suyo(db, usuario, cliente.id):
+        raise _error_cliente_ajeno(cliente)
+    return cliente
+
+
+@router.get("/creadores")
+def listar_creadores(
+    usuario: m.Usuario = Depends(require_permiso("ver_clientes")),
+    db: Session = Depends(get_db),
+):
+    """Usuarios que han registrado clientes (para el filtro de la lista)."""
+    filas = (
+        db.query(m.Usuario.id, m.Usuario.nombre)
+        .join(m.Cliente, m.Cliente.id_usuario_registro == m.Usuario.id)
+        .filter(m.Cliente.id_empresa == usuario.id_empresa)
+        .distinct()
+        .order_by(m.Usuario.nombre)
+        .all()
+    )
+    return [{"id": i, "nombre": n} for i, n in filas]
 
 
 @router.get("", response_model=list[s.ClienteOut])
@@ -63,16 +120,24 @@ def listar_clientes(
     busqueda: Optional[str] = None,
     tipo_persona: Optional[str] = None,
     activo: Optional[bool] = None,
+    id_usuario: Optional[int] = None,
+    solo_mios: bool = False,
     limite: int = 200,
     usuario: m.Usuario = Depends(require_permiso("ver_clientes")),
     db: Session = Depends(get_db),
 ):
     query = (
         db.query(m.Cliente)
-        .options(joinedload(m.Cliente.conyuge))
+        .options(joinedload(m.Cliente.conyuge), joinedload(m.Cliente.registrador))
         .filter(m.Cliente.id_empresa == usuario.id_empresa)
     )
 
+    if _solo_propios(usuario):
+        query = query.filter(_condicion_suyo(usuario))
+    elif solo_mios:
+        query = query.filter(m.Cliente.id_usuario_registro == usuario.id)
+    elif id_usuario:
+        query = query.filter(m.Cliente.id_usuario_registro == id_usuario)
     if tipo_persona:
         query = query.filter(m.Cliente.tipo_persona == tipo_persona)
     if activo is not None:
@@ -107,6 +172,7 @@ def obtener_cliente(
     )
     if not cliente:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Cliente no encontrado")
+    _exigir_suyo(db, usuario, cliente.id)
 
     ids_proyectos = get_ids_proyectos_usuario(db, usuario)
     query_sep = (
@@ -155,10 +221,13 @@ def crear_cliente(
         .first()
     )
     if existe:
+        if _solo_propios(usuario) and not _es_suyo(db, usuario, existe.id):
+            raise _error_cliente_ajeno(existe)
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Ya existe un cliente con ese documento")
 
     cliente = m.Cliente(
         id_empresa=usuario.id_empresa,
+        id_usuario_registro=usuario.id,
         tipo_persona=payload.tipo_persona,
         tipo_documento=tipo,
         numero_documento=numero,
@@ -208,6 +277,8 @@ def actualizar_cliente(
     )
     if not cliente:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Cliente no encontrado")
+
+    _exigir_suyo(db, usuario, cliente.id)
 
     datos = payload.model_dump(exclude_unset=True, exclude={"conyuge"})
 
@@ -293,6 +364,7 @@ def conyuge_como_cliente(
     )
     if not titular:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Cliente no encontrado")
+    _exigir_suyo(db, usuario, titular.id)
     if not titular.conyuge:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Este cliente no tiene cónyuge registrado")
 
@@ -308,6 +380,7 @@ def conyuge_como_cliente(
     if not existente:
         nuevo = m.Cliente(
             id_empresa=usuario.id_empresa,
+            id_usuario_registro=usuario.id,
             tipo_persona="natural",
             tipo_documento="DNI",
             numero_documento=documento,
@@ -345,6 +418,58 @@ def conyuge_como_cliente(
 
 
 
+class ReasignarClienteIn(BaseModel):
+    id_usuario: int
+    motivo: str = Field(min_length=5, max_length=300)
+
+
+@router.post("/{id_cliente}/reasignar", response_model=s.ClienteOut)
+def reasignar_cliente(
+    id_cliente: int,
+    payload: ReasignarClienteIn,
+    usuario: m.Usuario = Depends(require_permiso("editar_cliente")),
+    db: Session = Depends(get_db),
+):
+    """Pasa el cliente a otro ejecutivo. Solo admin o gerencia. Queda en auditoría."""
+    if usuario.rol.clave not in ("admin", "gerencia"):
+        raise HTTPException(status_code=403, detail="Solo admin o gerencia pueden reasignar clientes")
+    cliente = (
+        db.query(m.Cliente)
+        .filter(m.Cliente.id == id_cliente, m.Cliente.id_empresa == usuario.id_empresa)
+        .first()
+    )
+    if not cliente:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Cliente no encontrado")
+    nuevo = (
+        db.query(m.Usuario)
+        .filter(
+            m.Usuario.id == payload.id_usuario,
+            m.Usuario.id_empresa == usuario.id_empresa,
+            m.Usuario.activo.is_(True),
+        )
+        .first()
+    )
+    if not nuevo:
+        raise HTTPException(status_code=404, detail="Usuario no encontrado")
+    if cliente.id_usuario_registro == nuevo.id:
+        raise HTTPException(status_code=409, detail="El cliente ya está asignado a ese usuario")
+
+    aud.registrar(
+        db, usuario, "cliente", cliente.id, "reasignar",
+        {
+            "ejecutivo_anterior": cliente.registrador.nombre if cliente.registrador else None,
+            "ejecutivo_nuevo": nuevo.nombre,
+            "motivo": payload.motivo.strip(),
+        },
+    )
+    cliente.id_usuario_registro = nuevo.id
+    db.commit()
+
+    return (
+        db.query(m.Cliente).options(joinedload(m.Cliente.conyuge)).filter(m.Cliente.id == cliente.id).first()
+    )
+
+
 @router.delete("/{id_cliente}", status_code=status.HTTP_204_NO_CONTENT)
 def eliminar_cliente(
     id_cliente: int,
@@ -358,6 +483,8 @@ def eliminar_cliente(
     )
     if not cliente:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Cliente no encontrado")
+
+    _exigir_suyo(db, usuario, cliente.id)
 
     en_uso = (
         db.query(m.Separacion.id).filter(m.Separacion.id_cliente == id_cliente).first()

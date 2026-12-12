@@ -85,6 +85,7 @@ ETIQUETAS_ACCION = {
     "aprobar_autorizacion": "Aprobó la autorización",
     "rechazar_autorizacion": "Rechazó la autorización",
     "usar_autorizacion": "Creó la venta con la autorización",
+    "reasignar": "Reasignó el cliente a otro ejecutivo",
     "definir_compradores": "Definió los compradores de la venta",
     "venta_con_otro_titular": "La venta salió a nombre de otro titular",
     "cambiar_titular": "Cambió el titular de la venta",

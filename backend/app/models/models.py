@@ -419,9 +419,16 @@ class Cliente(Base):
     activo = Column(Boolean, nullable=False, default=True)
     created_at = Column(DateTime, server_default=func.now())
 
+    id_usuario_registro = Column(Integer, ForeignKey("usuarios.id", ondelete="SET NULL"))
+
     __table_args__ = (UniqueConstraint("id_empresa", "numero_documento", name="uq_cliente_empresa_doc"),)
 
     conyuge = relationship("ClienteConyuge", back_populates="cliente", uselist=False)
+    registrador = relationship("Usuario", foreign_keys=[id_usuario_registro])
+
+    @property
+    def creado_por_nombre(self):
+        return self.registrador.nombre if self.registrador else None
 
 
 class ClienteConyuge(Base):

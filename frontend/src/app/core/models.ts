@@ -458,6 +458,8 @@ export type EstadoSeparacion =
   | 'anulada';
 
 export interface Cliente {
+  id_usuario_registro?: number | null;
+  creado_por_nombre?: string | null;
   id: number;
   tipo_persona: TipoPersona;
   tipo_documento: string;

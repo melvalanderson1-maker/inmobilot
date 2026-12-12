@@ -286,7 +286,7 @@ async def _crear_venta(
                 m.Cliente.numero_documento == item.cliente_nuevo.numero_documento,
             ).first()
             if not cliente:
-                cliente = m.Cliente(id_empresa=usuario.id_empresa, **item.cliente_nuevo.model_dump(exclude={"conyuge"}))
+                cliente = m.Cliente(id_empresa=usuario.id_empresa, id_usuario_registro=usuario.id, **item.cliente_nuevo.model_dump(exclude={"conyuge"}))
                 db.add(cliente)
                 db.flush()
                 creado_nuevo = True

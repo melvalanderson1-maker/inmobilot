@@ -392,6 +392,8 @@ class ClienteOut(ORMBase):
     activo: bool
     created_at: datetime
     conyuge: Optional[ClienteConyugeOut] = None
+    id_usuario_registro: Optional[int] = None
+    creado_por_nombre: Optional[str] = None
 
 
 class ClienteHistorialSeparacionOut(ORMBase):

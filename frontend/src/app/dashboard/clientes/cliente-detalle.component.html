@@ -88,6 +88,8 @@
           <div class="dato"><span>Teléfono</span><strong>{{ cliente()!.telefono || '—' }}</strong></div>
           <div class="dato"><span>Correo</span><strong>{{ cliente()!.correo || '—' }}</strong></div>
           <div class="dato ancho"><span>Dirección</span><strong>{{ cliente()!.direccion || '—' }}</strong></div>
+          <div class="dato"><span>Registrado por</span><strong>{{ cliente()!.creado_por_nombre || '—' }}</strong></div>
+          <div class="dato"><span>Fecha de registro</span><strong>{{ cliente()!.created_at | date:'dd/MM/yyyy' }}</strong></div>
           @if (cliente()!.segundo_contacto_nombre) {
             <div class="dato ancho">
               <span>Segundo contacto</span>

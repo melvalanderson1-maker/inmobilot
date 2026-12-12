@@ -36,6 +36,15 @@
       <option value="natural">Persona natural</option>
       <option value="juridica">Persona jurídica</option>
     </select>
+    @if (!esEjecutivo) {
+      <select class="filtro-select" aria-label="Registrado por" [(ngModel)]="filtroCreador" (ngModelChange)="cargar()">
+        <option value="">Todos los ejecutivos</option>
+        <option value="mios">Los que registré yo</option>
+        @for (u of creadores(); track u.id) {
+          <option [value]="u.id">{{ u.nombre }}</option>
+        }
+      </select>
+    }
     <button class="btn-secundario" (click)="cargar()">Buscar</button>
   </div>
 
@@ -58,6 +67,7 @@
             <th>Nombre / Razón social</th>
             <th>Documento</th>
             <th>Teléfono</th>
+            @if (!esEjecutivo) { <th>Registrado por</th> }
             <th>Tipo</th>
             <th>Estado</th>
             <th class="th-flecha"></th>
@@ -74,6 +84,7 @@
               </td>
               <td class="num">{{ c.tipo_persona === 'juridica' ? c.ruc : c.numero_documento }}</td>
               <td>{{ c.telefono || '—' }}</td>
+              @if (!esEjecutivo) { <td>{{ c.creado_por_nombre || '—' }}</td> }
               <td><span class="chip chip-tipo">{{ c.tipo_persona === 'juridica' ? 'Jurídica' : 'Natural' }}</span></td>
               <td><span class="chip" [class.chip-activo]="c.activo" [class.chip-inactivo]="!c.activo">{{ c.activo ? 'Activo' : 'Inactivo' }}</span></td>
               <td class="td-flecha" aria-hidden="true">
@@ -97,6 +108,9 @@
             </div>
             <p class="cliente-card-doc">{{ c.tipo_persona === 'juridica' ? ('RUC ' + c.ruc) : c.numero_documento }}</p>
             <p class="cliente-card-doc">{{ c.telefono || 'Sin teléfono' }}</p>
+            @if (!esEjecutivo) {
+              <p class="cliente-card-doc">Registrado por: {{ c.creado_por_nombre || '—' }}</p>
+            }
           </div>
         </div>
       }

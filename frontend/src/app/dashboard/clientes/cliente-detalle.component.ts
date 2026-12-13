@@ -1,15 +1,18 @@
 import { CommonModule } from '@angular/common';
 import { Component, OnInit, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 
 import { ClienteService } from '../../core/services/cliente.service';
 import { ToastService } from '../../core/services/toast.service';
+import { ApiService } from '../../core/services/api.service';
+import { AuthService } from '../../core/services/auth.service';
 import { ClienteDetalle, ClienteUpdate } from '../../core/models';
 
 @Component({
   selector: 'app-cliente-detalle',
   standalone: true,
-  imports: [CommonModule],
+  imports: [CommonModule, FormsModule],
   templateUrl: './cliente-detalle.component.html',
   styleUrl: './cliente-detalle.component.css',
 })
@@ -24,12 +27,62 @@ export class ClienteDetalleComponent implements OnInit {
   readonly permitirEditarArchivos = true;
   reemplazandoDni = signal<string | null>(null);
 
+  // ---- Reasignar cliente (solo admin y gerencia) ----
+  mostrarReasignar = signal(false);
+  procesandoReasignar = signal(false);
+  ejecutivos = signal<{ id: number; nombre: string }[]>([]);
+  idNuevoEjecutivo: number | null = null;
+  motivoReasignar = '';
+
   constructor(
     private clienteService: ClienteService,
     private toastService: ToastService,
     private route: ActivatedRoute,
-    private router: Router
+    private router: Router,
+    private api: ApiService,
+    private auth: AuthService
   ) {}
+
+  get puedeReasignar(): boolean {
+    return ['admin', 'gerencia'].includes(this.auth.usuario()?.rol?.clave ?? '');
+  }
+
+  abrirReasignar(): void {
+    this.idNuevoEjecutivo = null;
+    this.motivoReasignar = '';
+    this.mostrarReasignar.set(true);
+    this.api.get<{ id: number; nombre: string }[]>('/clientes/asignables').subscribe({
+      next: (l) => this.ejecutivos.set(l),
+      error: (err) => this.toastService.error(err?.error?.detail ?? 'No se pudo cargar la lista de ejecutivos'),
+    });
+  }
+
+  confirmarReasignar(): void {
+    const motivo = this.motivoReasignar.trim();
+    if (!this.idNuevoEjecutivo) {
+      this.toastService.error('Selecciona al ejecutivo');
+      return;
+    }
+    if (motivo.length < 5) {
+      this.toastService.error('Indica el motivo (mínimo 5 caracteres)');
+      return;
+    }
+    this.procesandoReasignar.set(true);
+    this.api
+      .post<unknown>(`/clientes/${this.idCliente}/reasignar`, { id_usuario: this.idNuevoEjecutivo, motivo })
+      .subscribe({
+        next: () => {
+          this.procesandoReasignar.set(false);
+          this.mostrarReasignar.set(false);
+          this.toastService.exito('Cliente reasignado. Quedó registrado en auditoría.');
+          this.cargar();
+        },
+        error: (err) => {
+          this.procesandoReasignar.set(false);
+          this.toastService.error(err?.error?.detail ?? 'No se pudo reasignar el cliente');
+        },
+      });
+  }
 
   ngOnInit(): void {
     // Suscripción al parámetro: al pasar de un cliente a otro la pantalla se recarga

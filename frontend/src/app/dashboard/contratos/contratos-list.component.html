@@ -136,10 +136,13 @@
               </td>
               <td data-label="Cliente" class="celda-cliente">
                 <div class="cliente-celda">
-                  <span class="avatar" aria-hidden="true">{{ clienteTitular(c)?.nombres?.charAt(0) }}</span>
+                  <span class="avatar" aria-hidden="true">{{ nombreCliente(clienteTitular(c)).charAt(0) }}</span>
                   <div class="cliente-textos">
-                    <span class="valor">{{ clienteTitular(c)?.nombres }} {{ clienteTitular(c)?.apellidos }}</span>
-                    <span class="documento">{{ clienteTitular(c)?.numero_documento }}</span>
+                    <span class="valor">{{ nombreCliente(clienteTitular(c)) }}</span>
+                    <span class="documento">{{ clienteTitular(c)?.tipo_persona === 'juridica' ? 'RUC ' : '' }}{{ clienteTitular(c)?.numero_documento }}</span>
+                    @if (clienteTitular(c)?.tipo_persona === 'juridica' && clienteTitular(c)?.representante_legal) {
+                      <span class="documento">Rep. legal: {{ clienteTitular(c)?.representante_legal }}</span>
+                    }
                   </div>
                 </div>
               </td>
@@ -238,8 +241,11 @@
             <span class="dh-lbl">{{ ct.clientes.length > 1 ? 'Compradores' : 'Comprador' }}</span>
             @for (cl of ct.clientes; track cl.id_cliente) {
               <span class="dh-persona">
-                <span class="dh-nom" [attr.title]="cl.nombres + ' ' + cl.apellidos">{{ cl.nombres }} {{ cl.apellidos }}</span>
-                <span class="dh-doc">{{ cl.numero_documento }} · {{ cl.rol }}</span>
+                <span class="dh-nom" [attr.title]="nombreCliente(cl)">{{ nombreCliente(cl) }}</span>
+                <span class="dh-doc">{{ cl.tipo_persona === 'juridica' ? 'RUC ' : '' }}{{ cl.numero_documento }} · {{ cl.rol }}</span>
+                @if (cl.tipo_persona === 'juridica' && cl.representante_legal) {
+                  <span class="dh-doc">Rep. legal: {{ cl.representante_legal }}</span>
+                }
               </span>
             }
           </div>

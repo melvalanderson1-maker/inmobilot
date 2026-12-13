@@ -161,6 +161,10 @@ export class VentaFormComponent implements OnInit, OnDestroy {
     const c: any = this.titularAlterno() ?? this.separacion()?.cliente;
     return c?.telefono ?? '';
   }
+  get titularRepresentante(): string {
+    const c: any = this.titularAlterno() ?? this.separacion()?.cliente;
+    return c?.tipo_persona === 'juridica' ? (c?.representante_legal ?? '') : '';
+  }
   conyugeDisponible = computed(() => {
     const cy = this.conyugeTitular();
     if (!cy) return false;
@@ -365,6 +369,10 @@ export class VentaFormComponent implements OnInit, OnDestroy {
         nombres: cli.nombres,
         apellidos: cli.apellidos,
         telefono: cli.telefono,
+        tipo_persona: cli.tipo_persona,
+        razon_social: cli.razon_social,
+        ruc: cli.ruc,
+        representante_legal: cli.representante_legal,
       },
       lote: {
         id: lote.id,

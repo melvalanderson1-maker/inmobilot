@@ -279,6 +279,7 @@
                 <div class="vf-person-info">
                   <strong>{{ titularNombre }}</strong>
                   <span>{{ titularDocumento }}@if (titularTelefono) { · {{ titularTelefono }} }</span>
+                  @if (titularRepresentante) { <span>Rep. legal: {{ titularRepresentante }}</span> }
                 </div>
                 <span class="vf-tag is-main">Titular</span>
                 @if (!directo) {

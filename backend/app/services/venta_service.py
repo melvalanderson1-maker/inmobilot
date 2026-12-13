@@ -215,6 +215,11 @@ def construir_contexto_compradores(clientes: list[m.Cliente], modo: str) -> dict
         ]
         if not juridica:
             partes.append(f"DE ESTADO CIVIL {_estado_civil_segun_genero(cli.estado_civil, mujer)}")
+        elif cli.representante_legal:
+            partes.append(
+                f"REPRESENTADA POR {cli.representante_legal.upper()}, CON "
+                f"{(cli.representante_tipo_documento or 'DNI').upper()} N° {cli.representante_numero_documento or ''}"
+            )
         partes.append(f'CON DOMICILIO EN {cli.direccion or "NO INDICADO"}')
         bloques.append(", ".join(partes))
     comprador_bloque = bloques[0] if len(bloques) == 1 else "; ".join(bloques[:-1]) + " Y " + bloques[-1]

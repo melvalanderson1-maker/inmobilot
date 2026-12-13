@@ -20,6 +20,9 @@
             <span class="res-datos">
               <strong>{{ nombre(c) }}</strong>
               <small>{{ documento(c) }}@if (c.telefono) { · {{ c.telefono }} }</small>
+              @if (c.tipo_persona === 'juridica' && c.representante_legal) {
+                <small>Rep. legal: {{ c.representante_legal }}</small>
+              }
             </span>
           </button>
         }

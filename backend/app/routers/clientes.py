@@ -98,6 +98,28 @@ def buscar_cliente_por_documento(
     return cliente
 
 
+@router.get("/asignables")
+def listar_asignables(
+    usuario: m.Usuario = Depends(require_permiso("editar_cliente")),
+    db: Session = Depends(get_db),
+):
+    """Usuarios a quienes se puede reasignar un cliente. Solo admin o gerencia."""
+    if usuario.rol.clave not in ("admin", "gerencia"):
+        raise HTTPException(status_code=403, detail="Solo admin o gerencia pueden reasignar clientes")
+    filas = (
+        db.query(m.Usuario.id, m.Usuario.nombre)
+        .join(m.Rol, m.Rol.id == m.Usuario.id_rol)
+        .filter(
+            m.Usuario.id_empresa == usuario.id_empresa,
+            m.Usuario.activo.is_(True),
+            m.Rol.clave.in_(["ejecutivo_ventas", "supervisor"]),
+        )
+        .order_by(m.Usuario.nombre)
+        .all()
+    )
+    return [{"id": i, "nombre": n} for i, n in filas]
+
+
 @router.get("/creadores")
 def listar_creadores(
     usuario: m.Usuario = Depends(require_permiso("ver_clientes")),
@@ -151,6 +173,7 @@ def listar_clientes(
                 | (m.Cliente.apellidos.ilike(texto))
                 | (m.Cliente.numero_documento.ilike(texto))
                 | (m.Cliente.razon_social.ilike(texto))
+                | (m.Cliente.representante_legal.ilike(texto))
                 | (m.Cliente.ruc.ilike(texto))
                 | (m.Cliente.telefono.ilike(texto))
             )
@@ -231,7 +254,7 @@ def crear_cliente(
         tipo_persona=payload.tipo_persona,
         tipo_documento=tipo,
         numero_documento=numero,
-        nombres=payload.nombres.strip(),
+        nombres=(payload.razon_social or payload.nombres).strip() if payload.tipo_persona == "juridica" else payload.nombres.strip(),
         apellidos=payload.apellidos.strip(),
         correo=payload.correo,
         telefono=payload.telefono.strip(),
@@ -308,6 +331,9 @@ def actualizar_cliente(
         if repetido:
             raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Ya existe otro cliente con ese documento")
         datos["numero_documento"] = numero
+
+    if cliente.tipo_persona == "juridica" and (datos.get("razon_social") or "").strip():
+        datos["nombres"] = datos["razon_social"].strip()
 
     # --- auditoría: lo que cambia en el cliente (antes de aplicar) ---
     cambios = aud.diferencias({c: getattr(cliente, c) for c in datos}, datos)

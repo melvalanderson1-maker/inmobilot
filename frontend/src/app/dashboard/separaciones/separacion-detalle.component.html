@@ -279,13 +279,16 @@
             <h2>Cliente</h2>
           </header>
           <div class="sd-person">
-            <span class="sd-avatar" aria-hidden="true">{{ (s.cliente?.nombres || '?').charAt(0) }}</span>
+            <span class="sd-avatar" aria-hidden="true">{{ (s.cliente?.razon_social || s.cliente?.nombres || '?').charAt(0) }}</span>
             <div class="sd-person-info">
-              <strong>{{ s.cliente?.nombres }} {{ s.cliente?.apellidos }}</strong>
+              <strong>{{ s.cliente?.tipo_persona === 'juridica' ? (s.cliente?.razon_social || s.cliente?.nombres) : (s.cliente?.nombres + ' ' + s.cliente?.apellidos) }}</strong>
               <span>
                 <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="11" r="2"/><path d="M14 10h4M14 14h4"/></svg>
-                {{ s.cliente?.numero_documento }}
+                {{ s.cliente?.tipo_persona === 'juridica' ? 'RUC ' : '' }}{{ s.cliente?.numero_documento }}
               </span>
+              @if (s.cliente?.tipo_persona === 'juridica' && s.cliente?.representante_legal) {
+                <span>Rep. legal: {{ s.cliente?.representante_legal }}</span>
+              }
               <span>
                 <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"/></svg>
                 {{ s.cliente?.telefono || 'Sin teléfono' }}

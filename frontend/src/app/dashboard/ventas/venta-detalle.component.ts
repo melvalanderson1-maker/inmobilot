@@ -78,7 +78,7 @@ export class VentaDetalleComponent implements OnInit, OnDestroy {
 
   etiquetaCandidata(c: Contrato): string {
     const titular = c.clientes?.[0];
-    const nombre = titular ? `${titular.nombres} ${titular.apellidos}` : 'Sin comprador';
+    const nombre = titular ? (titular.nombre || `${titular.nombres} ${titular.apellidos}`) : 'Sin comprador';
     return `Lote ${c.lote?.codigo ?? '—'} · ${nombre} · Venta n.º ${c.id_venta}`;
   }
   motivoDesistir = '';

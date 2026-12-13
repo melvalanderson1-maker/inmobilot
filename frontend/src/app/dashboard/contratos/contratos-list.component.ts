@@ -162,7 +162,7 @@ export class ContratosListComponent implements OnInit, OnDestroy {
         [
           c.numero_contrato,
           c.lote?.codigo,
-          ...(c.clientes ?? []).flatMap((cl) => [cl.nombres, cl.apellidos, cl.numero_documento]),
+          ...(c.clientes ?? []).flatMap((cl) => [cl.nombre, cl.nombres, cl.apellidos, cl.numero_documento, cl.representante_legal]),
           c.ejecutivo_nombre,
           c.separacion_ejecutivo_nombre,
           c.forma_pago === 'contado' ? 'contado minuta' : 'credito preparatorio',
@@ -860,7 +860,13 @@ export class ContratosListComponent implements OnInit, OnDestroy {
     return [...m.values()];
   }
   clienteTitular(contrato: Contrato): ContratoClienteInfo | undefined {
-    return contrato.clientes[0];
+    return contrato.clientes.find((c) => c.rol === 'titular') ?? contrato.clientes[0];
+  }
+
+  /** Razón social si es empresa; nombres y apellidos si es persona */
+  nombreCliente(cl?: ContratoClienteInfo | null): string {
+    if (!cl) return '—';
+    return (cl.nombre || `${cl.nombres ?? ''} ${cl.apellidos ?? ''}`).trim() || '—';
   }
 
   cerrarComprobante(): void {

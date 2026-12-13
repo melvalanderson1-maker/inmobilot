@@ -354,6 +354,9 @@ export interface ContratoLote {
 }
 
 export interface ContratoClienteInfo {
+  nombre?: string;
+  tipo_persona?: string;
+  representante_legal?: string | null;
   id_cliente: number;
   nombres: string;
   apellidos: string;
@@ -586,6 +589,10 @@ export interface SeparacionUpdate {
 }
 
 export interface SeparacionClienteInfo {
+  tipo_persona?: string;
+  razon_social?: string | null;
+  ruc?: string | null;
+  representante_legal?: string | null;
   id: number;
   numero_documento: string;
   nombres: string;
@@ -673,6 +680,9 @@ export interface VentaCreate {
 }
 
 export interface VentaClienteInfo {
+  nombre?: string;
+  tipo_persona?: string;
+  representante_legal?: string | null;
   id_cliente: number;
   nombres: string;
   apellidos: string;
@@ -796,6 +806,7 @@ export interface CobranzaFila {
   cliente_nombre: string;
   cliente_documento: string;
   cliente_telefono?: string;
+  cliente_representante?: string | null;
   precio_total: number;
   inicial_abonado: number;
   total_pagado: number;
@@ -813,6 +824,8 @@ export interface CobranzaFila {
 }
 
 export interface PagoComprador {
+  tipo_persona?: string;
+  representante_legal?: string | null;
   nombre: string;
   documento: string;
   rol?: string | null;

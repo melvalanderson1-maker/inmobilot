@@ -444,12 +444,22 @@ class ContratoLoteOut(ORMBase):
     ubicacion_lote: Optional[str] = None
 
 
+def _nombre_mostrar(c) -> str:
+    """Nombre para pantalla: razón social si es empresa; nombres y apellidos si es persona."""
+    if c.tipo_persona == "juridica":
+        return (c.razon_social or c.nombres or "").strip()
+    return f"{c.nombres} {c.apellidos}".strip()
+
+
 class ContratoClienteOut(ORMBase):
     id_cliente: int
     nombres: str
     apellidos: str
     numero_documento: str
     rol: RolClienteContratoEnum
+    nombre: str = ""
+    tipo_persona: str = "natural"
+    representante_legal: Optional[str] = None
 
 
 _ETIQ_UBICACION = {
@@ -555,6 +565,9 @@ class ContratoOut(ORMBase):
                     apellidos=cc.cliente.apellidos,
                     numero_documento=cc.cliente.numero_documento,
                     rol=cc.rol,
+                    nombre=_nombre_mostrar(cc.cliente),
+                    tipo_persona=cc.cliente.tipo_persona,
+                    representante_legal=cc.cliente.representante_legal,
                 )
                 for cc in contrato.clientes_rel
             ],
@@ -667,6 +680,8 @@ class PagoCompradorOut(BaseModel):
     rol: Optional[str] = None
     dni_frente_url: Optional[str] = None
     dni_reverso_url: Optional[str] = None
+    tipo_persona: str = "natural"
+    representante_legal: Optional[str] = None
 
 
 class PagoColaOut(BaseModel):
@@ -1002,6 +1017,10 @@ class SeparacionClienteOut(ORMBase):
     nombres: str
     apellidos: str
     telefono: Optional[str] = None
+    tipo_persona: str = "natural"
+    razon_social: Optional[str] = None
+    ruc: Optional[str] = None
+    representante_legal: Optional[str] = None
 
 
 class SeparacionLoteOut(ORMBase):
@@ -1112,6 +1131,9 @@ class VentaClienteOut(ORMBase):
     apellidos: str
     numero_documento: str
     rol: RolClienteContratoEnum
+    nombre: str = ""
+    tipo_persona: str = "natural"
+    representante_legal: Optional[str] = None
 
 
 class VentaLoteOut(ORMBase):
@@ -1201,6 +1223,9 @@ class VentaOut(ORMBase):
                 id_cliente=vc.id_cliente, nombres=vc.cliente.nombres,
                 apellidos=vc.cliente.apellidos, numero_documento=vc.cliente.numero_documento,
                 rol=vc.rol,
+                nombre=_nombre_mostrar(vc.cliente),
+                tipo_persona=vc.cliente.tipo_persona,
+                representante_legal=vc.cliente.representante_legal,
             )
             for vc in venta.clientes_rel
         ]
@@ -1276,6 +1301,7 @@ class CobranzaFilaOut(BaseModel):
     cliente_nombre: str
     cliente_documento: str
     cliente_telefono: Optional[str] = None
+    cliente_representante: Optional[str] = None
     precio_total: Decimal
     inicial_abonado: Decimal
     total_pagado: Decimal

@@ -72,7 +72,10 @@
         <div><span>Forma de pago</span><strong>{{ v.forma_pago === 'contado' ? 'Al contado' : 'Crédito directo' }}</strong></div>
         @for (c of v.clientes; track c.id_cliente) {
           @if (c.rol === 'titular') {
-            <div><span>Titular</span><strong>{{ c.nombres }} {{ c.apellidos }}</strong></div>
+            <div><span>Titular</span><strong>{{ c.nombre || (c.nombres + ' ' + c.apellidos) }}</strong></div>
+            @if (c.tipo_persona === 'juridica' && c.representante_legal) {
+              <div><span>Representante legal</span><strong>{{ c.representante_legal }}</strong></div>
+            }
           }
         }
         <div><span>Partida</span><strong>{{ v.lote?.partida_registral || '—' }}</strong></div>
@@ -626,10 +629,13 @@
           <ul class="vd-people">
             @for (c of v.clientes; track c.id_cliente) {
               <li class="vd-person">
-                <span class="vd-avatar" aria-hidden="true">{{ c.nombres.charAt(0) }}</span>
+                <span class="vd-avatar" aria-hidden="true">{{ (c.nombre || c.nombres || '?').charAt(0) }}</span>
                 <div class="vd-person-info">
-                  <strong>{{ c.nombres }} {{ c.apellidos }}</strong>
-                  <span>{{ c.numero_documento }}</span>
+                  <strong>{{ c.nombre || (c.nombres + ' ' + c.apellidos) }}</strong>
+                  <span>{{ c.tipo_persona === 'juridica' ? 'RUC ' : '' }}{{ c.numero_documento }}</span>
+                  @if (c.tipo_persona === 'juridica' && c.representante_legal) {
+                    <span>Rep. legal: {{ c.representante_legal }}</span>
+                  }
                 </div>
                 <span class="vd-tag" [class.is-main]="c.rol === 'titular'">{{ etiquetaRol(c.rol) }}</span>
                 @if (c.rol === 'titular' && puedeCambiarTitular()) {
@@ -788,7 +794,7 @@
       </div>
       <div class="vd-modal-body">
         @if (titularActual(); as t) {
-          <p class="vd-muted">Titular actual: <strong>{{ t.nombres }} {{ t.apellidos }}</strong> · {{ t.numero_documento }}</p>
+          <p class="vd-muted">Titular actual: <strong>{{ t.nombre || (t.nombres + ' ' + t.apellidos) }}</strong> · {{ t.numero_documento }}</p>
         }
 
         <div class="vd-field">
@@ -876,7 +882,7 @@
               <div class="vd-row"><dt>Forma de pago</dt><dd>{{ o.forma_pago === 'contado' ? 'Contado' : 'Crédito' }}</dd></div>
               <div class="vd-row"><dt>Avance</dt><dd>{{ etiquetaEstado(o.fase_documental ?? '') }}</dd></div>
               @for (cl of o.clientes; track cl.id_cliente) {
-                <div class="vd-row"><dt>{{ etiquetaRol(cl.rol) }}</dt><dd>{{ cl.nombres }} {{ cl.apellidos }} · {{ cl.numero_documento }}</dd></div>
+                <div class="vd-row"><dt>{{ etiquetaRol(cl.rol) }}</dt><dd>{{ cl.nombre || (cl.nombres + ' ' + cl.apellidos) }} · {{ cl.numero_documento }}</dd></div>
               }
             </dl>
             <p class="vd-muted">

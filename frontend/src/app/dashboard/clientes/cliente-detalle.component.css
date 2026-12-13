@@ -294,3 +294,36 @@
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
 }
+
+
+.rea-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  z-index: 1000;
+}
+.rea-modal {
+  background: #fff;
+  border-radius: 16px;
+  padding: 24px;
+  width: 100%;
+  max-width: 440px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.rea-modal h2 { margin: 0; font-size: 1.15rem; }
+.rea-sub { margin: 0; color: #5f6b66; font-size: 0.9rem; }
+.rea-field { display: flex; flex-direction: column; gap: 6px; font-size: 0.9rem; }
+.rea-field select,
+.rea-field textarea {
+  padding: 10px 12px;
+  border: 1px solid #d5dbd8;
+  border-radius: 10px;
+  font: inherit;
+}
+.rea-actions { display: flex; justify-content: flex-end; gap: 8px; }

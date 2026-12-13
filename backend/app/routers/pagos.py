@@ -115,7 +115,7 @@ def _concepto(p: m.Pago) -> str:
 def _comprador(cli, rol=None) -> s.PagoCompradorOut:
     """Nombre + documento + archivos DNI de un comprador (persona natural o jurídica)."""
     if cli.tipo_persona == "juridica":
-        nombre = cli.razon_social or ""
+        nombre = cli.razon_social or cli.nombres or ""
         documento = cli.ruc or ""
     else:
         nombre = f"{cli.nombres} {cli.apellidos}"
@@ -129,6 +129,8 @@ def _comprador(cli, rol=None) -> s.PagoCompradorOut:
         rol=rol_txt,
         dni_frente_url=cli.dni_frente_url,
         dni_reverso_url=cli.dni_reverso_url,
+        tipo_persona=cli.tipo_persona,
+        representante_legal=cli.representante_legal if cli.tipo_persona == "juridica" else None,
     )
 
 

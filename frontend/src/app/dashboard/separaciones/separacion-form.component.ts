@@ -393,9 +393,11 @@ export class SeparacionFormComponent implements OnInit {
           this.clienteNoEncontrado.set(true);
         }
       },
-      error: () => {
+      error: (err) => {
         this.buscandoCliente.set(false);
-        this.toastService.error('No se pudo buscar el cliente');
+        const mensaje = err?.error?.detail ?? 'No se pudo buscar el cliente';
+        this.error.set(mensaje);
+        this.toastService.error(mensaje);
       },
     });
   }

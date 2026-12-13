@@ -139,7 +139,7 @@ def resumen_cobranza(
             titular = c.clientes_rel[0].cliente
         if titular is None:
             continue
-        nombre = titular.razon_social if titular.tipo_persona == "juridica" else f"{titular.nombres} {titular.apellidos}"
+        nombre = (titular.razon_social or titular.nombres) if titular.tipo_persona == "juridica" else f"{titular.nombres} {titular.apellidos}"
         documento = titular.ruc if titular.tipo_persona == "juridica" else titular.numero_documento
 
         total_pagado = Decimal(str(pagado.get(c.id, 0)))
@@ -151,6 +151,7 @@ def resumen_cobranza(
             cliente_nombre=nombre or "",
             cliente_documento=documento or "",
             cliente_telefono=titular.telefono,
+            cliente_representante=titular.representante_legal if titular.tipo_persona == "juridica" else None,
             precio_total=c.precio_total,
             inicial_abonado=c.inicial_abonado or CERO,
             total_pagado=total_pagado,

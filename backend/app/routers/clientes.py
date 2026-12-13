@@ -98,6 +98,64 @@ def buscar_cliente_por_documento(
     return cliente
 
 
+@router.get("/paginado")
+def listar_clientes_paginado(
+    busqueda: Optional[str] = None,
+    tipo_persona: Optional[str] = None,
+    activo: Optional[bool] = None,
+    id_usuario: Optional[int] = None,
+    solo_mios: bool = False,
+    pagina: int = 1,
+    por_pagina: int = 20,
+    usuario: m.Usuario = Depends(require_permiso("ver_clientes")),
+    db: Session = Depends(get_db),
+):
+    query = db.query(m.Cliente).filter(m.Cliente.id_empresa == usuario.id_empresa)
+
+    if _solo_propios(usuario):
+        query = query.filter(_condicion_suyo(usuario))
+    elif solo_mios:
+        query = query.filter(m.Cliente.id_usuario_registro == usuario.id)
+    elif id_usuario:
+        query = query.filter(m.Cliente.id_usuario_registro == id_usuario)
+    if tipo_persona:
+        query = query.filter(m.Cliente.tipo_persona == tipo_persona)
+    if activo is not None:
+        query = query.filter(m.Cliente.activo == activo)
+    if busqueda:
+        for palabra in busqueda.strip().split():
+            texto = f"%{palabra}%"
+            query = query.filter(
+                or_(
+                    m.Cliente.nombres.ilike(texto),
+                    m.Cliente.apellidos.ilike(texto),
+                    m.Cliente.numero_documento.ilike(texto),
+                    m.Cliente.razon_social.ilike(texto),
+                    m.Cliente.ruc.ilike(texto),
+                    m.Cliente.telefono.ilike(texto),
+                    m.Cliente.representante_legal.ilike(texto),
+                )
+            )
+
+    total = query.count()
+    por_pagina = max(1, min(por_pagina, 100))
+    paginas = max(1, -(-total // por_pagina))
+    pagina = min(max(1, pagina), paginas)
+    filas = (
+        query.options(joinedload(m.Cliente.conyuge), joinedload(m.Cliente.registrador))
+        .order_by(m.Cliente.created_at.desc(), m.Cliente.id.desc())
+        .offset((pagina - 1) * por_pagina)
+        .limit(por_pagina)
+        .all()
+    )
+    return {
+        "items": [s.ClienteOut.model_validate(c).model_dump(mode="json") for c in filas],
+        "total": total,
+        "pagina": pagina,
+        "por_pagina": por_pagina,
+    }
+
+
 @router.get("/asignables")
 def listar_asignables(
     usuario: m.Usuario = Depends(require_permiso("editar_cliente")),

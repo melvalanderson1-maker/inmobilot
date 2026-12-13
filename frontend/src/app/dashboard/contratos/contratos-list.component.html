@@ -44,9 +44,9 @@
       </div>
     </div>
 
-    @if (!cargando() && contratos().length > 0) {
+    @if (!cargando() && totalProyecto() > 0) {
       <div class="buscador-meta">
-        <span class="contador" aria-live="polite">{{ contratosFiltrados().length }} de {{ contratos().length }} contratos</span>
+        <span class="contador" aria-live="polite">{{ total() }} de {{ totalProyecto() }} contratos</span>
         @if (hayFiltros) {
           <button type="button" class="btn-link" (click)="limpiarFiltros()">Limpiar filtros</button>
         }
@@ -76,7 +76,7 @@
   </section>
 
   <!-- ============ KPIs ============ -->
-  @if (!cargando() && contratos().length > 0) {
+  @if (!cargando() && totalProyecto() > 0) {
     <div class="kpis">
       <button type="button" class="kpi" [class.activo]="formaFiltro() === 'todas'" (click)="formaFiltro.set('todas')">
         <span class="kpi-label">Todos los contratos</span>
@@ -99,7 +99,7 @@
       <span class="spinner" aria-hidden="true"></span>
       <span>Cargando contratos...</span>
     </div>
-  } @else if (contratos().length === 0) {
+  } @else if (totalProyecto() === 0) {
     <div class="estado-vacio">
       <div class="vacio-icono" aria-hidden="true">
         <svg class="ico" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg>
@@ -108,7 +108,7 @@
       <button type="button" class="btn-primary" (click)="nuevaVenta()">Crear el primero</button>
     </div>
   } @else {
-    <div class="tabla-card">
+    <div class="tabla-card" [style.opacity]="refrescando() ? 0.55 : 1" [style.transition]="'opacity .15s'">
       <table class="tabla-contratos">
         <thead>
           <tr>
@@ -212,6 +212,16 @@
         </div>
       }
     </div>
+  }
+
+  @if (!cargando() && totalProyecto() > 0) {
+    <app-paginador
+      [pagina]="pagina()"
+      [porPagina]="porPagina()"
+      [total]="total()"
+      (cambiarPagina)="irAPagina($event)"
+      (cambiarTamano)="cambiarTamano($event)"
+    />
   }
 
   <!-- ============ DRAWER DE DETALLE ============ -->

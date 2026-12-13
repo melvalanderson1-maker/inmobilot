@@ -1,30 +1,49 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnDestroy, OnInit, computed, signal } from '@angular/core';
+import { Component, OnDestroy, OnInit, computed, effect, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
+import { Subscription } from 'rxjs';
 
 import { ApiService } from '../../core/services/api.service';
-import { CobranzaService } from '../../core/services/cobranza.service';
 import { SocketService } from '../../core/services/socket.service';
 import { CobranzaFila, Proyecto } from '../../core/models';
+import { Pagina, PaginadorComponent } from '../../shared/paginador/paginador.component';
 
 type FiltroCobranza = 'todos' | 'vencidos' | 'al_dia' | 'cancelados';
 type VistaCobranza = 'lista' | 'cards';
+
+interface KpisCobranza {
+  por_cobrar: number;
+  vencido: number;
+  con_atraso: number;
+  activos: number;
+}
+interface RespuestaCobranza extends Pagina<CobranzaFila> {
+  kpis: KpisCobranza;
+}
 
 const CLAVE_VISTA = 'cobranza_vista';
 
 @Component({
   selector: 'app-cobranza-list',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, PaginadorComponent],
   templateUrl: './cobranza-list.component.html',
   styleUrl: './cobranza-list.component.css',
 })
 export class CobranzaListComponent implements OnInit, OnDestroy {
   proyectos = signal<Proyecto[]>([]);
   idProyecto: number | null = null;
+
+  /** Solo la página actual */
   filas = signal<CobranzaFila[]>([]);
+  total = signal(0);
+  pagina = signal(1);
+  porPagina = signal(20);
+  kpis = signal<KpisCobranza>({ por_cobrar: 0, vencido: 0, con_atraso: 0, activos: 0 });
+
   cargando = signal(false);
+  refrescando = signal(false);
   filtro = signal<FiltroCobranza>('todos');
   busqueda = signal('');
 
@@ -38,34 +57,32 @@ export class CobranzaListComponent implements OnInit, OnDestroy {
     { valor: 'cancelados', etiqueta: 'Cancelados' },
   ];
 
-  filtradas = computed(() => {
-    const filtro = this.filtro();
-    const texto = this.busqueda().trim().toLowerCase();
-    return this.filas().filter((f) => {
-      if (filtro === 'vencidos' && f.cuotas_vencidas === 0) return false;
-      if (filtro === 'al_dia' && (f.cuotas_vencidas > 0 || f.estado === 'cancelado')) return false;
-      if (filtro === 'cancelados' && f.estado !== 'cancelado') return false;
-      if (texto) {
-        const base = `${f.numero_contrato} ${f.lote_codigo ?? ''} ${f.cliente_nombre} ${f.cliente_documento} ${f.cliente_telefono ?? ''} ${f.ejecutivo_nombre ?? ''}`.toLowerCase();
-        if (!base.includes(texto)) return false;
-      }
-      return true;
+  /** El servidor ya filtró: aquí solo está la página actual */
+  filtradas = computed(() => this.filas());
+
+  kpiPorCobrar = computed(() => Number(this.kpis().por_cobrar));
+  kpiVencido = computed(() => Number(this.kpis().vencido));
+  kpiConAtraso = computed(() => Number(this.kpis().con_atraso));
+  kpiActivos = computed(() => Number(this.kpis().activos));
+
+  private req?: Subscription;
+  private subSocket?: Subscription;
+  private timer: any;
+
+  /** Cualquier cambio de filtro o búsqueda recarga desde la página 1 (con espera de 300 ms) */
+  private readonly recargarAlFiltrar = effect(() => {
+    this.filtro();
+    this.busqueda();
+    untracked(() => {
+      clearTimeout(this.timer);
+      this.timer = setTimeout(() => {
+        this.pagina.set(1);
+        this.pedir(false);
+      }, 300);
     });
   });
 
-  kpiPorCobrar = computed(() =>
-    this.filas().filter((f) => f.estado !== 'cancelado').reduce((a, f) => a + Number(f.saldo_pendiente), 0)
-  );
-  kpiVencido = computed(() => this.filas().reduce((a, f) => a + Number(f.monto_vencido), 0));
-  kpiConAtraso = computed(() => this.filas().filter((f) => f.cuotas_vencidas > 0).length);
-  kpiActivos = computed(() => this.filas().filter((f) => f.estado !== 'cancelado').length);
-
-  constructor(
-    private api: ApiService,
-    private cobranzaService: CobranzaService,
-    private socket: SocketService,
-    private router: Router
-  ) {}
+  constructor(private api: ApiService, private socket: SocketService, private router: Router) {}
 
   ngOnInit(): void {
     this.api.get<Proyecto[]>('/proyectos').subscribe((proyectos) => {
@@ -77,7 +94,7 @@ export class CobranzaListComponent implements OnInit, OnDestroy {
     });
 
     this.socket.conectar();
-    this.socket.onEvento.subscribe((e) => {
+    this.subSocket = this.socket.onEvento.subscribe((e) => {
       if (['contrato:nuevo', 'contrato:pago_registrado', 'venta:actualizada'].includes(e.evento)) {
         this.cargar(true);
       }
@@ -85,18 +102,60 @@ export class CobranzaListComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    clearTimeout(this.timer);
+    this.req?.unsubscribe();
+    this.subSocket?.unsubscribe();
     this.socket.desconectar();
   }
 
+  /** Recarga. Si no es silenciosa, vuelve a la página 1 (cambio de proyecto) */
   cargar(silencioso = false): void {
     if (!this.idProyecto) return;
-    if (!silencioso) this.cargando.set(true);
-    this.cobranzaService.resumen(this.idProyecto).subscribe({
-      next: (res) => {
-        this.filas.set(res);
+    if (!silencioso) this.pagina.set(1);
+    this.pedir(silencioso);
+  }
+
+  irAPagina(n: number): void {
+    this.pagina.set(n);
+    this.pedir(false);
+  }
+
+  cambiarTamano(n: number): void {
+    this.porPagina.set(n);
+    this.pagina.set(1);
+    this.pedir(false);
+  }
+
+  private pedir(silencioso: boolean): void {
+    if (!this.idProyecto) return;
+    if (!silencioso) {
+      if (this.filas().length === 0) this.cargando.set(true);
+      else this.refrescando.set(true);
+    }
+
+    const params: Record<string, string | number> = {
+      id_proyecto: this.idProyecto,
+      filtro: this.filtro(),
+      pagina: this.pagina(),
+      por_pagina: this.porPagina(),
+    };
+    const q = this.busqueda().trim();
+    if (q) params['q'] = q;
+
+    this.req?.unsubscribe();
+    this.req = this.api.get<RespuestaCobranza>('/cobranza/paginado', params).subscribe({
+      next: (r) => {
+        this.filas.set(r.items);
+        this.total.set(r.total);
+        this.kpis.set(r.kpis);
+        if (r.pagina !== this.pagina()) this.pagina.set(r.pagina);
         this.cargando.set(false);
+        this.refrescando.set(false);
       },
-      error: () => this.cargando.set(false),
+      error: () => {
+        this.cargando.set(false);
+        this.refrescando.set(false);
+      },
     });
   }
 

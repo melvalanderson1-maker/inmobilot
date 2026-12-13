@@ -1,8 +1,9 @@
 import { CommonModule } from '@angular/common';
-import { Component, HostListener, OnDestroy, OnInit, computed, signal } from '@angular/core';
+import { Component, HostListener, OnDestroy, OnInit, computed, effect, signal, untracked } from '@angular/core';
 import { Subscription } from 'rxjs';
 import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import { FormsModule } from '@angular/forms';
+import { Pagina, PaginadorComponent } from '../../shared/paginador/paginador.component';
 
 import { ApiService } from '../../core/services/api.service';
 import { ContratoService } from '../../core/services/contrato.service';
@@ -29,6 +30,17 @@ import {
   Venta,
   DocumentoUbicacion,
 } from '../../core/models';
+
+interface FacetasContratos {
+  todas: number;
+  minuta: number;
+  preparatorio: number;
+  fases: Record<string, number>;
+  ejecutivos: { id: number; nombre: string; total: number }[];
+}
+interface RespuestaContratos extends Pagina<Contrato> {
+  facetas: FacetasContratos;
+}
 
 interface ResumenContrato {
   totalPagado: number;
@@ -70,7 +82,7 @@ interface FilaCrono {
 @Component({
   selector: 'app-contratos-list',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, PaginadorComponent],
   templateUrl: './contratos-list.component.html',
   styleUrl: './contratos-list.component.css',
 })
@@ -78,9 +90,34 @@ export class ContratosListComponent implements OnInit, OnDestroy {
   proyectos = signal<Proyecto[]>([]);
   idProyectoSeleccionado: number | null = null;
 
+  /** Solo la página actual */
   contratos = signal<Contrato[]>([]);
+  total = signal(0);
+  pagina = signal(1);
+  porPagina = signal(20);
+  refrescando = signal(false);
+  facetas = signal<FacetasContratos>({ todas: 0, minuta: 0, preparatorio: 0, fases: {}, ejecutivos: [] });
+  totalProyecto = computed(() => this.facetas().todas);
   lotesLibres = signal<Lote[]>([]);
   cargando = signal(false);
+
+  private reqContratos?: Subscription;
+  private timerFiltros: any;
+
+  /** Cualquier cambio de búsqueda o filtro recarga desde la página 1 (con espera de 300 ms) */
+  private readonly recargarAlFiltrar = effect(() => {
+    this.busqueda();
+    this.faseFiltro();
+    this.formaFiltro();
+    this.ejecutivoFiltro();
+    untracked(() => {
+      clearTimeout(this.timerFiltros);
+      this.timerFiltros = setTimeout(() => {
+        this.pagina.set(1);
+        this.pedirContratos(false);
+      }, 300);
+    });
+  });
 
     // ---- Filtro por fase documental ----
   faseFiltro = signal<string>('todas');
@@ -100,17 +137,8 @@ export class ContratosListComponent implements OnInit, OnDestroy {
   // ---- Filtro por ejecutivo (quién registró el contrato) ----
   ejecutivoFiltro = signal<number | 'todos'>('todos');
 
-  /** KPI: cuántos contratos registró cada ejecutivo (mayor a menor) */
-  ejecutivosKpi = computed(() => {
-    const mapa = new Map<number, { id: number; nombre: string; total: number }>();
-    for (const c of this.contratos()) {
-      if (!c.id_ejecutivo) continue;
-      const e = mapa.get(c.id_ejecutivo) ?? { id: c.id_ejecutivo, nombre: c.ejecutivo_nombre || 'Sin nombre', total: 0 };
-      e.total++;
-      mapa.set(c.id_ejecutivo, e);
-    }
-    return [...mapa.values()].sort((a, b) => b.total - a.total);
-  });
+  /** KPI por ejecutivo: lo calcula el servidor sobre todo el proyecto */
+  ejecutivosKpi = computed(() => this.facetas().ejecutivos);
 
   // ---- Búsqueda ----
   busqueda = signal('');
@@ -144,56 +172,19 @@ export class ContratosListComponent implements OnInit, OnDestroy {
     this.ejecutivoFiltro.set('todos');
   }
 
-  contratosFiltrados = computed(() => {
-    const f = this.faseFiltro();
-    const forma = this.formaFiltro();
-    const ej = this.ejecutivoFiltro();
-    const tokens = this.normalizar(this.busqueda()).split(/\s+/).filter(Boolean);
+  /** El servidor ya filtró: aquí solo está la página actual */
+  contratosFiltrados = computed(() => this.contratos());
 
-    return this.contratos().filter((c) => {
-      const pasa =
-        (f === 'todas' || c.fase_documental === f) &&
-        (forma === 'todas' || c.forma_pago === forma) &&
-        (ej === 'todos' || c.id_ejecutivo === ej);
-      if (!pasa) return false;
-      if (!tokens.length) return true;
+  kpis = computed(() => ({
+    total: this.facetas().todas,
+    minuta: this.facetas().minuta,
+    preparatorio: this.facetas().preparatorio,
+  }));
 
-      const base = this.normalizar(
-        [
-          c.numero_contrato,
-          c.lote?.codigo,
-          ...(c.clientes ?? []).flatMap((cl) => [cl.nombre, cl.nombres, cl.apellidos, cl.numero_documento, cl.representante_legal]),
-          c.ejecutivo_nombre,
-          c.separacion_ejecutivo_nombre,
-          c.forma_pago === 'contado' ? 'contado minuta' : 'credito preparatorio',
-          c.estado,
-          this.etiquetaFase(c.fase_documental),
-          c.precio_total,
-          c.fecha_contrato,
-          c.ubicacion_actual,
-        ].join(' ')
-      );
-      return tokens.every((t) => base.includes(t));
-    });
-  });
-
-  kpis = computed(() => {
-    const todos = this.contratos();
-    return {
-      total: todos.length,
-      minuta: todos.filter((c) => c.forma_pago === 'contado').length,
-      preparatorio: todos.filter((c) => c.forma_pago === 'credito').length,
-    };
-  });
-
-  conteoFases = computed(() => {
-    const m: Record<string, number> = { todas: this.contratos().length };
-    for (const c of this.contratos()) {
-      if (!c.fase_documental) continue; // sin venta: no pertenece a ninguna fase
-      m[c.fase_documental] = (m[c.fase_documental] ?? 0) + 1;
-    }
-    return m;
-  });
+  conteoFases = computed<Record<string, number>>(() => ({
+    todas: this.facetas().todas,
+    ...this.facetas().fases,
+  }));
 
   // ---- Drawer de detalle ----
   drawerAbierto = signal(false);
@@ -335,6 +326,8 @@ export class ContratosListComponent implements OnInit, OnDestroy {
   ngOnDestroy(): void {
     this.suscripcionSocket?.unsubscribe();
     clearTimeout(this.timerAmort);
+    clearTimeout(this.timerFiltros);
+    this.reqContratos?.unsubscribe();
     clearTimeout(this.timerCancel);
     this.socket.desconectar();
   }
@@ -345,26 +338,74 @@ export class ContratosListComponent implements OnInit, OnDestroy {
     this.cargarLotesLibres();
   }
 
+  /** Recarga la lista. Si no es silenciosa, vuelve a la página 1 (cambio de proyecto, contrato nuevo) */
   cargarContratos(silencioso = false): void {
     if (!this.idProyectoSeleccionado) return;
-    if (!silencioso) this.cargando.set(true);
-    this.contratoService.listar(this.idProyectoSeleccionado).subscribe({
-      next: (res) => {
-        this.contratos.set(res);
-        this.cargando.set(false);
+    if (!silencioso) this.pagina.set(1);
+    this.pedirContratos(silencioso);
+  }
 
+  irAPagina(n: number): void {
+    this.pagina.set(n);
+    this.pedirContratos(false);
+  }
+
+  cambiarTamano(n: number): void {
+    this.porPagina.set(n);
+    this.pagina.set(1);
+    this.pedirContratos(false);
+  }
+
+  private pedirContratos(silencioso: boolean): void {
+    if (!this.idProyectoSeleccionado) return;
+    if (!silencioso) {
+      if (this.contratos().length === 0) this.cargando.set(true);
+      else this.refrescando.set(true);
+    }
+
+    const params: Record<string, string | number> = {
+      id_proyecto: this.idProyectoSeleccionado,
+      pagina: this.pagina(),
+      por_pagina: this.porPagina(),
+      fase: this.faseFiltro(),
+      forma: this.formaFiltro(),
+    };
+    const q = this.busqueda().trim();
+    if (q) params['q'] = q;
+    const ej = this.ejecutivoFiltro();
+    if (ej !== 'todos') params['id_ejecutivo'] = ej;
+
+    this.reqContratos?.unsubscribe();
+    this.reqContratos = this.api.get<RespuestaContratos>('/contratos/paginado', params).subscribe({
+      next: (res) => {
+        this.contratos.set(res.items);
+        this.total.set(res.total);
+        this.facetas.set(res.facetas);
+        if (res.pagina !== this.pagina()) this.pagina.set(res.pagina);
+        this.cargando.set(false);
+        this.refrescando.set(false);
+
+        // Drawer abierto: se mantiene al día aunque el contrato no esté en esta página
         const abierto = this.contratoDrawer();
         if (abierto) {
-          const actualizado = res.find((c) => c.id === abierto.id);
+          const actualizado = res.items.find((c) => c.id === abierto.id);
           if (actualizado) this.contratoDrawer.set(actualizado);
+          else this.api.get<Contrato>(`/contratos/${abierto.id}`).subscribe((c) => this.contratoDrawer.set(c));
         }
+
+        // Venía desde otra pantalla pidiendo abrir un contrato concreto
         if (this.idAbrirPendiente) {
-          const buscado = res.find((c) => c.id === this.idAbrirPendiente);
+          const id = this.idAbrirPendiente;
           this.idAbrirPendiente = null;
+          const buscado = res.items.find((c) => c.id === id);
           if (buscado) this.abrirDrawer(buscado);
+          else this.api.get<Contrato>(`/contratos/${id}`).subscribe({ next: (c) => this.abrirDrawer(c) });
         }
       },
-      error: () => this.cargando.set(false),
+      error: () => {
+        this.cargando.set(false);
+        this.refrescando.set(false);
+      },
     });
   }
 

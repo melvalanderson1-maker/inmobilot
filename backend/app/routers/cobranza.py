@@ -1,7 +1,8 @@
 from decimal import Decimal, ROUND_HALF_UP
+from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import func, or_
+from sqlalchemy import case, exists, func, or_
 from sqlalchemy.orm import Session, joinedload, selectinload
 
 from app.core.database import get_db
@@ -170,6 +171,232 @@ def resumen_cobranza(
 
     filas.sort(key=lambda f: -f.dias_atraso)
     return filas
+
+
+# ------------------------------------------------------------- paginado --
+
+def _filas_cobranza(db: Session, contratos: list, hoy) -> list[s.CobranzaFilaOut]:
+    """Arma las filas de solo los contratos de la página (carga su cronograma, no el de todo el proyecto)."""
+    if not contratos:
+        return []
+    ids = [c.id for c in contratos]
+    pagado = dict(
+        db.query(m.Pago.id_contrato, func.sum(m.Pago.monto))
+        .filter(m.Pago.id_contrato.in_(ids), m.Pago.estado == "validado", m.Pago.tipo.notin_(["inicial", "contado"]))
+        .group_by(m.Pago.id_contrato)
+        .all()
+    )
+    ventas = dict(db.query(m.Venta.id_contrato, m.Venta.id).filter(m.Venta.id_contrato.in_(ids)).all())
+    amortizado = dict(
+        db.query(m.Pago.id_contrato, func.sum(m.Pago.monto))
+        .filter(m.Pago.id_contrato.in_(ids), m.Pago.estado == "validado", m.Pago.tipo == "amortizacion")
+        .group_by(m.Pago.id_contrato)
+        .all()
+    )
+    iniciales = dict(
+        db.query(m.Pago.id_contrato, func.sum(m.Pago.monto))
+        .filter(m.Pago.id_contrato.in_(ids), m.Pago.estado == "validado", m.Pago.tipo.in_(["inicial", "contado"]))
+        .group_by(m.Pago.id_contrato)
+        .all()
+    )
+
+    filas: list[s.CobranzaFilaOut] = []
+    for c in contratos:
+        cuotas = sorted((q for q in c.cronograma if q.requiere_pago), key=lambda q: q.numero_cuota)
+        pendientes = [q for q in cuotas if q.estado != m.EstadoCuotaEnum.pagada]
+        vencidas = [q for q in pendientes if q.fecha_pago_programada < hoy]
+        monto_vencido = sum((q.monto_cuota - (q.monto_pagado or CERO) for q in vencidas), CERO)
+        proxima = pendientes[0] if pendientes else None
+
+        titular = next((vc.cliente for vc in c.clientes_rel if vc.rol == m.RolClienteContratoEnum.titular), None)
+        if titular is None and c.clientes_rel:
+            titular = c.clientes_rel[0].cliente
+        nombre = documento = ""
+        telefono = representante = None
+        if titular is not None:
+            if titular.tipo_persona == "juridica":
+                nombre = titular.razon_social or titular.nombres or ""
+                documento = titular.ruc or ""
+                representante = titular.representante_legal
+            else:
+                nombre = f"{titular.nombres} {titular.apellidos}"
+                documento = titular.numero_documento or ""
+            telefono = titular.telefono
+
+        total_pagado = Decimal(str(pagado.get(c.id, 0)))
+        filas.append(s.CobranzaFilaOut(
+            id_contrato=c.id,
+            numero_contrato=c.numero_contrato,
+            id_venta=ventas.get(c.id),
+            lote_codigo=c.lote.codigo if c.lote else None,
+            cliente_nombre=nombre,
+            cliente_documento=documento,
+            cliente_telefono=telefono,
+            cliente_representante=representante,
+            precio_total=c.precio_total,
+            inicial_abonado=c.inicial_abonado or CERO,
+            total_pagado=total_pagado,
+            inicial_pagado=Decimal(str(iniciales.get(c.id, 0))),
+            ejecutivo_nombre=c.registrador.nombre if c.registrador else None,
+            saldo_pendiente=max(sum((q.monto_cuota for q in cuotas), CERO) + Decimal(str(amortizado.get(c.id, 0))) - total_pagado, CERO),
+            monto_vencido=monto_vencido,
+            cuotas_total=len(cuotas),
+            cuotas_pagadas=len(cuotas) - len(pendientes),
+            cuotas_vencidas=len(vencidas),
+            proxima_fecha=proxima.fecha_pago_programada if proxima else None,
+            proxima_monto=(proxima.monto_cuota - (proxima.monto_pagado or CERO)) if proxima else None,
+            dias_atraso=(hoy - vencidas[0].fecha_pago_programada).days if vencidas else 0,
+            estado=c.estado.value,
+        ))
+    return filas
+
+
+@router.get("/paginado")
+def resumen_cobranza_paginado(
+    id_proyecto: int,
+    filtro: str = "todos",
+    q: Optional[str] = None,
+    pagina: int = 1,
+    por_pagina: int = 20,
+    usuario: m.Usuario = Depends(require_permiso("ver_cobranza")),
+    db: Session = Depends(get_db),
+):
+    venta_svc.validar_acceso_proyecto(db, usuario, id_proyecto)
+    hoy = hoy_peru()
+    por_pagina = max(1, min(por_pagina, 100))
+    C = m.CronogramaPago
+
+    # Agregados en SQL: nada de cargar todos los cronogramas
+    venc = (
+        db.query(
+            C.id_contrato.label("id_contrato"),
+            func.count(C.id).label("n_venc"),
+            func.sum(C.monto_cuota - func.coalesce(C.monto_pagado, 0)).label("monto_venc"),
+            func.min(C.fecha_pago_programada).label("primera"),
+        )
+        .filter(C.requiere_pago.is_(True), C.estado != m.EstadoCuotaEnum.pagada, C.fecha_pago_programada < hoy)
+        .group_by(C.id_contrato)
+        .subquery()
+    )
+    cuotas_sum = (
+        db.query(C.id_contrato.label("id_contrato"), func.sum(C.monto_cuota).label("s"))
+        .filter(C.requiere_pago.is_(True))
+        .group_by(C.id_contrato)
+        .subquery()
+    )
+    pagado_sum = (
+        db.query(m.Pago.id_contrato.label("id_contrato"), func.sum(m.Pago.monto).label("s"))
+        .filter(m.Pago.estado == "validado", m.Pago.tipo.notin_(["inicial", "contado"]))
+        .group_by(m.Pago.id_contrato)
+        .subquery()
+    )
+    amort_sum = (
+        db.query(m.Pago.id_contrato.label("id_contrato"), func.sum(m.Pago.monto).label("s"))
+        .filter(m.Pago.estado == "validado", m.Pago.tipo == "amortizacion")
+        .group_by(m.Pago.id_contrato)
+        .subquery()
+    )
+
+    condiciones = [
+        m.Contrato.id_empresa == usuario.id_empresa,
+        m.Contrato.id_proyecto == id_proyecto,
+        m.Contrato.estado != m.EstadoContratoEnum.anulado,
+        or_(m.Contrato.forma_pago == m.FormaPagoEnum.credito, m.Contrato.saldo_financiado > 0),
+    ]
+    activo = m.Contrato.estado != m.EstadoContratoEnum.cancelado
+
+    # ---- KPIs de todo el proyecto ----
+    saldo = func.greatest(
+        func.coalesce(cuotas_sum.c.s, 0) + func.coalesce(amort_sum.c.s, 0) - func.coalesce(pagado_sum.c.s, 0), 0
+    )
+    k = (
+        db.query(
+            func.coalesce(func.sum(case((activo, saldo), else_=0)), 0),
+            func.coalesce(func.sum(venc.c.monto_venc), 0),
+            func.count(case((venc.c.n_venc > 0, 1))),
+            func.count(case((activo, 1))),
+        )
+        .select_from(m.Contrato)
+        .outerjoin(venc, venc.c.id_contrato == m.Contrato.id)
+        .outerjoin(cuotas_sum, cuotas_sum.c.id_contrato == m.Contrato.id)
+        .outerjoin(pagado_sum, pagado_sum.c.id_contrato == m.Contrato.id)
+        .outerjoin(amort_sum, amort_sum.c.id_contrato == m.Contrato.id)
+        .filter(*condiciones)
+        .one()
+    )
+
+    # ---- lista filtrada ----
+    lista = (
+        db.query(m.Contrato.id)
+        .join(m.Lote, m.Lote.id == m.Contrato.id_lote)
+        .outerjoin(m.Usuario, m.Usuario.id == m.Contrato.id_usuario_registro)
+        .outerjoin(venc, venc.c.id_contrato == m.Contrato.id)
+        .filter(*condiciones)
+    )
+    if filtro == "vencidos":
+        lista = lista.filter(venc.c.n_venc > 0)
+    elif filtro == "al_dia":
+        lista = lista.filter(venc.c.n_venc.is_(None), activo)
+    elif filtro == "cancelados":
+        lista = lista.filter(m.Contrato.estado == m.EstadoContratoEnum.cancelado)
+    for palabra in (q or "").split():
+        t = f"%{palabra}%"
+        cliente_ok = exists().where(
+            m.ContratoCliente.id_contrato == m.Contrato.id,
+            m.Cliente.id == m.ContratoCliente.id_cliente,
+            or_(
+                m.Cliente.nombres.ilike(t),
+                m.Cliente.apellidos.ilike(t),
+                m.Cliente.numero_documento.ilike(t),
+                m.Cliente.razon_social.ilike(t),
+                m.Cliente.ruc.ilike(t),
+                m.Cliente.telefono.ilike(t),
+                m.Cliente.representante_legal.ilike(t),
+            ),
+        )
+        lista = lista.filter(
+            or_(m.Contrato.numero_contrato.ilike(t), m.Lote.codigo.ilike(t), m.Usuario.nombre.ilike(t), cliente_ok)
+        )
+
+    total = lista.count()
+    paginas = max(1, -(-total // por_pagina))
+    pagina = min(max(1, pagina), paginas)
+    ids = [
+        r[0]
+        for r in lista.order_by(venc.c.primera.asc().nullslast(), m.Contrato.id.desc())
+        .offset((pagina - 1) * por_pagina)
+        .limit(por_pagina)
+        .all()
+    ]
+
+    contratos = []
+    if ids:
+        contratos = (
+            db.query(m.Contrato)
+            .options(
+                joinedload(m.Contrato.lote),
+                joinedload(m.Contrato.registrador),
+                selectinload(m.Contrato.clientes_rel).joinedload(m.ContratoCliente.cliente),
+                selectinload(m.Contrato.cronograma),
+            )
+            .filter(m.Contrato.id.in_(ids))
+            .all()
+        )
+        orden = {i: n for n, i in enumerate(ids)}
+        contratos.sort(key=lambda c: orden[c.id])
+
+    return {
+        "items": _filas_cobranza(db, contratos, hoy),
+        "total": total,
+        "pagina": pagina,
+        "por_pagina": por_pagina,
+        "kpis": {
+            "por_cobrar": k[0],
+            "vencido": k[1],
+            "con_atraso": k[2],
+            "activos": k[3],
+        },
+    }
 
 
 # ------------------------------------------------------ recálculo de cuotas --

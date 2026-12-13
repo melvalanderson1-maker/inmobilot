@@ -80,7 +80,7 @@
       <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
       <input
         type="text"
-        placeholder="Buscar por cliente, DNI, celular, lote o contrato"
+        placeholder="Buscar por cliente, representante, DNI, celular, lote o contrato"
         aria-label="Buscar contratos"
         [ngModel]="busqueda()"
         (ngModelChange)="busqueda.set($event)"
@@ -118,7 +118,7 @@
 
     @if (vista() === 'lista') {
       <!-- ================= VISTA LISTA ================= -->
-      <div class="cb-list" role="table" aria-label="Contratos a crédito">
+      <div class="cb-list" role="table" aria-label="Contratos a crédito" [style.opacity]="refrescando() ? 0.55 : 1" [style.transition]="'opacity .15s'">
         <div class="cb-lhead cb-cols" role="row">
           <span role="columnheader">Cliente</span>
           <span role="columnheader">Avance de pago</span>
@@ -138,6 +138,9 @@
               <div class="cb-who">
                 <strong>{{ f.cliente_nombre }}</strong>
                 <span>Doc. {{ f.cliente_documento }}</span>
+                @if (f.cliente_representante) {
+                  <span>Rep. legal: {{ f.cliente_representante }}</span>
+                }
                 <small>
                   {{ f.numero_contrato }} · Lote {{ f.lote_codigo ?? '—' }}
                   @if (f.ejecutivo_nombre) { · {{ f.ejecutivo_nombre }} }
@@ -218,7 +221,7 @@
       </div>
     } @else {
       <!-- ================= VISTA TARJETAS ================= -->
-      <div class="cb-grid">
+      <div class="cb-grid" [style.opacity]="refrescando() ? 0.55 : 1" [style.transition]="'opacity .15s'">
         @for (f of filtradas(); track f.id_contrato) {
           <article class="cb-item"
                    [attr.data-situacion]="f.estado === 'cancelado' ? 'cancelado' : (f.cuotas_vencidas > 0 ? 'atraso' : 'aldia')">
@@ -228,6 +231,9 @@
               <div class="cb-who">
                 <strong>{{ f.cliente_nombre }}</strong>
                 <span>Doc. {{ f.cliente_documento }}</span>
+                @if (f.cliente_representante) {
+                  <span>Rep. legal: {{ f.cliente_representante }}</span>
+                }
               </div>
               <span class="cb-chip" [attr.data-estado]="f.estado">{{ f.estado }}</span>
             </header>
@@ -324,6 +330,12 @@
       </div>
     }
 
-    <p class="cb-count">Mostrando {{ filtradas().length }} de {{ filas().length }} contratos</p>
+    <app-paginador
+      [pagina]="pagina()"
+      [porPagina]="porPagina()"
+      [total]="total()"
+      (cambiarPagina)="irAPagina($event)"
+      (cambiarTamano)="cambiarTamano($event)"
+    />
   }
 </div>

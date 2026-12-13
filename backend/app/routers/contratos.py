@@ -2,7 +2,10 @@ from datetime import date
 from dateutil.relativedelta import relativedelta
 from decimal import Decimal, ROUND_HALF_UP
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy.orm import Session, joinedload, selectinload
+from typing import Optional
+
+from sqlalchemy import String, case, cast, exists, func, literal, null, or_
+from sqlalchemy.orm import Session, aliased, joinedload, selectinload
 
 from app.core.database import get_db
 from app.deps import require_modulo, require_permiso, get_ids_proyectos_usuario
@@ -196,6 +199,179 @@ def listar_contratos(
             out.separacion_ejecutivo_nombre = ejec_sep.get(c.venta.id_separacion)
         salida.append(out)
     return salida
+
+
+def _fase_sql():
+    """Misma lógica que _fase_venta (schemas.py), pero calculada en la base de datos."""
+    V = m.Venta
+
+    def tiene(col):
+        return func.coalesce(col, "") != ""
+
+    def txt(valor: str):
+        return literal(valor, String)
+
+    return case(
+        (V.id.is_(None), null()),
+        (
+            V.estado.in_([m.EstadoVentaEnum.finalizada, m.EstadoVentaEnum.cancelada, m.EstadoVentaEnum.anulada]),
+            cast(V.estado, String),
+        ),
+        (tiene(V.titulo_url), txt("titulada")),
+        (or_(tiene(V.escritura_url), V.estado == m.EstadoVentaEnum.escriturada), txt("escriturada")),
+        (tiene(V.documento_firmado_url), txt("documento_firmado")),
+        (tiene(V.documento_generado_url), txt("documento_generado")),
+        else_=txt("iniciada"),
+    )
+
+
+@router.get("/paginado")
+def listar_contratos_paginado(
+    id_proyecto: int,
+    q: Optional[str] = None,
+    fase: str = "todas",
+    forma: str = "todas",
+    id_ejecutivo: Optional[int] = None,
+    pagina: int = 1,
+    por_pagina: int = 20,
+    usuario: m.Usuario = Depends(require_modulo("contratos")),
+    db: Session = Depends(get_db),
+):
+    _validar_acceso_proyecto(db, usuario, id_proyecto)
+    por_pagina = max(1, min(por_pagina, 100))
+    V = m.Venta
+    fase_sql = _fase_sql()
+
+    # ---- contadores del proyecto (no dependen de los filtros) ----
+    sub = (
+        db.query(
+            m.Contrato.id.label("id"),
+            m.Contrato.forma_pago.label("forma"),
+            m.Contrato.id_usuario_registro.label("ej"),
+            fase_sql.label("fase"),
+        )
+        .outerjoin(V, V.id_contrato == m.Contrato.id)
+        .filter(m.Contrato.id_empresa == usuario.id_empresa, m.Contrato.id_proyecto == id_proyecto)
+        .subquery()
+    )
+    todas = db.query(func.count()).select_from(sub).scalar() or 0
+    por_forma = {getattr(f, "value", f): n for f, n in db.query(sub.c.forma, func.count()).group_by(sub.c.forma).all()}
+    por_fase = {f: n for f, n in db.query(sub.c.fase, func.count()).group_by(sub.c.fase).all() if f}
+    ejecutivos = [
+        {"id": i, "nombre": nombre or "Sin nombre", "total": n}
+        for i, nombre, n in (
+            db.query(sub.c.ej, m.Usuario.nombre, func.count())
+            .join(m.Usuario, m.Usuario.id == sub.c.ej)
+            .group_by(sub.c.ej, m.Usuario.nombre)
+            .order_by(func.count().desc())
+            .all()
+        )
+    ]
+
+    # ---- consulta filtrada ----
+    Reg = aliased(m.Usuario)
+    Sep = aliased(m.Separacion)
+    SepEj = aliased(m.Usuario)
+    base = (
+        db.query(m.Contrato.id)
+        .join(m.Lote, m.Lote.id == m.Contrato.id_lote)
+        .outerjoin(V, V.id_contrato == m.Contrato.id)
+        .outerjoin(Reg, Reg.id == m.Contrato.id_usuario_registro)
+        .outerjoin(Sep, Sep.id == V.id_separacion)
+        .outerjoin(SepEj, SepEj.id == Sep.id_ejecutivo)
+        .filter(m.Contrato.id_empresa == usuario.id_empresa, m.Contrato.id_proyecto == id_proyecto)
+    )
+    if fase == "sin_venta":
+        base = base.filter(V.id.is_(None))
+    elif fase != "todas":
+        base = base.filter(fase_sql == fase)
+    if forma in ("contado", "credito"):
+        base = base.filter(m.Contrato.forma_pago == m.FormaPagoEnum(forma))
+    if id_ejecutivo:
+        base = base.filter(m.Contrato.id_usuario_registro == id_ejecutivo)
+    for palabra in (q or "").split():
+        t = f"%{palabra}%"
+        cliente_ok = exists().where(
+            m.ContratoCliente.id_contrato == m.Contrato.id,
+            m.Cliente.id == m.ContratoCliente.id_cliente,
+            or_(
+                m.Cliente.nombres.ilike(t),
+                m.Cliente.apellidos.ilike(t),
+                m.Cliente.numero_documento.ilike(t),
+                m.Cliente.razon_social.ilike(t),
+                m.Cliente.ruc.ilike(t),
+                m.Cliente.representante_legal.ilike(t),
+            ),
+        )
+        base = base.filter(
+            or_(
+                m.Contrato.numero_contrato.ilike(t),
+                m.Lote.codigo.ilike(t),
+                Reg.nombre.ilike(t),
+                SepEj.nombre.ilike(t),
+                cast(m.Contrato.estado, String).ilike(t),
+                cast(m.Contrato.precio_total, String).ilike(t),
+                cast(m.Contrato.fecha_contrato, String).ilike(t),
+                cliente_ok,
+            )
+        )
+
+    total = base.count()
+    paginas = max(1, -(-total // por_pagina))
+    pagina = min(max(1, pagina), paginas)
+    ids = [
+        r[0]
+        for r in base.order_by(m.Contrato.fecha_contrato.desc(), m.Contrato.id.desc())
+        .offset((pagina - 1) * por_pagina)
+        .limit(por_pagina)
+        .all()
+    ]
+
+    items = []
+    if ids:
+        contratos = (
+            db.query(m.Contrato)
+            .options(
+                joinedload(m.Contrato.lote),
+                joinedload(m.Contrato.registrador),
+                joinedload(m.Contrato.clientes_rel).joinedload(m.ContratoCliente.cliente),
+                selectinload(m.Contrato.venta).selectinload(m.Venta.ubicaciones),
+            )
+            .filter(m.Contrato.id.in_(ids))
+            .all()
+        )
+        orden = {i: n for n, i in enumerate(ids)}
+        contratos.sort(key=lambda c: orden[c.id])
+        ids_sep = {c.venta.id_separacion for c in contratos if c.venta and c.venta.id_separacion}
+        ejec_sep: dict = {}
+        if ids_sep:
+            ejec_sep = {
+                sp.id: sp.ejecutivo.nombre
+                for sp in db.query(m.Separacion)
+                .options(joinedload(m.Separacion.ejecutivo))
+                .filter(m.Separacion.id.in_(ids_sep))
+                .all()
+                if sp.ejecutivo
+            }
+        for c in contratos:
+            out = s.ContratoOut.desde_contrato(c)
+            if c.venta and c.venta.id_separacion:
+                out.separacion_ejecutivo_nombre = ejec_sep.get(c.venta.id_separacion)
+            items.append(out.model_dump(mode="json"))
+
+    return {
+        "items": items,
+        "total": total,
+        "pagina": pagina,
+        "por_pagina": por_pagina,
+        "facetas": {
+            "todas": todas,
+            "minuta": por_forma.get("contado", 0),
+            "preparatorio": por_forma.get("credito", 0),
+            "fases": por_fase,
+            "ejecutivos": ejecutivos,
+        },
+    }
 
 
 @router.get("/{id_contrato}", response_model=s.ContratoOut)

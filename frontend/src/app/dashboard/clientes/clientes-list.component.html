@@ -29,6 +29,7 @@
         aria-label="Buscar clientes"
         [(ngModel)]="busqueda"
         (keyup.enter)="cargar()"
+        (ngModelChange)="alEscribir()"
       />
     </label>
     <select class="filtro-select" aria-label="Tipo de cliente" [(ngModel)]="filtroTipo" (ngModelChange)="cargar()">
@@ -60,7 +61,7 @@
     </div>
   } @else {
     <!-- TABLA (escritorio) -->
-    <div class="tabla-card tabla-card-scroll vista-tabla">
+    <div class="tabla-card tabla-card-scroll vista-tabla" [style.opacity]="refrescando() ? 0.55 : 1" [style.transition]="'opacity .15s'">
       <table class="tabla-clientes">
         <thead>
           <tr>
@@ -97,7 +98,7 @@
     </div>
 
     <!-- TARJETAS (móvil) -->
-    <div class="vista-cards">
+    <div class="vista-cards" [style.opacity]="refrescando() ? 0.55 : 1" [style.transition]="'opacity .15s'">
       @for (c of clientes(); track c.id) {
         <div class="cliente-card" (click)="irADetalle(c)">
           <span class="avatar" aria-hidden="true">{{ nombreCompleto(c).charAt(0) }}</span>
@@ -116,6 +117,12 @@
       }
     </div>
 
-    <p class="conteo">{{ clientes().length }} {{ clientes().length === 1 ? 'cliente' : 'clientes' }}</p>
+    <app-paginador
+      [pagina]="pagina()"
+      [porPagina]="porPagina()"
+      [total]="total()"
+      (cambiarPagina)="irAPagina($event)"
+      (cambiarTamano)="cambiarTamano($event)"
+    />
   }
 </div>

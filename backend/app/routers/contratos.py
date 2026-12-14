@@ -7,6 +7,7 @@ from typing import Optional
 from sqlalchemy import String, case, cast, exists, func, literal, null, or_
 from sqlalchemy.orm import Session, aliased, joinedload, selectinload
 
+from app.core.busqueda import ramas_estado, ramas_numericas
 from app.core.database import get_db
 from app.deps import require_modulo, require_permiso, get_ids_proyectos_usuario
 from app.services import separacion_service as sep_svc
@@ -309,9 +310,8 @@ def listar_contratos_paginado(
                 m.Lote.codigo.ilike(t),
                 Reg.nombre.ilike(t),
                 SepEj.nombre.ilike(t),
-                cast(m.Contrato.estado, String).ilike(t),
-                cast(m.Contrato.precio_total, String).ilike(t),
-                cast(m.Contrato.fecha_contrato, String).ilike(t),
+                *ramas_estado(palabra, m.Contrato.estado, m.EstadoContratoEnum),
+                *ramas_numericas(palabra, m.Contrato.precio_total, m.Contrato.fecha_contrato),
                 cliente_ok,
             )
         )

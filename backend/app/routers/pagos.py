@@ -2,9 +2,10 @@ from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from decimal import Decimal
-from sqlalchemy import func, or_
+from sqlalchemy import String, and_, case, exists, func, literal_column, or_, union_all
 from sqlalchemy.orm import Session, joinedload, object_session, selectinload
 
+from app.core.busqueda import coincide, ramas_numericas, sin_tilde
 from app.core.database import get_db
 from app.deps import require_modulo, require_permiso
 from app.models import models as m
@@ -222,7 +223,7 @@ def _ultima_correccion(db: Session, entidad: str, ids, acciones: tuple, campos: 
     filas = q.order_by(m.Auditoria.created_at.asc(), m.Auditoria.id.asc()).all()
     return {i: n for i, n in filas}  # en orden ascendente, queda el último
 
-def _filas_separaciones(db: Session, usuario: m.Usuario, id_proyecto: int, estado: Optional[str]) -> list[s.PagoColaOut]:
+def _filas_separaciones(db: Session, usuario: m.Usuario, id_proyecto: int, estado: Optional[str], ids: Optional[list[int]] = None) -> list[s.PagoColaOut]:
     """Las separaciones también pasan por Caja y Facturación: se muestran en la misma cola."""
     mapa = {
         "pendiente_caja": "pendiente_caja", "pendiente_facturacion": "pendiente_facturacion",
@@ -242,7 +243,10 @@ def _filas_separaciones(db: Session, usuario: m.Usuario, id_proyecto: int, estad
     if usuario.rol.clave == "ejecutivo_ventas":
         q = q.filter(m.Separacion.id_ejecutivo == usuario.id)
     filas = []
-    sepes = q.order_by(m.Separacion.created_at.desc()).limit(300).all()
+    if ids is not None:
+        sepes = q.filter(m.Separacion.id.in_(ids)).all()
+    else:
+        sepes = q.order_by(m.Separacion.created_at.desc()).limit(300).all()
     nombres = _nombres_usuarios(db, [x.comprobantes[-1].emitido_por for x in sepes if x.comprobantes])
     correcciones = _ultima_correccion(
         db, "separacion", [x.id for x in sepes], ("corregir_comprobante", "editar_comprobante")
@@ -299,7 +303,7 @@ def _filas_separaciones(db: Session, usuario: m.Usuario, id_proyecto: int, estad
 
 
 
-def _filas_devoluciones(db: Session, usuario: m.Usuario, id_proyecto: int, estado: Optional[str]) -> list[s.PagoColaOut]:
+def _filas_devoluciones(db: Session, usuario: m.Usuario, id_proyecto: int, estado: Optional[str], ids: Optional[list[int]] = None) -> list[s.PagoColaOut]:
     """Las devoluciones de separación pasan por Caja (voucher) y Facturación (nota de crédito)."""
     mapa = {"pendiente_caja": "pendiente_caja", "pendiente_facturacion": "pendiente_facturacion", "completada": "validado"}
     q = (
@@ -320,7 +324,10 @@ def _filas_devoluciones(db: Session, usuario: m.Usuario, id_proyecto: int, estad
     if usuario.rol.clave == "ejecutivo_ventas":
         q = q.filter(m.Separacion.id_ejecutivo == usuario.id)
     filas = []
-    devs = q.order_by(m.Devolucion.created_at.desc()).limit(300).all()
+    if ids is not None:
+        devs = q.filter(m.Devolucion.id.in_(ids)).all()
+    else:
+        devs = q.order_by(m.Devolucion.created_at.desc()).limit(300).all()
     nombres = _nombres_usuarios(db, [d.ejecutado_por for d in devs] + [d.nota_credito_por for d in devs])
     corr_nota = _ultima_correccion(db, "devolucion", [d.id for d in devs], ("corregir_nota_credito",))
     corr_voucher = _ultima_correccion(db, "devolucion", [d.id for d in devs], ("corregir_voucher",))
@@ -409,6 +416,226 @@ def listar_pagos(
     filas.sort(key=lambda f: f.created_at.replace(tzinfo=None) if f.created_at else datetime.min, reverse=True)
     return filas
 
+
+
+# ------------------------------------------------------- cola paginada --
+
+TABS_COLA = {"todos", "pendiente_caja", "pendiente_facturacion", "validado", "rechazado", "anulado"}
+
+
+def _ramas_cliente(t: str) -> list:
+    return [
+        m.Cliente.nombres.ilike(t),
+        m.Cliente.apellidos.ilike(t),
+        m.Cliente.numero_documento.ilike(t),
+        m.Cliente.razon_social.ilike(t),
+        m.Cliente.ruc.ilike(t),
+    ]
+
+
+def _ramas_concepto(palabra: str) -> list:
+    """El concepto se calcula en Python; aquí se aproxima con el tipo de pago."""
+    p = sin_tilde(palabra)
+    if len(p) < 3:
+        return []
+    mapa = {
+        "inicial": m.Pago.tipo == "inicial",
+        "contado": m.Pago.tipo == "contado",
+        "cuota": m.Pago.tipo.in_(["cuota", "cuotas"]),
+        "amortizacion": m.Pago.tipo == "amortizacion",
+        "cancelacion": m.Pago.tipo == "cancelacion",
+    }
+    return [cond for nombre, cond in mapa.items() if nombre.startswith(p)]
+
+
+def _cola_union(db: Session, usuario: m.Usuario, id_proyecto: int, q: Optional[str]):
+    """UNION ALL liviano de las 3 colas: solo (origen, id, created_at, estado de la cola)."""
+    SepE = m.EstadoSeparacionEnum
+    tokens = (q or "").split()
+    solo_propias = usuario.rol.clave == "ejecutivo_ventas"
+    L = lambda txt: literal_column(f"'{txt}'", String)  # constante inline
+
+    # ---- pagos ----
+    qp = (
+        db.query(L("pago").label("origen"), m.Pago.id.label("id"),
+                 m.Pago.created_at.label("created_at"), m.Pago.estado.label("estado"))
+        .join(m.Contrato, m.Contrato.id == m.Pago.id_contrato)
+        .join(m.Lote, m.Lote.id == m.Contrato.id_lote)
+        .filter(m.Contrato.id_empresa == usuario.id_empresa, m.Contrato.id_proyecto == id_proyecto)
+    )
+    for palabra in tokens:
+        t = f"%{palabra}%"
+        cliente_ok = exists().where(
+            m.ContratoCliente.id_contrato == m.Contrato.id,
+            m.Cliente.id == m.ContratoCliente.id_cliente,
+            or_(*_ramas_cliente(t)),
+        )
+        qp = qp.filter(or_(
+            m.Contrato.numero_contrato.ilike(t),
+            m.Lote.codigo.ilike(t),
+            m.Pago.numero_operacion.ilike(t),
+            m.Pago.factura_numero.ilike(t),
+            cliente_ok,
+            *_ramas_concepto(palabra),
+            *ramas_numericas(palabra, m.Pago.monto, m.Pago.fecha_pago),
+        ))
+
+    # ---- separaciones ----
+    sin_comprobante = ~exists().where(m.ComprobantePago.id_separacion == m.Separacion.id)
+    est_sep = case(
+        (m.Separacion.estado == SepE.pendiente_caja, L("pendiente_caja")),
+        (m.Separacion.estado == SepE.pendiente_facturacion, L("pendiente_facturacion")),
+        (m.Separacion.estado == SepE.rechazada, L("rechazado")),
+        (m.Separacion.estado.in_([SepE.devuelta, SepE.anulada]), L("anulado")),
+        (and_(m.Separacion.estado == SepE.convertida, sin_comprobante), L("pendiente_facturacion")),
+        else_=L("validado"),
+    )
+    qs = (
+        db.query(L("separacion").label("origen"), m.Separacion.id.label("id"),
+                 m.Separacion.created_at.label("created_at"), est_sep.label("estado"))
+        .join(m.Lote, m.Lote.id == m.Separacion.id_lote)
+        .join(m.Cliente, m.Cliente.id == m.Separacion.id_cliente)
+        .filter(m.Separacion.id_empresa == usuario.id_empresa, m.Separacion.id_proyecto == id_proyecto)
+    )
+    if solo_propias:
+        qs = qs.filter(m.Separacion.id_ejecutivo == usuario.id)
+    for palabra in tokens:
+        t = f"%{palabra}%"
+        ramas = [
+            m.Lote.codigo.ilike(t),
+            m.Separacion.voucher_numero.ilike(t),
+            *_ramas_cliente(t),
+            *ramas_numericas(palabra, m.Separacion.importe, m.Separacion.fecha_inicio),
+        ]
+        num = palabra.lstrip("#")
+        if num.isdigit() and len(num) < 9:
+            ramas.append(m.Separacion.id == int(num))
+        if coincide(palabra, "separacion"):
+            ramas.append(m.Separacion.id.isnot(None))
+        qs = qs.filter(or_(*ramas))
+
+    # ---- devoluciones ----
+    est_dev = case(
+        (m.Devolucion.estado == "pendiente_caja", L("pendiente_caja")),
+        (m.Devolucion.estado == "pendiente_facturacion", L("pendiente_facturacion")),
+        else_=L("validado"),
+    )
+    qd = (
+        db.query(L("devolucion").label("origen"), m.Devolucion.id.label("id"),
+                 func.coalesce(m.Devolucion.created_at, func.now()).label("created_at"),
+                 est_dev.label("estado"))
+        .join(m.Separacion, m.Separacion.id == m.Devolucion.id_separacion)
+        .join(m.Lote, m.Lote.id == m.Separacion.id_lote)
+        .join(m.Cliente, m.Cliente.id == m.Separacion.id_cliente)
+        .filter(
+            m.Separacion.id_empresa == usuario.id_empresa,
+            m.Separacion.id_proyecto == id_proyecto,
+            m.Devolucion.estado.in_(["pendiente_caja", "pendiente_facturacion", "completada"]),
+        )
+    )
+    if solo_propias:
+        qd = qd.filter(m.Separacion.id_ejecutivo == usuario.id)
+    for palabra in tokens:
+        t = f"%{palabra}%"
+        ramas = [
+            m.Lote.codigo.ilike(t),
+            m.Devolucion.numero_operacion.ilike(t),
+            *_ramas_cliente(t),
+            *ramas_numericas(palabra, m.Devolucion.monto),
+        ]
+        num = palabra.lstrip("#")
+        if num.isdigit() and len(num) < 9:
+            ramas.append(m.Separacion.id == int(num))
+        if coincide(palabra, "devolucion") or coincide(palabra, "separacion"):
+            ramas.append(m.Devolucion.id.isnot(None))
+        qd = qd.filter(or_(*ramas))
+
+    return union_all(qp.statement, qs.statement, qd.statement).subquery("cola")
+
+
+def _filas_pagos_ids(db: Session, usuario: m.Usuario, ids: list[int]) -> list[s.PagoColaOut]:
+    if not ids:
+        return []
+    pagos = (
+        db.query(m.Pago)
+        .join(m.Contrato, m.Contrato.id == m.Pago.id_contrato)
+        .options(
+            joinedload(m.Pago.contrato).joinedload(m.Contrato.lote),
+            joinedload(m.Pago.contrato).selectinload(m.Contrato.clientes_rel).joinedload(m.ContratoCliente.cliente),
+            joinedload(m.Pago.cuota),
+            joinedload(m.Pago.registrador),
+            joinedload(m.Pago.validador),
+        )
+        .filter(m.Pago.id.in_(ids), m.Contrato.id_empresa == usuario.id_empresa)
+        .all()
+    )
+    ids_pagos = [p.id for p in pagos]
+    facturadores = _nombres_usuarios(db, [p.facturado_por for p in pagos])
+    correctores = _ultima_correccion(db, "pago", ids_pagos, ("corregir_comprobante",))
+    editores = _ultima_correccion(
+        db, "pago", ids_pagos, ("editar", "corregir_rechazo"),
+        ("monto", "fecha_pago", "metodo_pago", "numero_operacion", "observacion"),
+    )
+    editores_voucher = _ultima_correccion(
+        db, "pago", ids_pagos, ("editar", "corregir_rechazo"), ("comprobante_url",)
+    )
+    return [_a_fila(p, facturadores, correctores, editores, editores_voucher) for p in pagos]
+
+
+@router.get("/paginado")
+def listar_pagos_paginado(
+    id_proyecto: int,
+    tab: str = "todos",
+    q: Optional[str] = None,
+    pagina: int = 1,
+    por_pagina: int = 20,
+    usuario: m.Usuario = Depends(require_permiso("ver_pagos")),
+    db: Session = Depends(get_db),
+):
+    venta_svc.validar_acceso_proyecto(db, usuario, id_proyecto)
+    por_pagina = max(1, min(por_pagina, 100))
+    tab = tab if tab in TABS_COLA else "todos"
+
+    cola = _cola_union(db, usuario, id_proyecto, q)
+
+    # contadores de las pestañas (con la búsqueda aplicada, sin la pestaña)
+    conteo = {e: n for e, n in db.query(cola.c.estado, func.count()).group_by(cola.c.estado).all()}
+    conteo["todos"] = sum(conteo.values())
+
+    total = conteo.get(tab, 0)
+    paginas = max(1, -(-total // por_pagina))
+    pagina = min(max(1, pagina), paginas)
+
+    base = db.query(cola.c.origen, cola.c.id)
+    if tab != "todos":
+        base = base.filter(cola.c.estado == tab)
+    pares = (
+        base.order_by(cola.c.created_at.desc(), cola.c.id.desc())
+        .offset((pagina - 1) * por_pagina)
+        .limit(por_pagina)
+        .all()
+    )
+
+    ids: dict[str, list[int]] = {"pago": [], "separacion": [], "devolucion": []}
+    for origen, i in pares:
+        ids[origen].append(i)
+
+    filas = _filas_pagos_ids(db, usuario, ids["pago"])
+    if ids["separacion"]:
+        filas += _filas_separaciones(db, usuario, id_proyecto, None, ids["separacion"])
+    if ids["devolucion"]:
+        filas += _filas_devoluciones(db, usuario, id_proyecto, None, ids["devolucion"])
+
+    posicion = {(o, i): n for n, (o, i) in enumerate(pares)}
+    filas.sort(key=lambda f: posicion.get((f.origen or "pago", f.id), 0))
+
+    return {
+        "items": [f.model_dump(mode="json") for f in filas],
+        "total": total,
+        "pagina": pagina,
+        "por_pagina": por_pagina,
+        "conteo": conteo,
+    }
 
 # ----------------------------------------------------------------- editar --
 

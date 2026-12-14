@@ -90,7 +90,7 @@
       }
       <div class="sl-meta-end">
         <span class="sl-count" aria-live="polite">
-          {{ separacionesVista().length }} de {{ separaciones().length }} {{ separaciones().length === 1 ? 'separación' : 'separaciones' }}
+          {{ total() }} de {{ totalProyecto() }} {{ totalProyecto() === 1 ? 'separación' : 'separaciones' }}
         </span>
         @if (hayFiltros) {
           <button type="button" class="sl-link" (click)="limpiarFiltros()">Limpiar filtros</button>
@@ -134,7 +134,7 @@
     </div>
   } @else {
     <!-- ===================== TABLA (escritorio) ===================== -->
-    <section class="sl-card sl-table-card sl-view-table">
+      <section class="sl-card sl-table-card sl-view-table" [style.opacity]="refrescando() ? 0.55 : 1" [style.transition]="'opacity .15s'">
       <div class="sl-table-wrap">
         <table class="sl-table">
           <thead>
@@ -211,7 +211,7 @@
     </section>
 
     <!-- ===================== TARJETAS (móvil / tablet) ===================== -->
-    <div class="sl-view-cards">
+      <div class="sl-view-cards" [style.opacity]="refrescando() ? 0.55 : 1" [style.transition]="'opacity .15s'">
       @for (sep of separacionesVista(); track sep.id) {
         <article class="sl-item" tabindex="0" role="button" (click)="irADetalle(sep)" (keydown.enter)="irADetalle(sep)">
           <div class="sl-item-top">
@@ -252,5 +252,15 @@
         </article>
       }
     </div>
+  }
+
+  @if (!cargando() && total() > 0) {
+    <app-paginador
+      [pagina]="pagina()"
+      [porPagina]="porPagina()"
+      [total]="total()"
+      (cambiarPagina)="irAPagina($event)"
+      (cambiarTamano)="cambiarTamano($event)"
+    />
   }
 </div>

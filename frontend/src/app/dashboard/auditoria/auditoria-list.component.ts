@@ -1,8 +1,10 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, computed, signal } from '@angular/core';
+import { Component, OnDestroy, OnInit, computed, signal } from '@angular/core';
+import { Subscription } from 'rxjs';
 import { FormsModule } from '@angular/forms';
 
 import { ApiService } from '../../core/services/api.service';
+import { PaginadorComponent } from '../../shared/paginador/paginador.component';
 
 interface OpcionAud { valor: string; etiqueta: string }
 interface RegistroAud {
@@ -89,11 +91,11 @@ const FILTROS_VACIOS = { entidad: '', accion: '', id_usuario: '', id_entidad: ''
 @Component({
   selector: 'app-auditoria-list',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, PaginadorComponent],
   templateUrl: './auditoria-list.component.html',
   styleUrl: './auditoria-list.component.css',
 })
-export class AuditoriaListComponent implements OnInit {
+export class AuditoriaListComponent implements OnInit, OnDestroy {
   opciones = signal<OpcionesAud>({ usuarios: [], entidades: [], acciones: [] });
   registros = signal<RegistroAud[]>([]);
   total = signal(0);
@@ -102,9 +104,10 @@ export class AuditoriaListComponent implements OnInit {
   abierto = signal<number | null>(null);
   filtrosAbiertos = signal(false);
 
-  readonly porPagina = 50;
+  porPagina = signal(50);
+  private req?: Subscription;
   readonly esqueleto = [1, 2, 3, 4, 5, 6];
-  totalPaginas = computed(() => Math.max(1, Math.ceil(this.total() / this.porPagina)));
+  totalPaginas = computed(() => Math.max(1, Math.ceil(this.total() / this.porPagina())));
 
   filtros = { ...FILTROS_VACIOS };
 
@@ -123,18 +126,29 @@ export class AuditoriaListComponent implements OnInit {
     this.pagina.set(pagina);
     this.cargando.set(true);
     this.abierto.set(null);
-    const params: Record<string, string | number> = { pagina, por_pagina: this.porPagina };
+    const params: Record<string, string | number> = { pagina, por_pagina: this.porPagina() };
     for (const [k, v] of Object.entries(this.filtros)) {
       if (v !== '' && v !== null) params[k] = v as string;
     }
-    this.api.get<RespuestaAud>('/auditoria/buscar', params).subscribe({
+    this.req?.unsubscribe();
+    this.req = this.api.get<RespuestaAud>('/auditoria/buscar', params).subscribe({
       next: (r) => {
         this.registros.set(r.items);
         this.total.set(r.total);
+        if (r.pagina !== this.pagina()) this.pagina.set(r.pagina);
         this.cargando.set(false);
       },
       error: () => this.cargando.set(false),
     });
+  }
+
+  cambiarTamano(n: number): void {
+    this.porPagina.set(n);
+    this.buscar(1);
+  }
+
+  ngOnDestroy(): void {
+    this.req?.unsubscribe();
   }
 
   aplicar(): void {

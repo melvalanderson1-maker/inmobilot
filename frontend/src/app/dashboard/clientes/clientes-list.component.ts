@@ -53,6 +53,7 @@ export class ClientesListComponent implements OnInit, OnDestroy {
 
   /** Cambió un filtro: vuelve a la página 1 */
   cargar(): void {
+    clearTimeout(this.timer);
     this.pagina.set(1);
     this.pedir();
   }

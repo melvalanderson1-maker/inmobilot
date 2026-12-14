@@ -32,7 +32,7 @@
         [ngModel]="busqueda()"
         (ngModelChange)="busqueda.set($event)"
       />
-      <span class="total">{{ filtrados().length }} registros</span>
+      <span class="total">{{ total() }} registros</span>
     </div>
 
     @switch (tab()) {
@@ -58,7 +58,7 @@
     } @else if (filtrados().length === 0) {
       <div class="estado">No hay pagos en esta vista.</div>
     } @else {
-      <div class="tabla-scroll">
+      <div class="tabla-scroll" [style.opacity]="refrescando() ? 0.55 : 1" [style.transition]="'opacity .15s'">
         <table class="tabla">
           <thead>
             <tr>
@@ -287,6 +287,16 @@
         </table>
       </div>
     }
+
+    @if (!cargando() && total() > 0) {
+      <app-paginador
+        [pagina]="pagina()"
+        [porPagina]="porPagina()"
+        [total]="total()"
+        (cambiarPagina)="irAPagina($event)"
+        (cambiarTamano)="cambiarTamano($event)"
+      />
+    }
   </section>
 </div>
 
@@ -307,6 +317,8 @@
     </div>
   </div>
 }
+
+
 
 @if (pagoValidar()) {
   <div class="modal-overlay" (click)="pagoValidar.set(null)">

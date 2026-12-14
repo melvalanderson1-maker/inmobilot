@@ -5,9 +5,12 @@ from pydantic import BaseModel
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session, joinedload, selectinload
+from sqlalchemy import String, cast, func, or_
+from sqlalchemy.orm import Session, aliased, joinedload, selectinload
 
+from app.core.busqueda import ramas_estado, ramas_numericas
 from app.core.database import get_db
+from app.core.orden import orden_lote
 from app.deps import require_permiso
 from app.models import models as m
 from app.schemas import schemas as s
@@ -79,6 +82,125 @@ def listar_separaciones(
         query = query.filter(m.Separacion.id_ejecutivo == usuario.id)
 
     return [s.SeparacionOut.desde_separacion(x) for x in query.order_by(m.Separacion.created_at.desc()).all()]
+
+
+@router.get("/paginado")
+def listar_separaciones_paginado(
+    id_proyecto: int,
+    estado: Optional[E] = None,
+    q: Optional[str] = None,
+    id_ejecutivo: Optional[int] = None,
+    orden: str = "recientes",
+    direccion: str = "desc",
+    pagina: int = 1,
+    por_pagina: int = 20,
+    usuario: m.Usuario = Depends(require_permiso("ver_separaciones")),
+    db: Session = Depends(get_db),
+):
+    svc.validar_acceso_proyecto(db, usuario, id_proyecto)
+    svc.marcar_vencidas(db, usuario.id_empresa, id_proyecto)
+    por_pagina = max(1, min(por_pagina, 100))
+
+    # ---- condiciones base (no dependen de búsqueda ni ejecutivo) ----
+    condiciones = [
+        m.Separacion.id_empresa == usuario.id_empresa,
+        m.Separacion.id_proyecto == id_proyecto,
+    ]
+    if usuario.rol.clave == "ejecutivo_ventas":
+        condiciones.append(m.Separacion.id_ejecutivo == usuario.id)
+    if estado:
+        condiciones.append(m.Separacion.estado == estado)
+
+    # ---- facetas: total y separaciones por ejecutivo ----
+    todas = db.query(func.count(m.Separacion.id)).filter(*condiciones).scalar() or 0
+    ejecutivos = [
+        {"id": i, "nombre": nombre or "Sin nombre", "total": n}
+        for i, nombre, n in (
+            db.query(m.Separacion.id_ejecutivo, m.Usuario.nombre, func.count(m.Separacion.id))
+            .join(m.Usuario, m.Usuario.id == m.Separacion.id_ejecutivo)
+            .filter(*condiciones)
+            .group_by(m.Separacion.id_ejecutivo, m.Usuario.nombre)
+            .order_by(func.count(m.Separacion.id).desc())
+            .all()
+        )
+    ]
+
+    # ---- consulta filtrada ----
+    Ej = aliased(m.Usuario)
+    base = (
+        db.query(m.Separacion.id)
+        .join(m.Lote, m.Lote.id == m.Separacion.id_lote)
+        .join(m.Cliente, m.Cliente.id == m.Separacion.id_cliente)
+        .join(Ej, Ej.id == m.Separacion.id_ejecutivo)
+        .filter(*condiciones)
+    )
+    if id_ejecutivo:
+        base = base.filter(m.Separacion.id_ejecutivo == id_ejecutivo)
+    for palabra in (q or "").split():
+        t = f"%{palabra}%"
+        base = base.filter(
+            or_(
+                m.Lote.codigo.ilike(t),
+                m.Cliente.nombres.ilike(t),
+                m.Cliente.apellidos.ilike(t),
+                m.Cliente.numero_documento.ilike(t),
+                m.Cliente.razon_social.ilike(t),
+                m.Cliente.ruc.ilike(t),
+                Ej.nombre.ilike(t),
+                m.Separacion.motivo_rechazo.ilike(t),
+                *ramas_estado(palabra, m.Separacion.estado, E),
+                *ramas_numericas(palabra, m.Separacion.importe, m.Separacion.fecha_vencimiento),
+            )
+        )
+    total = base.count()
+    paginas = max(1, -(-total // por_pagina))
+    pagina = min(max(1, pagina), paginas)
+
+    # ---- orden en SQL ----
+    columnas = {
+        "lote": orden_lote(m.Lote.codigo),
+        "cliente": [func.lower(func.concat(m.Cliente.apellidos, " ", m.Cliente.nombres))],
+        "importe": [m.Separacion.importe],
+        "vencimiento": [m.Separacion.fecha_vencimiento],
+        "estado": [cast(m.Separacion.estado, String)],
+    }
+    cols = columnas.get(orden)
+    if cols:
+        base = base.order_by(
+            *[c.asc() if direccion == "asc" else c.desc() for c in cols],
+            m.Separacion.id.desc(),
+        )
+    else:
+        base = base.order_by(m.Separacion.created_at.desc(), m.Separacion.id.desc())
+
+    ids = [r[0] for r in base.offset((pagina - 1) * por_pagina).limit(por_pagina).all()]
+
+    items = []
+    if ids:
+        filas = (
+            db.query(m.Separacion)
+            .options(
+                joinedload(m.Separacion.cliente),
+                joinedload(m.Separacion.lote),
+                joinedload(m.Separacion.ejecutivo),
+                joinedload(m.Separacion.validador),
+                selectinload(m.Separacion.comprobantes),
+                selectinload(m.Separacion.devoluciones),
+            )
+            .filter(m.Separacion.id.in_(ids))
+            .all()
+        )
+        posicion = {i: n for n, i in enumerate(ids)}
+        filas.sort(key=lambda x: posicion[x.id])
+        items = [s.SeparacionOut.desde_separacion(x).model_dump(mode="json") for x in filas]
+
+    return {
+        "items": items,
+        "total": total,
+        "pagina": pagina,
+        "por_pagina": por_pagina,
+        "facetas": {"todas": todas, "ejecutivos": ejecutivos},
+    }
 
 
 @router.get("/{id_separacion}", response_model=s.SeparacionOut)

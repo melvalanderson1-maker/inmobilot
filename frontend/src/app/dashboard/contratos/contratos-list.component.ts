@@ -103,6 +103,9 @@ export class ContratosListComponent implements OnInit, OnDestroy {
 
   private reqContratos?: Subscription;
   private timerFiltros: any;
+  private timerSilencioso: any;
+  private ultimaCarga = 0;
+  private efectoInicial = true;
 
   /** Cualquier cambio de búsqueda o filtro recarga desde la página 1 (con espera de 300 ms) */
   private readonly recargarAlFiltrar = effect(() => {
@@ -111,6 +114,10 @@ export class ContratosListComponent implements OnInit, OnDestroy {
     this.formaFiltro();
     this.ejecutivoFiltro();
     untracked(() => {
+      if (this.efectoInicial) {
+        this.efectoInicial = false;
+        return;
+      }
       clearTimeout(this.timerFiltros);
       this.timerFiltros = setTimeout(() => {
         this.pagina.set(1);
@@ -291,7 +298,9 @@ export class ContratosListComponent implements OnInit, OnDestroy {
     this.socket.conectar();
     this.suscripcionSocket = this.socket.onEvento.subscribe((evento) => {
 
-      if (evento.evento === 'socket:conectado') this.cargarContratos(true);
+      if (evento.evento === 'socket:conectado' && this.ultimaCarga > 0 && Date.now() - this.ultimaCarga > 3000) {
+        this.cargarContratos(true);
+      }
       // Caja valida, rechaza o registra un pago: refresca el drawer y la lista al instante
       if (evento.evento === 'pago:actualizado') {
         const idContrato = (evento.data as any)?.id_contrato;
@@ -325,6 +334,7 @@ export class ContratosListComponent implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.suscripcionSocket?.unsubscribe();
+    clearTimeout(this.timerSilencioso);
     clearTimeout(this.timerAmort);
     clearTimeout(this.timerFiltros);
     this.reqContratos?.unsubscribe();
@@ -341,9 +351,16 @@ export class ContratosListComponent implements OnInit, OnDestroy {
   /** Recarga la lista. Si no es silenciosa, vuelve a la página 1 (cambio de proyecto, contrato nuevo) */
   cargarContratos(silencioso = false): void {
     if (!this.idProyectoSeleccionado) return;
-    if (!silencioso) this.pagina.set(1);
-    this.pedirContratos(silencioso);
+    if (silencioso) {
+      // Junta ráfagas de eventos del socket en una sola petición
+      clearTimeout(this.timerSilencioso);
+      this.timerSilencioso = setTimeout(() => this.pedirContratos(true), 250);
+      return;
+    }
+    this.pagina.set(1);
+    this.pedirContratos(false);
   }
+
 
   irAPagina(n: number): void {
     this.pagina.set(n);
@@ -378,6 +395,7 @@ export class ContratosListComponent implements OnInit, OnDestroy {
     this.reqContratos?.unsubscribe();
     this.reqContratos = this.api.get<RespuestaContratos>('/contratos/paginado', params).subscribe({
       next: (res) => {
+        this.ultimaCarga = Date.now();
         this.contratos.set(res.items);
         this.total.set(res.total);
         this.facetas.set(res.facetas);

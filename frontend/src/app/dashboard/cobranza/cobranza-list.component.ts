@@ -68,12 +68,18 @@ export class CobranzaListComponent implements OnInit, OnDestroy {
   private req?: Subscription;
   private subSocket?: Subscription;
   private timer: any;
+  private timerSocket: any;
+  private efectoInicial = true;
 
   /** Cualquier cambio de filtro o búsqueda recarga desde la página 1 (con espera de 300 ms) */
   private readonly recargarAlFiltrar = effect(() => {
     this.filtro();
     this.busqueda();
     untracked(() => {
+      if (this.efectoInicial) {
+        this.efectoInicial = false;
+        return;
+      }
       clearTimeout(this.timer);
       this.timer = setTimeout(() => {
         this.pagina.set(1);
@@ -96,13 +102,15 @@ export class CobranzaListComponent implements OnInit, OnDestroy {
     this.socket.conectar();
     this.subSocket = this.socket.onEvento.subscribe((e) => {
       if (['contrato:nuevo', 'contrato:pago_registrado', 'venta:actualizada'].includes(e.evento)) {
-        this.cargar(true);
+        clearTimeout(this.timerSocket);
+        this.timerSocket = setTimeout(() => this.cargar(true), 250);
       }
     });
   }
 
   ngOnDestroy(): void {
     clearTimeout(this.timer);
+    clearTimeout(this.timerSocket);
     this.req?.unsubscribe();
     this.subSocket?.unsubscribe();
     this.socket.desconectar();

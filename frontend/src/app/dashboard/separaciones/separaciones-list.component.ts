@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, ElementRef, HostListener, OnDestroy, OnInit, ViewChild, computed, signal } from '@angular/core';
+import { Component, ElementRef, HostListener, OnDestroy, OnInit, ViewChild, computed, effect, signal, untracked } from '@angular/core';
 import { Subscription } from 'rxjs';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
@@ -7,94 +7,96 @@ import { Router } from '@angular/router';
 import { ApiService } from '../../core/services/api.service';
 import { AuthService } from '../../core/services/auth.service';
 import { SocketService } from '../../core/services/socket.service';
-import { SeparacionService } from '../../core/services/separacion.service';
 import { EstadoSeparacion, Proyecto, Separacion } from '../../core/models';
+import { Pagina, PaginadorComponent } from '../../shared/paginador/paginador.component';
+
+interface FacetasSeparaciones {
+  todas: number;
+  ejecutivos: { id: number; nombre: string; total: number }[];
+}
+interface RespuestaSeparaciones extends Pagina<Separacion> {
+  facetas: FacetasSeparaciones;
+}
+type CampoOrden = 'lote' | 'cliente' | 'importe' | 'vencimiento' | 'estado';
 
 @Component({
   selector: 'app-separaciones-list',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, PaginadorComponent],
   templateUrl: './separaciones-list.component.html',
   styleUrl: './separaciones-list.component.css',
 })
 export class SeparacionesListComponent implements OnInit, OnDestroy {
   proyectos = signal<Proyecto[]>([]);
+
+  /** Solo la página actual */
   separaciones = signal<Separacion[]>([]);
+  total = signal(0);
+  pagina = signal(1);
+  porPagina = signal(20);
+  facetas = signal<FacetasSeparaciones>({ todas: 0, ejecutivos: [] });
   cargando = signal(false);
-    private suscripcionSocket?: Subscription;
+  refrescando = signal(false);
 
-  // ---- Filtro por ejecutivo (quién generó la separación) ----
+  totalProyecto = computed(() => this.facetas().todas);
+
+  // ---- Filtro por ejecutivo (quién generó la separación): el servidor cuenta ----
   ejecutivoFiltro = signal<number | 'todos'>('todos');
-
-  /** KPI: cuántas separaciones generó cada ejecutivo (mayor a menor) */
-  ejecutivosKpi = computed(() => {
-    const mapa = new Map<number, { id: number; nombre: string; total: number }>();
-    for (const s of this.separaciones()) {
-      const e = mapa.get(s.id_ejecutivo) ?? { id: s.id_ejecutivo, nombre: s.ejecutivo_nombre || 'Sin nombre', total: 0 };
-      e.total++;
-      mapa.set(s.id_ejecutivo, e);
-    }
-    return [...mapa.values()].sort((a, b) => b.total - a.total);
-  });
+  ejecutivosKpi = computed(() => this.facetas().ejecutivos);
 
   // ---- Búsqueda y orden ----
   busqueda = signal('');
-  orden = signal<{ campo: 'lote' | 'cliente' | 'importe' | 'vencimiento' | 'estado'; dir: 'asc' | 'desc' } | null>(null);
+  orden = signal<{ campo: CampoOrden; dir: 'asc' | 'desc' } | null>(null);
+
+  /** El servidor ya filtró y ordenó: aquí solo está la página actual */
+  separacionesVista = computed(() => this.separaciones());
 
   @ViewChild('buscador') buscador?: ElementRef<HTMLInputElement>;
 
-  /** Quita tildes y mayúsculas para buscar sin complicaciones */
-  private normalizar(t: unknown): string {
-    return String(t ?? '')
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
-      .toLowerCase()
-      .trim();
-  }
+  idProyectoSeleccionado: number | null = null;
+  filtroEstado: 'todos' | EstadoSeparacion = 'todos';
 
-  separacionesVista = computed(() => {
-    const ej = this.ejecutivoFiltro();
-    const tokens = this.normalizar(this.busqueda()).split(/\s+/).filter(Boolean);
-    let lista = this.separaciones().filter((s) => ej === 'todos' || s.id_ejecutivo === ej);
+  readonly estados: { valor: EstadoSeparacion; etiqueta: string }[] = [
+    { valor: 'pendiente_caja', etiqueta: 'Pendiente Caja' },
+    { valor: 'pendiente_facturacion', etiqueta: 'Pendiente Facturación' },
+    { valor: 'vigente', etiqueta: 'Vigente' },
+    { valor: 'vencida', etiqueta: 'Vencida' },
+    { valor: 'convertida', etiqueta: 'Convertida' },
+    { valor: 'devolucion_pendiente', etiqueta: 'Devolución pendiente' },
+    { valor: 'devuelta', etiqueta: 'Devuelta' },
+    { valor: 'rechazada', etiqueta: 'Rechazada' },
+    { valor: 'anulada', etiqueta: 'Anulada' },
+  ];
 
-    if (tokens.length) {
-      lista = lista.filter((s) => {
-        const base = this.normalizar(
-          [
-            s.lote?.codigo,
-            this.nombreCliente(s),
-            this.docCliente(s),
-            s.ejecutivo_nombre,
-            this.etiquetaEstado(s.estado),
-            s.importe,
-            s.fecha_vencimiento,
-            s.motivo_rechazo,
-          ].join(' ')
-        );
-        return tokens.every((t) => base.includes(t));
-      });
-    }
+  private req?: Subscription;
+  private suscripcionSocket?: Subscription;
+  private timerFiltros: any;
+  private timerSocket: any;
+  private efectoInicial = true;
+  private ultimaBusqueda = '';
 
-    const o = this.orden();
-    if (o) {
-      const dir = o.dir === 'asc' ? 1 : -1;
-      const valor = (s: Separacion): string | number => {
-        switch (o.campo) {
-          case 'lote': return this.normalizar(s.lote?.codigo);
-          case 'cliente': return this.normalizar(this.nombreCliente(s));
-          case 'importe': return Number(s.importe);
-          case 'vencimiento': return String(s.fecha_vencimiento);
-          default: return this.normalizar(this.etiquetaEstado(s.estado));
-        }
-      };
-      lista = [...lista].sort((a, b) => {
-        const x = valor(a);
-        const y = valor(b);
-        const r = typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), 'es', { numeric: true });
-        return r * dir;
-      });
-    }
-    return lista;
+  /**
+   * Cambio de búsqueda, ejecutivo u orden: recarga desde la página 1.
+   * Escribir espera 300 ms; un clic (ejecutivo u orden) pide al instante.
+   */
+  private readonly recargarAlFiltrar = effect(() => {
+    const b = this.busqueda();
+    this.ejecutivoFiltro();
+    this.orden();
+    untracked(() => {
+      if (this.efectoInicial) {
+        this.efectoInicial = false;
+        this.ultimaBusqueda = b;
+        return;
+      }
+      clearTimeout(this.timerFiltros);
+      const espera = b !== this.ultimaBusqueda ? 300 : 0;
+      this.ultimaBusqueda = b;
+      this.timerFiltros = setTimeout(() => {
+        this.pagina.set(1);
+        this.pedir(false);
+      }, espera);
+    });
   });
 
   get hayFiltros(): boolean {
@@ -112,26 +114,10 @@ export class SeparacionesListComponent implements OnInit, OnDestroy {
     }
   }
 
-  idProyectoSeleccionado: number | null = null;
-  filtroEstado: 'todos' | EstadoSeparacion = 'todos';
-
-  readonly estados: { valor: EstadoSeparacion; etiqueta: string }[] = [
-    { valor: 'pendiente_caja', etiqueta: 'Pendiente Caja' },
-    { valor: 'pendiente_facturacion', etiqueta: 'Pendiente Facturación' },
-    { valor: 'vigente', etiqueta: 'Vigente' },
-    { valor: 'vencida', etiqueta: 'Vencida' },
-    { valor: 'convertida', etiqueta: 'Convertida' },
-    { valor: 'devolucion_pendiente', etiqueta: 'Devolución pendiente' },
-    { valor: 'devuelta', etiqueta: 'Devuelta' },
-    { valor: 'rechazada', etiqueta: 'Rechazada' },
-    { valor: 'anulada', etiqueta: 'Anulada' },
-  ];
-
   constructor(
     private api: ApiService,
     public auth: AuthService,
     private socket: SocketService,
-    private separacionService: SeparacionService,
     private router: Router
   ) {}
 
@@ -140,7 +126,7 @@ export class SeparacionesListComponent implements OnInit, OnDestroy {
       this.proyectos.set(proyectos);
       if (proyectos.length > 0) {
         this.idProyectoSeleccionado = proyectos[0].id;
-        this.cargarSeparaciones();
+        this.pedir(false);
       }
     });
 
@@ -148,35 +134,61 @@ export class SeparacionesListComponent implements OnInit, OnDestroy {
     this.suscripcionSocket = this.socket.onEvento.subscribe((evento) => {
       if (evento.evento === 'separacion:actualizada') {
         const data = evento.data as { id_proyecto?: number };
-        if (Number(data?.id_proyecto) === Number(this.idProyectoSeleccionado)) this.cargarSeparaciones(true);
+        if (Number(data?.id_proyecto) === Number(this.idProyectoSeleccionado)) this.recargarSilencioso();
       }
       // Respaldo: la notificación privada llega aunque tu token no tenga el proyecto en la sala
       if (evento.evento === 'notificacion:nueva') {
         const n = evento.data as { tipo?: string };
-        if (String(n?.tipo ?? '').startsWith('separacion_')) this.cargarSeparaciones(true);
+        if (String(n?.tipo ?? '').startsWith('separacion_')) this.recargarSilencioso();
       }
     });
   }
 
   ngOnDestroy(): void {
+    clearTimeout(this.timerFiltros);
+    clearTimeout(this.timerSocket);
+    this.req?.unsubscribe();
     this.suscripcionSocket?.unsubscribe();
     this.socket.desconectar();
   }
 
+  /** Junta ráfagas de eventos del socket en una sola petición */
+  private recargarSilencioso(): void {
+    clearTimeout(this.timerSocket);
+    this.timerSocket = setTimeout(() => this.pedir(true), 250);
+  }
+
   cambiarProyecto(): void {
-    this.cargarSeparaciones();
+    this.pagina.set(1);
+    this.pedir(false);
   }
 
   cambiarFiltro(): void {
-    this.cargarSeparaciones();
+    this.pagina.set(1);
+    this.pedir(false);
   }
 
-  /** Limpia búsqueda, ejecutivo y estado, y recarga. */
+  irAPagina(n: number): void {
+    this.pagina.set(n);
+    this.pedir(false);
+  }
+
+  cambiarTamano(n: number): void {
+    this.porPagina.set(n);
+    this.pagina.set(1);
+    this.pedir(false);
+  }
+
+  /** Limpia búsqueda, ejecutivo y estado, y recarga una sola vez. */
   limpiarFiltros(): void {
+    const cambianSignals = !!this.busqueda() || this.ejecutivoFiltro() !== 'todos';
     this.busqueda.set('');
     this.ejecutivoFiltro.set('todos');
     this.filtroEstado = 'todos';
-    this.cargarSeparaciones();
+    if (!cambianSignals) {
+      this.pagina.set(1);
+      this.pedir(false);
+    }
   }
 
   limpiarBusqueda(): void {
@@ -184,16 +196,41 @@ export class SeparacionesListComponent implements OnInit, OnDestroy {
     this.buscador?.nativeElement.focus();
   }
 
-  cargarSeparaciones(silencioso = false): void {
+  private pedir(silencioso: boolean): void {
     if (!this.idProyectoSeleccionado) return;
-    if (!silencioso) this.cargando.set(true);
-    const estado = this.filtroEstado === 'todos' ? undefined : this.filtroEstado;
-    this.separacionService.listar(Number(this.idProyectoSeleccionado), estado).subscribe({
+    if (!silencioso) {
+      if (this.separaciones().length === 0) this.cargando.set(true);
+      else this.refrescando.set(true);
+    }
+
+    const o = this.orden();
+    const params: Record<string, string | number> = {
+      id_proyecto: Number(this.idProyectoSeleccionado),
+      pagina: this.pagina(),
+      por_pagina: this.porPagina(),
+      orden: o?.campo ?? 'recientes',
+      direccion: o?.dir ?? 'desc',
+    };
+    if (this.filtroEstado !== 'todos') params['estado'] = this.filtroEstado;
+    const q = this.busqueda().trim();
+    if (q) params['q'] = q;
+    const ej = this.ejecutivoFiltro();
+    if (ej !== 'todos') params['id_ejecutivo'] = ej;
+
+    this.req?.unsubscribe();
+    this.req = this.api.get<RespuestaSeparaciones>('/separaciones/paginado', params).subscribe({
       next: (res) => {
-        this.separaciones.set(res);
+        this.separaciones.set(res.items);
+        this.total.set(res.total);
+        this.facetas.set(res.facetas);
+        if (res.pagina !== this.pagina()) this.pagina.set(res.pagina);
         this.cargando.set(false);
+        this.refrescando.set(false);
       },
-      error: () => this.cargando.set(false),
+      error: () => {
+        this.cargando.set(false);
+        this.refrescando.set(false);
+      },
     });
   }
 
@@ -230,7 +267,7 @@ export class SeparacionesListComponent implements OnInit, OnDestroy {
     return (sep.cliente?.nombres ?? '?').trim().charAt(0).toUpperCase() || '?';
   }
 
-  ordenarPor(campo: 'lote' | 'cliente' | 'importe' | 'vencimiento' | 'estado'): void {
+  ordenarPor(campo: CampoOrden): void {
     const o = this.orden();
     if (!o || o.campo !== campo) this.orden.set({ campo, dir: 'asc' });
     else if (o.dir === 'asc') this.orden.set({ campo, dir: 'desc' });

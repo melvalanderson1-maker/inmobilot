@@ -1,11 +1,12 @@
 import { CommonModule } from '@angular/common';
-import { Component, HostListener, OnDestroy, OnInit, computed, signal } from '@angular/core';
+import { Component, HostListener, OnDestroy, OnInit, computed, effect, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Observable, Subscription } from 'rxjs';
 
 import { ApiService } from '../../core/services/api.service';
 import { AuthService } from '../../core/services/auth.service';
 import { PagoService } from '../../core/services/pago.service';
+import { PaginadorComponent } from '../../shared/paginador/paginador.component';
 import { SocketService } from '../../core/services/socket.service';
 import { ToastService } from '../../core/services/toast.service';
 import { PagoCola, Proyecto } from '../../core/models';
@@ -16,14 +17,20 @@ type TabPago = 'todos' | 'pendiente_caja' | 'pendiente_facturacion' | 'validado'
 @Component({
   selector: 'app-pagos-list',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, PaginadorComponent],
   templateUrl: './pagos-list.component.html',
   styleUrl: './pagos-list.component.css',
 })
 export class PagosListComponent implements OnInit, OnDestroy {
   proyectos = signal<Proyecto[]>([]);
   idProyecto: number | null = null;
+  /** Solo la página actual */
   pagos = signal<PagoCola[]>([]);
+  total = signal(0);
+  pagina = signal(1);
+  porPagina = signal(20);
+  refrescando = signal(false);
+  conteo = signal<Record<string, number>>({ todos: 0 });
   cargando = signal(false);
   procesando = signal(false);
   tab = signal<TabPago>('todos');
@@ -61,22 +68,31 @@ export class PagosListComponent implements OnInit, OnDestroy {
     { valor: 'todos', etiqueta: 'Todos' },
   ];
 
-  conteo = computed(() => {
-    const c: Record<string, number> = { todos: this.pagos().length };
-    for (const p of this.pagos()) c[p.estado] = (c[p.estado] ?? 0) + 1;
-    return c;
-  });
+  /** El servidor ya filtró por pestaña y búsqueda: aquí solo está la página actual */
+  filtrados = computed(() => this.pagos());
 
-  filtrados = computed(() => {
-    const tab = this.tab();
-    const texto = this.busqueda().trim().toLowerCase();
-    return this.pagos().filter((p) => {
-      if (tab !== 'todos' && p.estado !== tab) return false;
-      if (texto) {
-        const base = `${p.numero_contrato} ${p.lote_codigo ?? ''} ${p.cliente_nombre} ${p.cliente_documento} ${p.numero_operacion ?? ''} ${p.concepto ?? ''}`.toLowerCase();
-        if (!base.includes(texto)) return false;
+  private req?: Subscription;
+  private timerFiltros: any;
+  private efectoInicial = true;
+  private ultimaBusqueda = '';
+
+  /** Cambio de pestaña o búsqueda: recarga desde la página 1. Escribir espera 300 ms; el clic en pestaña es inmediato. */
+  private readonly recargarAlFiltrar = effect(() => {
+    const b = this.busqueda();
+    this.tab();
+    untracked(() => {
+      if (this.efectoInicial) {
+        this.efectoInicial = false;
+        this.ultimaBusqueda = b;
+        return;
       }
-      return true;
+      clearTimeout(this.timerFiltros);
+      const espera = b !== this.ultimaBusqueda ? 300 : 0;
+      this.ultimaBusqueda = b;
+      this.timerFiltros = setTimeout(() => {
+        this.pagina.set(1);
+        this.pedir(false);
+      }, espera);
     });
   });
 
@@ -148,18 +164,57 @@ export class PagosListComponent implements OnInit, OnDestroy {
   ngOnDestroy(): void {
     if (this.temporizador) clearTimeout(this.temporizador);
     this.sub?.unsubscribe();
+    clearTimeout(this.timerFiltros);
+    this.req?.unsubscribe();
   }
 
+  /** Recarga. Si no es silenciosa, vuelve a la página 1 (cambio de proyecto). */
   cargar(silencioso = false): void {
     if (!this.idProyecto) return;
-    if (!silencioso) this.cargando.set(true);
-    this.pagoService.listar(this.idProyecto).subscribe({
+    if (!silencioso) this.pagina.set(1);
+    this.pedir(silencioso);
+  }
+
+  irAPagina(n: number): void {
+    this.pagina.set(n);
+    this.pedir(false);
+  }
+
+  cambiarTamano(n: number): void {
+    this.porPagina.set(n);
+    this.pagina.set(1);
+    this.pedir(false);
+  }
+
+  private pedir(silencioso: boolean): void {
+    if (!this.idProyecto) return;
+    if (!silencioso) {
+      if (this.pagos().length === 0) this.cargando.set(true);
+      else this.refrescando.set(true);
+    }
+
+    const params: Record<string, string | number> = {
+      id_proyecto: this.idProyecto,
+      tab: this.tab(),
+      pagina: this.pagina(),
+      por_pagina: this.porPagina(),
+    };
+    const q = this.busqueda().trim();
+    if (q) params['q'] = q;
+
+    this.req?.unsubscribe();
+    this.req = this.pagoService.paginado(params).subscribe({
       next: (res) => {
-        this.pagos.set(res);
+        this.pagos.set(res.items);
+        this.total.set(res.total);
+        this.conteo.set(res.conteo);
+        if (res.pagina !== this.pagina()) this.pagina.set(res.pagina);
         this.cargando.set(false);
+        this.refrescando.set(false);
       },
       error: (err) => {
         this.cargando.set(false);
+        this.refrescando.set(false);
         console.error('Error al cargar pagos', err);
         this.toastService.error(err?.error?.detail ?? 'No se pudieron cargar los pagos');
       },

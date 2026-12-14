@@ -1,6 +1,11 @@
 import { Injectable } from '@angular/core';
 import { ApiService } from './api.service';
 import { Pago, PagoCola, PagoComprobanteIn } from '../models';
+import { Pagina } from '../../shared/paginador/paginador.component';
+
+export interface RespuestaPagos extends Pagina<PagoCola> {
+  conteo: Record<string, number>;
+}
 
 @Injectable({ providedIn: 'root' })
 export class PagoService {
@@ -8,6 +13,10 @@ export class PagoService {
 
   listar(idProyecto: number) {
     return this.api.get<PagoCola[]>('/pagos', { id_proyecto: idProyecto });
+  }
+
+  paginado(params: Record<string, string | number>) {
+    return this.api.get<RespuestaPagos>('/pagos/paginado', params);
   }
 
   validar(id: number) {

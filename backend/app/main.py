@@ -9,7 +9,7 @@ from app.sockets import socket_app
 
 
 from app.routers import auth, public, proyectos, lotes, leads, contratos, notificaciones, usuarios, uploads, config_publico, setup, clientes, separaciones, proformas, ventas, empresa_config, cobranza, pagos, auditoria
-from app.routers import push
+from app.routers import push, permisos
 
 DOCS_HABILITADOS = settings.ENV != "production"
 
@@ -78,6 +78,7 @@ app.include_router(empresa_config.router)
 app.include_router(auditoria.router)
 
 app.include_router(push.router)
+app.include_router(permisos.router)
 
 STATIC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
 

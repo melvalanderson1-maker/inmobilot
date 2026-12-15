@@ -929,8 +929,8 @@ async def subir_comprobante_pago(
 # notificado (socket + push, mismo mecanismo que validar/rechazar) y refrescado en vivo.
 
 def _exigir_rol(usuario: m.Usuario, roles: tuple, area: str) -> None:
-    if usuario.rol.clave not in roles:
-        raise HTTPException(status_code=403, detail=f"Solo {area} puede hacer esta corrección")
+    """Ya no filtra por rol: cada endpoint exige su permiso (facturar_pago o validar_pago) con require_permiso."""
+    return None
 
 
 def _avisar_correccion(

@@ -4,6 +4,7 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.security import decode_access_token
+from app.core.permisos import acciones_efectivas
 from app.models import models as m
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/login")
@@ -98,45 +99,21 @@ def get_ids_proyectos_usuario(db: Session, usuario: m.Usuario) -> list[int] | No
     return [f[0] for f in filas]
 
 
-# Permisos por ACCIÓN (más finos que require_modulo).
-# "admin" siempre puede todo.
-_EJECUTIVOS = {"admin", "gerencia", "supervisor", "ejecutivo_ventas"}
-
-PERMISOS_ACCION: dict[str, set[str]] = {
-    "ver_separaciones": _EJECUTIVOS | {"caja", "facturacion", "contabilidad"},
-    "crear_separacion": _EJECUTIVOS,
-    "editar_separacion": _EJECUTIVOS,
-    "validar_voucher": {"admin", "caja"},
-    "emitir_comprobante": {"admin", "facturacion"},
-    "generar_contrato": {"admin", "facturacion", "ejecutivo_ventas"},
-    "solicitar_devolucion": _EJECUTIVOS,
-    "aprobar_devolucion": {"admin", "gerencia"},
-    "convertir_separacion": _EJECUTIVOS,
-    "liberar_lote": {"admin", "gerencia", "supervisor"},
-    "ver_clientes": _EJECUTIVOS | {"contabilidad"},
-    "editar_cliente": _EJECUTIVOS,
-    "crear_venta": _EJECUTIVOS,
-    "ver_ventas": _EJECUTIVOS | {"contabilidad", "legal", "cobranza"},
-    "ver_cobranza": {"admin", "gerencia", "supervisor", "contabilidad", "cobranza"},
-    "gestionar_cobranza": {"admin", "gerencia", "cobranza"},
-    "registrar_pago": {"admin", "gerencia", "supervisor", "cobranza", "contabilidad"},
-    "validar_pago": {"admin", "caja"},
-    "facturar_pago": {"admin", "facturacion"},
-    "ver_pagos": {"admin", "gerencia", "supervisor", "contabilidad", "cobranza", "caja", "facturacion"},
-    "aprobar_autorizacion": {"admin", "gerencia"},
-    "gestionar_rrpp": {"admin", "gerencia", "legal"},
-    "ver_auditoria": {"admin", "gerencia"},
-}
-
 def require_permiso(accion: str):
-    """Factory de dependencia: exige que el rol del usuario pueda ejecutar la acción."""
+    """Exige que el usuario pueda ejecutar la acción: permisos de su rol más las excepciones
+    que el administrador le dio. El rol admin siempre puede. Si la acción no existe en el
+    catálogo, se deniega a todos los demás."""
 
-    def _checker(usuario: m.Usuario = Depends(get_current_user)) -> m.Usuario:
-        permitidos = PERMISOS_ACCION.get(accion, set())
-        if usuario.rol.clave not in permitidos:
+    def _checker(
+        usuario: m.Usuario = Depends(get_current_user),
+        db: Session = Depends(get_db),
+    ) -> m.Usuario:
+        if usuario.rol.clave == "admin":
+            return usuario
+        if accion not in acciones_efectivas(db, usuario):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail=f"Tu rol no puede realizar la acción '{accion}'",
+                detail=f"No tienes permiso para la acción '{accion}'",
             )
         return usuario
 

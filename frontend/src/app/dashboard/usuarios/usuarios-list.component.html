@@ -206,6 +206,55 @@
             }
           </div>
 
+
+          @if (catalogo().length > 0) {
+            <div class="campo">
+              <label>Permisos</label>
+              @if (!editando()) {
+                <small class="firma-ayuda">Guarda el usuario primero; luego edítalo para asignar permisos.</small>
+              } @else if (esAdminEditado()) {
+                <small class="firma-ayuda">El rol admin tiene acceso total y no se puede restringir.</small>
+              } @else if (cargandoPermisos()) {
+                <small class="firma-ayuda">Cargando permisos...</small>
+              } @else {
+                <div class="permisos-lista">
+                  @for (mod of catalogo(); track mod.clave) {
+                    <div class="permiso-modulo" [class.activo]="moduloActivo(mod)">
+                      <label class="permiso-ver">
+                        <input type="checkbox" [checked]="moduloActivo(mod)" (change)="alternarModulo(mod)" />
+                        {{ mod.nombre }}
+                      </label>
+                      @if (mod.acciones.length > 0) {
+                        <div class="permiso-acciones">
+                          @for (a of mod.acciones; track a.clave) {
+                            <label class="permiso-accion" [class.deshabilitada]="!moduloActivo(mod)">
+                              <input
+                                type="checkbox"
+                                [checked]="accionesSeleccionadas.has(a.clave)"
+                                [disabled]="!moduloActivo(mod)"
+                                (change)="alternarAccion(a)"
+                              />
+                              {{ a.nombre }}
+                            </label>
+                          }
+                        </div>
+                      }
+                    </div>
+                  }
+                </div>
+                <div class="permisos-footer">
+                  <button type="button" class="btn-primary" (click)="guardarPermisos()" [disabled]="guardandoPermisos()">
+                    {{ guardandoPermisos() ? 'Guardando...' : 'Guardar permisos' }}
+                  </button>
+                  @if (permisosOk()) {
+                    <span class="permisos-ok">Permisos guardados</span>
+                  }
+                </div>
+                <small class="firma-ayuda">El módulo muestra la sección en el menú. Las acciones controlan lo que puede hacer dentro (consultar, crear, validar, etc.).</small>
+              }
+            </div>
+          }
+          
           <div class="campo">
             <label>Proyectos asignados</label>
             <div class="proyectos-grid">

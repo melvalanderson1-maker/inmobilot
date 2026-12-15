@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.core.security import verify_password, create_access_token
 from app.deps import get_current_user, get_usuario_modulos_claves
+from app.core.permisos import acciones_efectivas
 from app.models import models as m
 from app.schemas import schemas as s
 
@@ -39,6 +40,7 @@ def _build_token_response(db: Session, usuario: m.Usuario) -> s.TokenResponse:
         rol=s.RolOut.model_validate(usuario.rol),
         id_empresa=usuario.id_empresa,
         modulos=[s.ModuloOut.model_validate(mod) for mod in modulos],
+        acciones=sorted(acciones_efectivas(db, usuario)),
         proyectos=ids_proyecto,
     )
 
@@ -94,5 +96,6 @@ def me(usuario: m.Usuario = Depends(get_current_user), db: Session = Depends(get
         rol=s.RolOut.model_validate(usuario.rol),
         id_empresa=usuario.id_empresa,
         modulos=[s.ModuloOut.model_validate(mod) for mod in modulos],
+        acciones=sorted(acciones_efectivas(db, usuario)),
         proyectos=ids_proyecto,
     )

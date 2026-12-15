@@ -27,6 +27,18 @@ def _borrar_archivo_firma(nombre: str | None) -> None:
         pass
 
 
+def _rol_asignable(db: Session, actor: m.Usuario, id_rol: int) -> m.Rol:
+    rol = (
+        db.query(m.Rol)
+        .filter(m.Rol.id == id_rol, (m.Rol.id_empresa == actor.id_empresa) | (m.Rol.id_empresa.is_(None)))
+        .first()
+    )
+    if not rol:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Rol no válido")
+    if rol.clave == "admin" and actor.rol.clave != "admin":
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Solo un administrador puede asignar el rol admin")
+    return rol
+
 @router.get("", response_model=list[s.UsuarioOut])
 def listar_usuarios(
     usuario: m.Usuario = Depends(require_modulo("usuarios")),
@@ -58,13 +70,15 @@ def crear_usuario(
     if existe:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Ese correo ya está registrado")
 
+    _rol_asignable(db, usuario, payload.id_rol)
+
     nuevo = m.Usuario(
         nombre=payload.nombre,
         correo=payload.correo,
         password_hash=hash_password(payload.password),
         telefono=payload.telefono,
         id_rol=payload.id_rol,
-        id_empresa=payload.id_empresa or usuario.id_empresa,
+        id_empresa=usuario.id_empresa,
     )
     db.add(nuevo)
     db.commit()
@@ -89,6 +103,14 @@ async def actualizar_usuario(
     obj = db.query(m.Usuario).filter(m.Usuario.id == id_usuario, m.Usuario.id_empresa == usuario.id_empresa).first()
     if not obj:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Usuario no encontrado")
+
+
+    if obj.rol.clave == "admin" and usuario.rol.clave != "admin":
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Solo un administrador puede modificar a un administrador")
+    if payload.id_rol is not None and payload.id_rol != obj.id_rol:
+        if obj.id == usuario.id:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="No puedes cambiar tu propio rol")
+        _rol_asignable(db, usuario, payload.id_rol)
 
     datos = payload.model_dump(exclude_unset=True, exclude={"password", "proyectos"})
     for campo, valor in datos.items():
@@ -121,6 +143,9 @@ def desactivar_usuario(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Usuario no encontrado")
     if obj.id == usuario.id:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="No puedes desactivarte a ti mismo")
+
+    if obj.rol.clave == "admin" and usuario.rol.clave != "admin":
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Solo un administrador puede desactivar a un administrador")
 
     obj.activo = False
     db.commit()

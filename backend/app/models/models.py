@@ -227,6 +227,35 @@ class UsuarioModuloPermiso(Base):
     habilitado = Column(Boolean, default=True)
 
 
+class Permiso(Base):
+    """Acción protegible del sistema (ej. 'validar_voucher'), agrupada por módulo."""
+    __tablename__ = "permisos"
+
+    id = Column(Integer, primary_key=True)
+    clave = Column(String(60), nullable=False)      # nombre usado en require_permiso("...")
+    nombre = Column(String(120), nullable=False)
+    id_modulo = Column(Integer, ForeignKey("modulos.id", ondelete="SET NULL"), nullable=True)
+
+    __table_args__ = (UniqueConstraint("clave", name="uq_permisos_clave"),)
+
+
+class RolPermiso(Base):
+    """Acciones base de cada rol."""
+    __tablename__ = "rol_permiso"
+
+    id_rol = Column(Integer, ForeignKey("roles.id", ondelete="CASCADE"), primary_key=True)
+    id_permiso = Column(Integer, ForeignKey("permisos.id", ondelete="CASCADE"), primary_key=True)
+
+
+class UsuarioPermiso(Base):
+    """Excepciones por usuario sobre su rol: concedido=True añade la acción, False la revoca."""
+    __tablename__ = "usuario_permiso"
+
+    id_usuario = Column(Integer, ForeignKey("usuarios.id", ondelete="CASCADE"), primary_key=True)
+    id_permiso = Column(Integer, ForeignKey("permisos.id", ondelete="CASCADE"), primary_key=True)
+    concedido = Column(Boolean, nullable=False)
+
+
 # =========================================================================
 # 3. PROYECTOS
 # =========================================================================

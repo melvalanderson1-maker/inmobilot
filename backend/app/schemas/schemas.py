@@ -43,6 +43,7 @@ class UsuarioMeOut(ORMBase):
     rol: RolOut
     id_empresa: Optional[int] = None
     modulos: list[ModuloOut] = []
+    acciones: list[str] = []
     proyectos: list[int] = []
 
 

@@ -19,6 +19,7 @@ export interface UsuarioMe {
   rol: Rol;
   id_empresa?: number;
   modulos: Modulo[];
+  acciones?: string[];
   proyectos: number[];
 }
 

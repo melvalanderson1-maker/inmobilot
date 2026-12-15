@@ -58,6 +58,7 @@ export class ShellComponent implements OnInit, OnDestroy {
   }
 
   ngOnInit(): void {
+    this.auth.refrescar();
     this.cargarNotificaciones();
     this.socket.conectar();
     this.socket.onEvento.subscribe((evento) => {

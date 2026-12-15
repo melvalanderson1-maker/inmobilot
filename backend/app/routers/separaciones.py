@@ -581,8 +581,6 @@ async def revertir_validacion_separacion(
     db: Session = Depends(get_db),
 ):
     """Caja se equivocó al validar: la separación vuelve a su cola, solo si Facturación aún no emitió comprobante."""
-    if usuario.rol.clave not in ("admin", "caja"):
-        raise HTTPException(status_code=403, detail="Solo Caja puede revertir su validación")
     sep = svc.cargar_separacion(db, id_separacion, usuario)
     if sep.estado != E.pendiente_facturacion or sep.comprobantes:
         raise _conflicto("Solo se puede revertir mientras Facturación no haya emitido el comprobante")
@@ -1227,8 +1225,6 @@ async def revertir_ejecucion_devolucion(
     db: Session = Depends(get_db),
 ):
     """Caja se equivocó al registrar la devolución: vuelve a Caja, solo si aún no hay nota de crédito."""
-    if usuario.rol.clave not in ("admin", "caja"):
-        raise HTTPException(status_code=403, detail="Solo Caja puede revertir su registro")
     dev, sep = _cargar_devolucion(db, id_devolucion, usuario)
     if dev.estado != "pendiente_facturacion" or dev.nota_credito_numero:
         raise _conflicto("Solo se puede revertir mientras Facturación no haya emitido la nota de crédito")

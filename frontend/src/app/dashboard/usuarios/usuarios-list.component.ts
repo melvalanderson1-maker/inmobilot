@@ -3,8 +3,20 @@ import { Component, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 
 import { ApiService } from '../../core/services/api.service';
+import { AuthService } from '../../core/services/auth.service';
 import { UsuarioService } from '../../core/services/usuario.service';
 import { Usuario, UsuarioCreate, UsuarioUpdate, Rol, Proyecto } from '../../core/models';
+
+interface AccionCatalogo {
+  clave: string;
+  nombre: string;
+}
+
+interface ModuloCatalogo {
+  clave: string;
+  nombre: string;
+  acciones: AccionCatalogo[];
+}
 
 @Component({
   selector: 'app-usuarios-list',
@@ -32,15 +44,31 @@ export class UsuariosListComponent implements OnInit {
   idRol: number | null = null;
   proyectosSeleccionados = new Set<number>();
 
+  catalogo = signal<ModuloCatalogo[]>([]);
+  modulosSeleccionados = new Set<string>();
+  accionesSeleccionadas = new Set<string>();
+  cargandoPermisos = signal(false);
+  guardandoPermisos = signal(false);
+  permisosOk = signal(false);
+  esAdminEditado = signal(false);
+
   constructor(
     private usuarioService: UsuarioService,
-    private api: ApiService
+    private api: ApiService,
+    private auth: AuthService
   ) {}
 
   ngOnInit(): void {
     this.cargarUsuarios();
     this.usuarioService.listarRoles().subscribe((roles) => this.roles.set(roles));
     this.api.get<Proyecto[]>('/proyectos').subscribe((proyectos) => this.proyectosDisponibles.set(proyectos));
+
+    if (this.auth.usuario()?.rol.clave === 'admin') {
+      this.api.get<ModuloCatalogo[]>('/permisos/catalogo').subscribe({
+        next: (catalogo) => this.catalogo.set(catalogo),
+        error: () => this.catalogo.set([]),
+      });
+    }
   }
 
   cargarUsuarios(): void {
@@ -62,6 +90,10 @@ export class UsuariosListComponent implements OnInit {
     this.telefono = '';
     this.idRol = null;
     this.proyectosSeleccionados = new Set();
+    this.modulosSeleccionados = new Set();
+    this.accionesSeleccionadas = new Set();
+    this.esAdminEditado.set(false);
+    this.permisosOk.set(false);
     this.error.set(null);
     this.modalAbierto.set(true);
   }
@@ -74,6 +106,8 @@ export class UsuariosListComponent implements OnInit {
     this.telefono = usuario.telefono ?? '';
     this.idRol = usuario.id_rol;
     this.proyectosSeleccionados = new Set(usuario.proyectos);
+    this.permisosOk.set(false);
+    this.cargarPermisos(usuario.id);
     this.error.set(null);
     this.modalAbierto.set(true);
   }
@@ -204,6 +238,72 @@ export class UsuariosListComponent implements OnInit {
         this.error.set(err?.error?.detail ?? 'No se pudo quitar la firma');
       },
     });
+  }
+
+  cargarPermisos(idUsuario: number): void {
+    this.modulosSeleccionados = new Set();
+    this.accionesSeleccionadas = new Set();
+    this.esAdminEditado.set(false);
+    if (this.catalogo().length === 0) return;
+    this.cargandoPermisos.set(true);
+    this.api
+      .get<{ es_admin: boolean; modulos: string[]; acciones: string[] }>(`/permisos/usuarios/${idUsuario}`)
+      .subscribe({
+        next: (r) => {
+          this.esAdminEditado.set(r.es_admin);
+          this.modulosSeleccionados = new Set(r.modulos);
+          this.accionesSeleccionadas = new Set(r.acciones);
+          this.cargandoPermisos.set(false);
+        },
+        error: () => this.cargandoPermisos.set(false),
+      });
+  }
+
+  moduloActivo(mod: ModuloCatalogo): boolean {
+    return this.modulosSeleccionados.has(mod.clave);
+  }
+
+  alternarModulo(mod: ModuloCatalogo): void {
+    if (this.moduloActivo(mod)) {
+      this.modulosSeleccionados.delete(mod.clave);
+      mod.acciones.forEach((a) => this.accionesSeleccionadas.delete(a.clave)); // sin módulo no hay acciones
+    } else {
+      this.modulosSeleccionados.add(mod.clave);
+    }
+  }
+
+  alternarAccion(accion: AccionCatalogo): void {
+    if (this.accionesSeleccionadas.has(accion.clave)) {
+      this.accionesSeleccionadas.delete(accion.clave);
+    } else {
+      this.accionesSeleccionadas.add(accion.clave);
+    }
+  }
+
+  guardarPermisos(): void {
+    const usuario = this.editando();
+    if (!usuario || this.esAdminEditado()) return;
+    this.guardandoPermisos.set(true);
+    this.permisosOk.set(false);
+    this.error.set(null);
+    this.api
+      .post<{ modulos: string[]; acciones: string[] }>(`/permisos/usuarios/${usuario.id}`, {
+        modulos: Array.from(this.modulosSeleccionados),
+        acciones: Array.from(this.accionesSeleccionadas),
+      })
+      .subscribe({
+        next: (r) => {
+          this.modulosSeleccionados = new Set(r.modulos);
+          this.accionesSeleccionadas = new Set(r.acciones);
+          this.guardandoPermisos.set(false);
+          this.permisosOk.set(true);
+          setTimeout(() => this.permisosOk.set(false), 2500);
+        },
+        error: (err) => {
+          this.guardandoPermisos.set(false);
+          this.error.set(err?.error?.detail ?? 'No se pudieron guardar los permisos');
+        },
+      });
   }
 
   desactivar(usuario: Usuario): void {

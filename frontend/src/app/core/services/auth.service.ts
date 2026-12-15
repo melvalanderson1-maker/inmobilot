@@ -50,6 +50,24 @@ export class AuthService {
     this.router.navigate(['/login']);
   }
 
+  puede(accion: string): boolean {
+    const u = this.usuarioSignal();
+    if (!u) return false;
+    if (u.rol.clave === 'admin') return true;
+    return (u.acciones ?? []).includes(accion);
+  }
+
+  /** Vuelve a pedir módulos y acciones (por si el administrador cambió los permisos). */
+  refrescar(): void {
+    this.http.get<UsuarioMe>(`${this.cfg.apiUrl()}/auth/me`).subscribe({
+      next: (u) => {
+        localStorage.setItem(USER_KEY, JSON.stringify(u));
+        this.usuarioSignal.set(u);
+      },
+      error: () => {},
+    });
+  }
+
   tieneModulo(clave: string): boolean {
     if (this.usuarioSignal()?.rol.clave === 'admin') return true;
     return this.modulosClaves().has(clave);

@@ -28,6 +28,35 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+
+class CabecerasArchivosMiddleware:
+    """Todo lo servido desde /static no puede ser reinterpretado ni ejecutar nada en tu dominio."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http" or not scope["path"].startswith("/static/"):
+            await self.app(scope, receive, send)
+            return
+        es_pdf = scope["path"].lower().endswith(".pdf")
+
+        async def send_con_cabeceras(message):
+            if message["type"] == "http.response.start":
+                cabeceras = list(message.get("headers", []))
+                cabeceras.append((b"x-content-type-options", b"nosniff"))
+                if not es_pdf:  # el visor de PDF de Chrome no funciona con sandbox
+                    cabeceras.append(
+                        (b"content-security-policy", b"default-src 'none'; style-src 'unsafe-inline'; sandbox")
+                    )
+                message["headers"] = cabeceras
+            await send(message)
+
+        await self.app(scope, receive, send_con_cabeceras)
+
+
+app.add_middleware(CabecerasArchivosMiddleware)
+
 app.include_router(auth.router)
 app.include_router(public.router)
 app.include_router(proyectos.router)

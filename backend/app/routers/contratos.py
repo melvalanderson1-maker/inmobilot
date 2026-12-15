@@ -7,7 +7,7 @@ from typing import Optional
 from sqlalchemy import String, case, cast, exists, func, literal, null, or_
 from sqlalchemy.orm import Session, aliased, joinedload, selectinload
 
-from app.core.busqueda import ramas_estado, ramas_numericas
+from app.core.busqueda import ilike_u, ramas_estado, ramas_numericas
 from app.core.database import get_db
 from app.deps import require_modulo, require_permiso, get_ids_proyectos_usuario
 from app.services import separacion_service as sep_svc
@@ -296,26 +296,25 @@ def listar_contratos_paginado(
             m.ContratoCliente.id_contrato == m.Contrato.id,
             m.Cliente.id == m.ContratoCliente.id_cliente,
             or_(
-                m.Cliente.nombres.ilike(t),
-                m.Cliente.apellidos.ilike(t),
+                ilike_u(m.Cliente.nombres, palabra),
+                ilike_u(m.Cliente.apellidos, palabra),
                 m.Cliente.numero_documento.ilike(t),
-                m.Cliente.razon_social.ilike(t),
+                ilike_u(m.Cliente.razon_social, palabra),
                 m.Cliente.ruc.ilike(t),
-                m.Cliente.representante_legal.ilike(t),
+                ilike_u(m.Cliente.representante_legal, palabra),
             ),
         )
         base = base.filter(
             or_(
                 m.Contrato.numero_contrato.ilike(t),
                 m.Lote.codigo.ilike(t),
-                Reg.nombre.ilike(t),
-                SepEj.nombre.ilike(t),
+                ilike_u(Reg.nombre, palabra),
+                ilike_u(SepEj.nombre, palabra),
                 *ramas_estado(palabra, m.Contrato.estado, m.EstadoContratoEnum),
                 *ramas_numericas(palabra, m.Contrato.precio_total, m.Contrato.fecha_contrato),
                 cliente_ok,
             )
         )
-
     total = base.count()
     paginas = max(1, -(-total // por_pagina))
     pagina = min(max(1, pagina), paginas)

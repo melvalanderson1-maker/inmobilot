@@ -1,7 +1,7 @@
 import re
 import unicodedata
 
-from sqlalchemy import String, cast
+from sqlalchemy import String, cast, func
 
 
 def sin_tilde(texto: str) -> str:
@@ -32,3 +32,16 @@ def ramas_numericas(palabra: str, monto=None, fecha=None) -> list:
     if fecha is not None and re.fullmatch(r"\d[\d/\-]*", palabra):
         ramas.append(cast(fecha, String).ilike(f"%{palabra.replace('/', '-')}%"))
     return ramas
+
+
+
+
+def patron(palabra: str) -> str:
+    """Patrón sin tildes, en minúsculas y con % y _ escapados."""
+    p = sin_tilde(palabra).replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    return f"%{p}%"
+
+
+def ilike_u(columna, palabra: str):
+    """ILIKE sin tildes (usa el índice trigram sobre f_unaccent)."""
+    return func.f_unaccent(columna).ilike(patron(palabra))

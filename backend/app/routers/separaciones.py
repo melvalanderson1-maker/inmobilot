@@ -8,7 +8,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy import String, cast, func, or_
 from sqlalchemy.orm import Session, aliased, joinedload, selectinload
 
-from app.core.busqueda import ramas_estado, ramas_numericas
+from app.core.busqueda import ilike_u, ramas_estado, ramas_numericas
 from app.core.database import get_db
 from app.core.orden import orden_lote
 from app.deps import require_permiso
@@ -141,13 +141,13 @@ def listar_separaciones_paginado(
         base = base.filter(
             or_(
                 m.Lote.codigo.ilike(t),
-                m.Cliente.nombres.ilike(t),
-                m.Cliente.apellidos.ilike(t),
                 m.Cliente.numero_documento.ilike(t),
-                m.Cliente.razon_social.ilike(t),
                 m.Cliente.ruc.ilike(t),
-                Ej.nombre.ilike(t),
-                m.Separacion.motivo_rechazo.ilike(t),
+                ilike_u(m.Cliente.nombres, palabra),
+                ilike_u(m.Cliente.apellidos, palabra),
+                ilike_u(m.Cliente.razon_social, palabra),
+                ilike_u(Ej.nombre, palabra),
+                ilike_u(m.Separacion.motivo_rechazo, palabra),
                 *ramas_estado(palabra, m.Separacion.estado, E),
                 *ramas_numericas(palabra, m.Separacion.importe, m.Separacion.fecha_vencimiento),
             )

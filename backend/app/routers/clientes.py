@@ -6,6 +6,7 @@ from sqlalchemy import exists, or_
 from sqlalchemy.orm import Session, joinedload, selectinload
 
 from app.core.database import get_db
+from app.core.busqueda import ilike_u
 from app.deps import require_permiso, get_ids_proyectos_usuario
 from app.models import models as m
 from app.schemas import schemas as s
@@ -127,13 +128,13 @@ def listar_clientes_paginado(
             texto = f"%{palabra}%"
             query = query.filter(
                 or_(
-                    m.Cliente.nombres.ilike(texto),
-                    m.Cliente.apellidos.ilike(texto),
+                    ilike_u(m.Cliente.nombres, palabra),
+                    ilike_u(m.Cliente.apellidos, palabra),
                     m.Cliente.numero_documento.ilike(texto),
-                    m.Cliente.razon_social.ilike(texto),
+                    ilike_u(m.Cliente.razon_social, palabra),
                     m.Cliente.ruc.ilike(texto),
                     m.Cliente.telefono.ilike(texto),
-                    m.Cliente.representante_legal.ilike(texto),
+                    ilike_u(m.Cliente.representante_legal, palabra),
                 )
             )
 

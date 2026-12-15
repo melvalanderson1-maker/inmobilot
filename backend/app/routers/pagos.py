@@ -5,7 +5,7 @@ from decimal import Decimal
 from sqlalchemy import String, and_, case, exists, func, literal_column, or_, union_all
 from sqlalchemy.orm import Session, joinedload, object_session, selectinload
 
-from app.core.busqueda import coincide, ramas_numericas, sin_tilde
+from app.core.busqueda import coincide, ilike_u, ramas_numericas, sin_tilde
 from app.core.database import get_db
 from app.deps import require_modulo, require_permiso
 from app.models import models as m
@@ -423,12 +423,13 @@ def listar_pagos(
 TABS_COLA = {"todos", "pendiente_caja", "pendiente_facturacion", "validado", "rechazado", "anulado"}
 
 
-def _ramas_cliente(t: str) -> list:
+def _ramas_cliente(palabra: str) -> list:
+    t = f"%{palabra}%"
     return [
-        m.Cliente.nombres.ilike(t),
-        m.Cliente.apellidos.ilike(t),
+        ilike_u(m.Cliente.nombres, palabra),
+        ilike_u(m.Cliente.apellidos, palabra),
+        ilike_u(m.Cliente.razon_social, palabra),
         m.Cliente.numero_documento.ilike(t),
-        m.Cliente.razon_social.ilike(t),
         m.Cliente.ruc.ilike(t),
     ]
 
@@ -468,7 +469,7 @@ def _cola_union(db: Session, usuario: m.Usuario, id_proyecto: int, q: Optional[s
         cliente_ok = exists().where(
             m.ContratoCliente.id_contrato == m.Contrato.id,
             m.Cliente.id == m.ContratoCliente.id_cliente,
-            or_(*_ramas_cliente(t)),
+            or_(*_ramas_cliente(palabra)),
         )
         qp = qp.filter(or_(
             m.Contrato.numero_contrato.ilike(t),
@@ -504,7 +505,7 @@ def _cola_union(db: Session, usuario: m.Usuario, id_proyecto: int, q: Optional[s
         ramas = [
             m.Lote.codigo.ilike(t),
             m.Separacion.voucher_numero.ilike(t),
-            *_ramas_cliente(t),
+            *_ramas_cliente(palabra),
             *ramas_numericas(palabra, m.Separacion.importe, m.Separacion.fecha_inicio),
         ]
         num = palabra.lstrip("#")
@@ -540,7 +541,7 @@ def _cola_union(db: Session, usuario: m.Usuario, id_proyecto: int, q: Optional[s
         ramas = [
             m.Lote.codigo.ilike(t),
             m.Devolucion.numero_operacion.ilike(t),
-            *_ramas_cliente(t),
+            *_ramas_cliente(palabra),
             *ramas_numericas(palabra, m.Devolucion.monto),
         ]
         num = palabra.lstrip("#")

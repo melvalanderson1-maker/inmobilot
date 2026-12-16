@@ -990,3 +990,54 @@ export interface ProformaCreate {
   precio_valido_hasta: string;
   importe?: number;
 }
+
+
+
+// -------------------------------------------------------------- REPORTES --
+
+export type AgruparReporte = 'dia' | 'semana' | 'mes' | 'anio';
+
+export interface PuntoSerie {
+  periodo: string;
+  cantidad: number;
+  monto: number;
+}
+
+export interface DashboardReportes {
+  filtros: { desde: string; hasta: string; agrupar: AgruparReporte; id_ejecutivo: number | null };
+  lotes: {
+    total: number;
+    libre: { cantidad: number; valor: number };
+    separado: { cantidad: number; valor: number };
+    vendido: { cantidad: number; valor: number };
+    bloqueado: { cantidad: number; valor: number };
+  };
+  dinero: {
+    cobrado_total: number;
+    cobrado_pagos: number;
+    cobrado_separaciones: number;
+    en_caja: number;
+    por_facturar: number;
+    por_cobrar: number;
+    en_financiamiento: number;
+    saldo_contado: number;
+    vencido: number;
+  };
+  separaciones_por_estado: Record<string, number>;
+  series: {
+    separaciones: PuntoSerie[];
+    ventas: PuntoSerie[];
+    contratos: PuntoSerie[];
+    cobrado: PuntoSerie[];
+  };
+  proyeccion_cobros: PuntoSerie[];
+  ejecutivos: {
+    id: number;
+    nombre: string;
+    clientes: number;
+    separaciones: number;
+    ventas: number;
+    monto_vendido: number;
+  }[];
+  total_clientes: number;
+}

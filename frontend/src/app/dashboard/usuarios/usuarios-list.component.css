@@ -528,8 +528,6 @@ tr.inactivo td {
 .firma-ayuda { display: block; margin-top: 6px; color: #6b7280; font-size: 12px; }
 
 
-
-
 .permisos-lista { display: flex; flex-direction: column; gap: 8px; max-height: 280px; overflow-y: auto; border: 1px solid #e5e7eb; border-radius: 10px; padding: 8px; }
 .permiso-modulo { border-radius: 8px; padding: 8px 10px; background: #f9fafb; }
 .permiso-modulo.activo { background: #eef2ff; }

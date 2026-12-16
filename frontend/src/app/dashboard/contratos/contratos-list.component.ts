@@ -188,7 +188,7 @@ export class ContratosListComponent implements OnInit, OnDestroy {
     preparatorio: this.facetas().preparatorio,
   }));
 
-  conteoFases = computed<Record<string, number>>(() => ({
+  conteoFases = computed<Record<string, number | undefined>>(() => ({
     todas: this.facetas().todas,
     ...this.facetas().fases,
   }));

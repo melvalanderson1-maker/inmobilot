@@ -152,6 +152,12 @@ export const routes: Routes = [
       },
 
       {
+        path: 'reportes',
+        canActivate: [moduloGuard('reportes')],
+        loadComponent: () =>
+          import('./dashboard/reportes/reportes.component').then((c) => c.ReportesComponent),
+      },
+      {
         path: 'configuracion/empresa',
         loadComponent: () =>
           import('./dashboard/configuracion/empresa-config.component').then((c) => c.EmpresaConfigComponent),

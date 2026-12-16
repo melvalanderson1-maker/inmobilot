@@ -1,0 +1,330 @@
+<div class="rp">
+
+  <!-- ===================== CABECERA + FILTROS ===================== -->
+  <section class="rp-card rp-top">
+    <div class="rp-top-row">
+      <div class="rp-id">
+        <span class="rp-logo" aria-hidden="true">
+          <svg class="ico" viewBox="0 0 24 24"><path d="M4 20V11M10 20V4M16 20v-7M22 20H2"/></svg>
+        </span>
+        <div>
+          <h1>Reportes</h1>
+          <p>Inventario, ventas y dinero del proyecto en una sola vista</p>
+        </div>
+      </div>
+
+      <label class="rp-proy">
+        <span>Proyecto</span>
+        <select [(ngModel)]="idProyecto" (ngModelChange)="cambiarProyecto()">
+          @for (p of proyectos(); track p.id) {
+            <option [ngValue]="p.id">{{ p.nombre }}</option>
+          }
+        </select>
+      </label>
+    </div>
+
+    <div class="rp-filters">
+      <div class="rp-f">
+        <span class="rp-cap">Periodo</span>
+        <div class="rp-seg" role="group" aria-label="Atajos de periodo">
+          @for (a of atajos; track a.valor) {
+            <button type="button" [class.is-on]="atajo() === a.valor" (click)="elegirAtajo(a.valor)">{{ a.etiqueta }}</button>
+          }
+        </div>
+      </div>
+
+      <div class="rp-f">
+        <span class="rp-cap">Rango</span>
+        <div class="rp-dates">
+          <input type="date" aria-label="Desde" [ngModel]="desde()" (ngModelChange)="cambiarDesde($event)" [max]="hasta()" />
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+          <input type="date" aria-label="Hasta" [ngModel]="hasta()" (ngModelChange)="cambiarHasta($event)" [min]="desde()" />
+        </div>
+      </div>
+
+      <div class="rp-f">
+        <span class="rp-cap">Agrupar por</span>
+        <div class="rp-seg" role="group" aria-label="Agrupar por">
+          @for (g of agrupaciones; track g.valor) {
+            <button type="button" [class.is-on]="agrupar() === g.valor" (click)="cambiarAgrupar(g.valor)">{{ g.etiqueta }}</button>
+          }
+        </div>
+      </div>
+
+      @if (!esEjecutivo()) {
+        <div class="rp-f">
+          <span class="rp-cap">Ejecutivo</span>
+          <select class="rp-sel" aria-label="Ejecutivo" [ngModel]="idEjecutivo()" (ngModelChange)="cambiarEjecutivo($event)">
+            <option [ngValue]="null">Todos los ejecutivos</option>
+            @for (e of listaEjecutivos(); track e.id) {
+              <option [ngValue]="e.id">{{ e.nombre }}</option>
+            }
+          </select>
+        </div>
+      }
+
+      <div class="rp-f">
+        <span class="rp-cap">Medir en</span>
+        <div class="rp-seg" role="group" aria-label="Medir gráficos en">
+          <button type="button" [class.is-on]="modo() === 'cantidad'" (click)="modo.set('cantidad')">Cantidad</button>
+          <button type="button" [class.is-on]="modo() === 'monto'" (click)="modo.set('monto')">Monto S/</button>
+        </div>
+      </div>
+    </div>
+
+    @if (error()) {
+      <p class="rp-msg is-bad" role="alert">{{ error() }}</p>
+    }
+    @if (aviso()) {
+      <p class="rp-msg" role="status">{{ aviso() }}</p>
+    }
+  </section>
+
+  <!-- ===================== CONTENIDO ===================== -->
+  @if (cargando() && !data()) {
+    <div class="rp-state" role="status" aria-live="polite"><span class="rp-spinner" aria-hidden="true"></span> Cargando reportes...</div>
+  } @else if (data()) {
+    @let d = data()!;
+
+    <div class="rp-grid" [style.opacity]="refrescando() ? 0.55 : 1" [style.transition]="'opacity .15s'">
+      <!-- ============ INVENTARIO ============ -->
+      <article class="rp-card c5 rp-inv">
+        <header class="rp-head">
+          <span class="rp-k">Inventario de lotes</span>
+          <span class="rp-sub">Valor S/ {{ mon(valorInventario()) }}</span>
+        </header>
+
+        <div class="rp-inv-body">
+          <div class="rp-donut">
+            <svg viewBox="0 0 120 120" role="img" aria-label="Distribución de lotes por estado">
+              <circle class="rp-ring-bg" cx="60" cy="60" r="46" pathLength="100"/>
+              @for (s of segmentos(); track s.clave) {
+                @if (s.cantidad > 0) {
+                  <circle class="rp-ring" [attr.data-e]="s.clave" cx="60" cy="60" r="46" pathLength="100"
+                          [attr.stroke-dasharray]="s.dash" [attr.stroke-dashoffset]="s.offset" />
+                }
+              }
+            </svg>
+            <div class="rp-donut-c">
+              <strong>{{ d.lotes.total }}</strong>
+              <span>lotes</span>
+              <em>{{ pctVendido() | number:'1.0-0' }}% vendido</em>
+            </div>
+          </div>
+
+          <ul class="rp-legend">
+            @for (s of segmentos(); track s.clave) {
+              <li [attr.data-e]="s.clave">
+                <i class="rp-dot" aria-hidden="true"></i>
+                <span class="rp-l-n">{{ s.etiqueta }}</span>
+                <b>{{ s.cantidad }}</b>
+                <small>S/ {{ mon(s.valor) }}</small>
+                <em>{{ s.pct | number:'1.0-0' }}%</em>
+              </li>
+            }
+          </ul>
+        </div>
+      </article>
+
+      <!-- ============ DINERO ============ -->
+      <article class="rp-card c7 rp-money">
+        <div class="rp-hero">
+          <span class="rp-k">Dinero cobrado</span>
+          <strong class="rp-hero-v"><small>S/</small> {{ d.dinero.cobrado_total | number:'1.2-2' }}</strong>
+
+          <div class="rp-split" aria-hidden="true">
+            <b [style.width.%]="pctPagos()"></b>
+          </div>
+          <div class="rp-split-l">
+            <span><i class="rp-dot is-a"></i>Pagos <b>S/ {{ mon(d.dinero.cobrado_pagos) }}</b></span>
+            <span><i class="rp-dot is-b"></i>Separaciones <b>S/ {{ mon(d.dinero.cobrado_separaciones) }}</b></span>
+          </div>
+
+          <div class="rp-gauge">
+            <div class="rp-gauge-l">
+              <span>Recaudado del total comprometido</span>
+              <b>{{ pctRecaudado() | number:'1.0-0' }}%</b>
+            </div>
+            <span class="rp-bar" aria-hidden="true"><b [style.width.%]="pctRecaudado()"></b></span>
+          </div>
+        </div>
+
+        <div class="rp-tiles">
+          <div class="rp-tile" data-t="brand" [attr.title]="'S/ ' + completo(d.dinero.por_cobrar)">
+            <span class="rp-tico" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><path d="M3 7h18v12H3z"/><path d="M3 11h18M7 15h3"/></svg></span>
+            <span class="rp-tk">Por cobrar</span>
+            <strong>S/ {{ mon(d.dinero.por_cobrar) }}</strong>
+            <small>Saldo de contratos abiertos</small>
+          </div>
+
+          <div class="rp-tile" data-t="info" [attr.title]="'S/ ' + completo(d.dinero.en_financiamiento)">
+            <span class="rp-tico" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><path d="M4 18 9 12l4 3 7-9"/><path d="M15 6h5v5"/></svg></span>
+            <span class="rp-tk">En financiamiento</span>
+            <strong>S/ {{ mon(d.dinero.en_financiamiento) }}</strong>
+            <small>Contratos a crédito</small>
+          </div>
+
+          <div class="rp-tile" data-t="mute" [attr.title]="'S/ ' + completo(d.dinero.saldo_contado)">
+            <span class="rp-tico" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/></svg></span>
+            <span class="rp-tk">Saldo al contado</span>
+            <strong>S/ {{ mon(d.dinero.saldo_contado) }}</strong>
+            <small>Contado con saldo pendiente</small>
+          </div>
+
+          <div class="rp-tile" data-t="bad" [attr.title]="'S/ ' + completo(d.dinero.vencido)">
+            <span class="rp-tico" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span>
+            <span class="rp-tk">Vencido</span>
+            <strong>S/ {{ mon(d.dinero.vencido) }}</strong>
+            <small>Cuotas con fecha pasada</small>
+          </div>
+
+          <div class="rp-tile" data-t="warn" [attr.title]="'S/ ' + completo(d.dinero.en_caja)">
+            <span class="rp-tico" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><path d="M5 9h14l-1 11H6z"/><path d="M9 9V6a3 3 0 0 1 6 0v3"/></svg></span>
+            <span class="rp-tk">En caja</span>
+            <strong>S/ {{ mon(d.dinero.en_caja) }}</strong>
+            <small>Pagos por validar</small>
+          </div>
+
+          <div class="rp-tile" data-t="warn" [attr.title]="'S/ ' + completo(d.dinero.por_facturar)">
+            <span class="rp-tico" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h5"/></svg></span>
+            <span class="rp-tk">Por facturar</span>
+            <strong>S/ {{ mon(d.dinero.por_facturar) }}</strong>
+            <small>Validado sin comprobante</small>
+          </div>
+        </div>
+      </article>
+
+      <!-- ============ GRÁFICOS DEL PERIODO ============ -->
+      <ng-container [ngTemplateOutlet]="grafico"
+        [ngTemplateOutletContext]="{ $implicit: chSep(), titulo: 'Separaciones', tono: 'amber', principal: modo() }"></ng-container>
+
+      <ng-container [ngTemplateOutlet]="grafico"
+        [ngTemplateOutletContext]="{ $implicit: chVen(), titulo: 'Ventas', tono: 'brand', principal: modo() }"></ng-container>
+
+      <ng-container [ngTemplateOutlet]="grafico"
+        [ngTemplateOutletContext]="{ $implicit: chCon(), titulo: 'Contratos', tono: 'info', principal: modo() }"></ng-container>
+
+      <!-- Separaciones por estado -->
+      <article class="rp-card c3 rp-est">
+        <header class="rp-head">
+          <div>
+            <span class="rp-k">Separaciones por estado</span>
+            <strong class="rp-big">{{ totalSeparaciones() }} <small>en el periodo</small></strong>
+          </div>
+        </header>
+
+        @if (estados().length === 0) {
+          <div class="rp-empty">Sin separaciones en este periodo</div>
+        } @else {
+          <ul class="rp-est-list">
+            @for (f of estados(); track f.clave) {
+              <li [attr.data-tono]="f.tono">
+                <div class="rp-est-t"><span>{{ f.etiqueta }}</span><b>{{ f.n }}</b></div>
+                <span class="rp-bar" aria-hidden="true"><b [style.width.%]="f.pct"></b></span>
+              </li>
+            }
+          </ul>
+        }
+      </article>
+
+      <!-- ============ RANKING EJECUTIVOS ============ -->
+      <article class="rp-card c6 rp-rank">
+        <header class="rp-head">
+          <div>
+            <span class="rp-k">Ejecutivos de venta</span>
+            <strong class="rp-big">{{ d.total_clientes }} <small>clientes en cartera</small></strong>
+          </div>
+          <div class="rp-seg is-mini" role="group" aria-label="Medir ranking por">
+            @for (m of metricas; track m.valor) {
+              <button type="button" [class.is-on]="metrica() === m.valor" (click)="metrica.set(m.valor)">{{ m.etiqueta }}</button>
+            }
+          </div>
+        </header>
+
+        @if (ranking().length === 0) {
+          <div class="rp-empty">Sin actividad de ejecutivos</div>
+        } @else {
+          <div class="rp-rhead">
+            <span>Ejecutivo</span><span></span><span class="num">Cli.</span><span class="num">Sep.</span><span class="num">Ventas</span><span class="num">Monto</span>
+          </div>
+          <div class="rp-rlist">
+            @for (f of ranking(); track f.id; let i = $index) {
+              <div class="rp-rrow">
+                <div class="rp-rwho">
+                  <span class="rp-pos" [class.is-top]="i === 0">{{ i + 1 }}</span>
+                  <strong>{{ f.nombre }}</strong>
+                </div>
+                <div class="rp-rbar">
+                  <span class="rp-bar" aria-hidden="true"><b [style.width.%]="f.pct"></b></span>
+                  <em>{{ valorMetrica(f) }}</em>
+                </div>
+                <span class="num">{{ f.clientes }}</span>
+                <span class="num">{{ f.separaciones }}</span>
+                <span class="num">{{ f.ventas }}</span>
+                <span class="num is-money">S/ {{ mon(f.monto_vendido) }}</span>
+              </div>
+            }
+          </div>
+        }
+      </article>
+
+      <!-- ============ COBRADO + PROYECCIÓN ============ -->
+      <ng-container [ngTemplateOutlet]="grafico"
+        [ngTemplateOutletContext]="{ $implicit: chCob(), titulo: 'Cobrado en el periodo', tono: 'brand', principal: 'monto', ancho: 'c3' }"></ng-container>
+
+      <ng-container [ngTemplateOutlet]="grafico"
+        [ngTemplateOutletContext]="{ $implicit: chProy(), titulo: 'Por cobrar · próximos 12 meses', tono: 'info', principal: 'monto', ancho: 'c3' }"></ng-container>
+
+    </div>
+  }
+</div>
+
+<!-- ===================== PLANTILLA DE GRÁFICO DE BARRAS ===================== -->
+<ng-template #grafico let-ch let-titulo="titulo" let-tono="tono" let-principal="principal" let-ancho="ancho">
+  <article class="rp-card rp-chart" [ngClass]="ancho || 'c3'" [attr.data-tono]="tono">
+    <header class="rp-head">
+      <div>
+        <span class="rp-k">{{ titulo }}</span>
+        @if (principal === 'monto') {
+          <strong class="rp-big"><small>S/</small> {{ mon(ch.totalMonto) }}</strong>
+        } @else {
+          <strong class="rp-big">{{ ch.total }} <small>S/ {{ mon(ch.totalMonto) }}</small></strong>
+        }
+      </div>
+    </header>
+
+    @if (ch.vacio) {
+      <div class="rp-empty">
+        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V11M10 20V4M16 20v-7M22 20H2"/></svg>
+        Sin datos en este periodo
+      </div>
+    } @else {
+      <div class="rp-cbody">
+        <div class="rp-y" aria-hidden="true">
+          <span>{{ ch.maxTxt }}</span><span>{{ ch.mitadTxt }}</span><span>0</span>
+        </div>
+        <div class="rp-plot">
+        <div class="rp-bars">
+        <svg class="rp-svg is-area" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+            <path [attr.d]="ch.area" />
+        </svg>
+        <svg class="rp-svg is-line" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+            <path [attr.d]="ch.linea" />
+        </svg>
+        @for (b of ch.barras; track $index) {
+            <div class="rp-col" [attr.data-pos]="b.pos">
+            <span class="rp-b" [class.is-vacio]="b.vacio" [style.height.%]="b.pct"></span>
+            <span class="rp-tip">{{ b.tip }}</span>
+            </div>
+        }
+        </div>
+          <div class="rp-xs" aria-hidden="true">
+            @for (b of ch.barras; track $index) {
+              <span class="rp-x">@if (b.mostrar) { <i>{{ b.etiqueta }}</i> }</span>
+            }
+          </div>
+        </div>
+      </div>
+    }
+  </article>
+</ng-template>

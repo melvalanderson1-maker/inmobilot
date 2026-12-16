@@ -106,7 +106,7 @@
                     @for (c of p.compradores; track $index) {
                       <div class="comprador">
                         <strong>{{ c.nombre }}</strong>
-                        <small>{{ c.tipo_persona === 'juridica' ? 'RUC ' : '' }}{{ c.documento }}@if (c.rol && (p.compradores?.length ?? 0) > 1) { · {{ c.rol | titlecase }} }</small>
+                        <small>{{ c.tipo_persona === 'juridica' ? 'RUC ' : '' }}{{ c.documento }}@if (c.rol && p.compradores.length > 1) { · {{ c.rol | titlecase }} }</small>
                         @if (c.tipo_persona === 'juridica' && c.representante_legal) {
                           <small>Rep. legal: {{ c.representante_legal }}</small>
                         }

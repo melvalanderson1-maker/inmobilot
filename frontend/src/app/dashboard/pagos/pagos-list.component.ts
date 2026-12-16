@@ -30,7 +30,7 @@ export class PagosListComponent implements OnInit, OnDestroy {
   pagina = signal(1);
   porPagina = signal(20);
   refrescando = signal(false);
-  conteo = signal<Record<string, number>>({ todos: 0 });
+  conteo = signal<Record<string, number | undefined>>({ todos: 0 });
   cargando = signal(false);
   procesando = signal(false);
   tab = signal<TabPago>('todos');

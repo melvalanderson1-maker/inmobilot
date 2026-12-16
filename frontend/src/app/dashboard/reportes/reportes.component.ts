@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnDestroy, OnInit, computed, signal } from '@angular/core';
+import { Component, HostListener, OnDestroy, OnInit, computed, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Subscription } from 'rxjs';
 
@@ -12,10 +12,14 @@ type Modo = 'cantidad' | 'monto';
 type MetricaEj = 'clientes' | 'separaciones' | 'ventas' | 'monto_vendido';
 type Atajo = 'hoy' | '7d' | '30d' | 'mes' | 'anio' | 'anio_ant' | '12m';
 
+type ClaveGrafico = 'sep' | 'ven' | 'con' | 'cob' | 'proy';
+
 interface Barra {
   pct: number;
   etiqueta: string;
   mostrar: boolean;
+  mostrarAmp: boolean;
+  valor: string;
   tip: string;
   pos: 'l' | 'c' | 'r';
   vacio: boolean;
@@ -180,6 +184,41 @@ export class ReportesComponent implements OnInit, OnDestroy {
   chCob = computed(() => this.armar(this.data()?.series.cobrado ?? [], 'monto', this.agrupar()));
   chProy = computed(() => this.armar(this.data()?.proyeccion_cobros ?? [], 'monto', 'mes'));
 
+    // ---------- Vista ampliada ----------
+  ampliado = signal<ClaveGrafico | null>(null);
+
+  vistaAmpliada = computed(() => {
+    switch (this.ampliado()) {
+      case 'sep': return { ch: this.chSep(), titulo: 'Separaciones', tono: 'amber', principal: this.modo() };
+      case 'ven': return { ch: this.chVen(), titulo: 'Ventas', tono: 'brand', principal: this.modo() };
+      case 'con': return { ch: this.chCon(), titulo: 'Contratos', tono: 'info', principal: this.modo() };
+      case 'cob': return { ch: this.chCob(), titulo: 'Cobrado en el periodo', tono: 'brand', principal: 'monto' as Modo };
+      case 'proy': return { ch: this.chProy(), titulo: 'Por cobrar · próximos 12 meses', tono: 'info', principal: 'monto' as Modo };
+      default: return null;
+    }
+  });
+
+  resumenPeriodo = computed(() => {
+    const f = (s: string) => {
+      const { y, m, d } = partes(s);
+      return `${d} ${MESES[m - 1]} ${y}`;
+    };
+    const g = this.agrupaciones.find((x) => x.valor === this.agrupar())?.etiqueta ?? '';
+    return { desde: f(this.desde()), hasta: f(this.hasta()), agrupar: g.toLowerCase() };
+  });
+
+  ampliar(k: ClaveGrafico): void {
+    this.ampliado.set(k);
+    document.body.style.overflow = 'hidden';
+  }
+
+  @HostListener('document:keydown.escape')
+  cerrar(): void {
+    if (!this.ampliado()) return;
+    this.ampliado.set(null);
+    document.body.style.overflow = '';
+  }
+
   estados = computed(() => {
     const d = this.data();
     if (!d) return [];
@@ -228,6 +267,7 @@ export class ReportesComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    document.body.style.overflow = '';
     clearTimeout(this.timerSocket);
     this.req?.unsubscribe();
     this.subSocket?.unsubscribe();
@@ -383,6 +423,7 @@ export class ReportesComponent implements OnInit, OnDestroy {
     const max = Math.max(...vals, 0);
     const n = serie.length;
     const paso = Math.max(1, Math.ceil(n / 8));
+    const pasoAmp = Math.max(1, Math.ceil(n / 14));
     const fmt = (v: number) => (esMonto ? this.mon(v) : String(Math.round(v)));
 
     // Curva suave en un lienzo de 100 x 100
@@ -407,8 +448,10 @@ export class ReportesComponent implements OnInit, OnDestroy {
         pct: max > 0 ? (vals[i] / max) * 100 : 0,
         etiqueta: this.etiqueta(p.periodo, agr, false),
         mostrar: i % paso === 0,
+        mostrarAmp: i % pasoAmp === 0,
+        valor: fmt(vals[i]),
         tip: `${this.etiqueta(p.periodo, agr, true)}: ${p.cantidad} · S/ ${this.mon(p.monto)}`,
-        pos: i < n * 0.2 ? 'l' : i > n * 0.8 ? 'r' : 'c',
+        pos: (i < n * 0.2 ? 'l' : i > n * 0.8 ? 'r' : 'c') as 'l' | 'c' | 'r',
         vacio: vals[i] === 0,
       })),
       maxTxt: fmt(max),

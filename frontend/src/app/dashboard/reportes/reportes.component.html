@@ -72,6 +72,12 @@
       </div>
     </div>
 
+
+    <p class="rp-range" aria-live="polite">
+      <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>
+      Mostrando del <b>{{ resumenPeriodo().desde }}</b> al <b>{{ resumenPeriodo().hasta }}</b> · agrupado por <b>{{ resumenPeriodo().agrupar }}</b>
+    </p>
+
     @if (error()) {
       <p class="rp-msg is-bad" role="alert">{{ error() }}</p>
     }
@@ -196,13 +202,13 @@
 
       <!-- ============ GRÁFICOS DEL PERIODO ============ -->
       <ng-container [ngTemplateOutlet]="grafico"
-        [ngTemplateOutletContext]="{ $implicit: chSep(), titulo: 'Separaciones', tono: 'amber', principal: modo() }"></ng-container>
+        [ngTemplateOutletContext]="{ $implicit: chSep(), titulo: 'Separaciones', tono: 'amber', principal: modo(), clave: 'sep' }"></ng-container>
 
       <ng-container [ngTemplateOutlet]="grafico"
-        [ngTemplateOutletContext]="{ $implicit: chVen(), titulo: 'Ventas', tono: 'brand', principal: modo() }"></ng-container>
+        [ngTemplateOutletContext]="{ $implicit: chVen(), titulo: 'Ventas', tono: 'brand', principal: modo(), clave: 'ven' }"></ng-container>
 
       <ng-container [ngTemplateOutlet]="grafico"
-        [ngTemplateOutletContext]="{ $implicit: chCon(), titulo: 'Contratos', tono: 'info', principal: modo() }"></ng-container>
+        [ngTemplateOutletContext]="{ $implicit: chCon(), titulo: 'Contratos', tono: 'info', principal: modo(), clave: 'con' }"></ng-container>
 
       <!-- Separaciones por estado -->
       <article class="rp-card c3 rp-est">
@@ -270,18 +276,28 @@
 
       <!-- ============ COBRADO + PROYECCIÓN ============ -->
       <ng-container [ngTemplateOutlet]="grafico"
-        [ngTemplateOutletContext]="{ $implicit: chCob(), titulo: 'Cobrado en el periodo', tono: 'brand', principal: 'monto', ancho: 'c3' }"></ng-container>
+        [ngTemplateOutletContext]="{ $implicit: chCob(), titulo: 'Cobrado en el periodo', tono: 'brand', principal: 'monto', ancho: 'c3', clave: 'cob' }"></ng-container>
 
       <ng-container [ngTemplateOutlet]="grafico"
-        [ngTemplateOutletContext]="{ $implicit: chProy(), titulo: 'Por cobrar · próximos 12 meses', tono: 'info', principal: 'monto', ancho: 'c3' }"></ng-container>
+        [ngTemplateOutletContext]="{ $implicit: chProy(), titulo: 'Por cobrar · próximos 12 meses', tono: 'info', principal: 'monto', ancho: 'c3', clave: 'proy' }"></ng-container>
 
     </div>
   }
 </div>
 
+
+@if (vistaAmpliada(); as v) {
+  <div class="rp-modal" role="dialog" aria-modal="true" [attr.aria-label]="'Gráfico ampliado: ' + v.titulo" (click)="cerrar()">
+    <div class="rp-modal-box" (click)="$event.stopPropagation()">
+      <ng-container [ngTemplateOutlet]="grafico"
+        [ngTemplateOutletContext]="{ $implicit: v.ch, titulo: v.titulo, tono: v.tono, principal: v.principal, grande: true }"></ng-container>
+    </div>
+  </div>
+}
+
 <!-- ===================== PLANTILLA DE GRÁFICO DE BARRAS ===================== -->
-<ng-template #grafico let-ch let-titulo="titulo" let-tono="tono" let-principal="principal" let-ancho="ancho">
-  <article class="rp-card rp-chart" [ngClass]="ancho || 'c3'" [attr.data-tono]="tono">
+<ng-template #grafico let-ch let-titulo="titulo" let-tono="tono" let-principal="principal" let-ancho="ancho" let-clave="clave" let-grande="grande">
+  <article class="rp-card rp-chart" [class.is-big]="grande" [ngClass]="grande ? '' : (ancho || 'c3')" [attr.data-tono]="tono">
     <header class="rp-head">
       <div>
         <span class="rp-k">{{ titulo }}</span>
@@ -291,6 +307,16 @@
           <strong class="rp-big">{{ ch.total }} <small>S/ {{ mon(ch.totalMonto) }}</small></strong>
         }
       </div>
+
+      @if (grande) {
+        <button type="button" class="rp-exp" (click)="cerrar()" aria-label="Cerrar" title="Cerrar (Esc)">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+        </button>
+      } @else {
+        <button type="button" class="rp-exp" (click)="ampliar(clave)" [attr.aria-label]="'Ampliar ' + titulo" title="Ampliar">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>
+        </button>
+      }
     </header>
 
     @if (ch.vacio) {
@@ -304,23 +330,25 @@
           <span>{{ ch.maxTxt }}</span><span>{{ ch.mitadTxt }}</span><span>0</span>
         </div>
         <div class="rp-plot">
-        <div class="rp-bars">
-        <svg class="rp-svg is-area" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-            <path [attr.d]="ch.area" />
-        </svg>
-        <svg class="rp-svg is-line" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-            <path [attr.d]="ch.linea" />
-        </svg>
-        @for (b of ch.barras; track $index) {
-            <div class="rp-col" [attr.data-pos]="b.pos">
-            <span class="rp-b" [class.is-vacio]="b.vacio" [style.height.%]="b.pct"></span>
-            <span class="rp-tip">{{ b.tip }}</span>
-            </div>
-        }
-        </div>
+          <div class="rp-bars">
+            <svg class="rp-svg is-area" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+              <path [attr.d]="ch.area" />
+            </svg>
+            <svg class="rp-svg is-line" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+              <path [attr.d]="ch.linea" />
+            </svg>
+            @for (b of ch.barras; track $index) {
+              <div class="rp-col" [attr.data-pos]="b.pos">
+                <span class="rp-b" [class.is-vacio]="b.vacio" [style.height.%]="b.pct">
+                  @if (grande && b.mostrarAmp && !b.vacio) { <em class="rp-val">{{ b.valor }}</em> }
+                </span>
+                <span class="rp-tip">{{ b.tip }}</span>
+              </div>
+            }
+          </div>
           <div class="rp-xs" aria-hidden="true">
             @for (b of ch.barras; track $index) {
-              <span class="rp-x">@if (b.mostrar) { <i>{{ b.etiqueta }}</i> }</span>
+              <span class="rp-x">@if (grande ? b.mostrarAmp : b.mostrar) { <i>{{ b.etiqueta }}</i> }</span>
             }
           </div>
         </div>

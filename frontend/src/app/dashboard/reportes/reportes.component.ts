@@ -177,12 +177,57 @@ export class ReportesComponent implements OnInit, OnDestroy {
     return Math.max(0, Math.min(100, (d.cobrado_pagos / d.cobrado_total) * 100));
   });
 
+  // ---------- Navegación del periodo (paginación) ----------
+  pagina = signal(0); // 0 = tramo más reciente
+
+  private readonly TAM: Record<AgruparReporte, number> = { dia: 31, semana: 26, mes: 12, anio: 20 };
+
+  tamPagina = computed(() => this.TAM[this.agrupar()]);
+
+  private largoSerie = computed(() => {
+    const s = this.data()?.series;
+    if (!s) return 0;
+    return Math.max(s.separaciones.length, s.ventas.length, s.contratos.length, s.cobrado.length);
+  });
+
+  totalPaginas = computed(() => Math.max(1, Math.ceil(this.largoSerie() / this.tamPagina())));
+  hayAnterior = computed(() => this.pagina() < this.totalPaginas() - 1);
+  haySiguiente = computed(() => this.pagina() > 0);
+
+  /** Recorta la serie al tramo que se está viendo */
+  private recorte(serie: PuntoSerie[]): PuntoSerie[] {
+    const tam = this.tamPagina();
+    if (serie.length <= tam) return serie;
+    const p = Math.min(this.pagina(), this.totalPaginas() - 1);
+    const fin = Math.max(tam, serie.length - p * tam);
+    return serie.slice(fin - tam, fin);
+  }
+
+  /** Texto "desde – hasta" del tramo visible */
+  ventana = computed(() => {
+    const s = this.recorte(this.data()?.series.separaciones ?? []);
+    if (!s.length) return { desde: '', hasta: '' };
+    const agr = this.agrupar();
+    return {
+      desde: this.etiqueta(s[0].periodo, agr, true),
+      hasta: this.etiqueta(s[s.length - 1].periodo, agr, true),
+    };
+  });
+
+  anterior(): void { if (this.hayAnterior()) this.pagina.update((p) => p + 1); }
+  siguiente(): void { if (this.haySiguiente()) this.pagina.update((p) => p - 1); }
+  irActual(): void { this.pagina.set(0); }
+
   // ---------- Gráficos ----------
-  chSep = computed(() => this.armar(this.data()?.series.separaciones ?? [], this.modo(), this.agrupar()));
-  chVen = computed(() => this.armar(this.data()?.series.ventas ?? [], this.modo(), this.agrupar()));
-  chCon = computed(() => this.armar(this.data()?.series.contratos ?? [], this.modo(), this.agrupar()));
-  chCob = computed(() => this.armar(this.data()?.series.cobrado ?? [], 'monto', this.agrupar()));
+  chSep = computed(() => this.graf(this.data()?.series.separaciones ?? [], this.modo(), this.agrupar()));
+  chVen = computed(() => this.graf(this.data()?.series.ventas ?? [], this.modo(), this.agrupar()));
+  chCon = computed(() => this.graf(this.data()?.series.contratos ?? [], this.modo(), this.agrupar()));
+  chCob = computed(() => this.graf(this.data()?.series.cobrado ?? [], 'monto', this.agrupar()));
   chProy = computed(() => this.armar(this.data()?.proyeccion_cobros ?? [], 'monto', 'mes'));
+
+  private graf(serie: PuntoSerie[], modo: Modo, agr: AgruparReporte): Grafico {
+    return this.armar(this.recorte(serie), modo, agr, serie);
+  }
 
     // ---------- Vista ampliada ----------
   ampliado = signal<ClaveGrafico | null>(null);
@@ -352,6 +397,7 @@ export class ReportesComponent implements OnInit, OnDestroy {
     }
     this.error.set('');
     this.aviso.set('');
+    if (!silencioso) this.pagina.set(0);
 
     const dias = Math.round((Date.parse(this.hasta()) - Date.parse(this.desde())) / 864e5);
     if (this.agrupar() === 'dia' && dias > 370) {
@@ -417,7 +463,7 @@ export class ReportesComponent implements OnInit, OnDestroy {
     }
   }
 
-  private armar(serie: PuntoSerie[], modo: Modo, agr: AgruparReporte): Grafico {
+  private armar(serie: PuntoSerie[], modo: Modo, agr: AgruparReporte, completa: PuntoSerie[] = serie): Grafico {
     const esMonto = modo === 'monto';
     const vals = serie.map((p) => (esMonto ? p.monto : p.cantidad));
     const max = Math.max(...vals, 0);
@@ -456,8 +502,8 @@ export class ReportesComponent implements OnInit, OnDestroy {
       })),
       maxTxt: fmt(max),
       mitadTxt: fmt(max / 2),
-      total: serie.reduce((s, p) => s + p.cantidad, 0),
-      totalMonto: serie.reduce((s, p) => s + p.monto, 0),
+      total: completa.reduce((s, p) => s + p.cantidad, 0),
+      totalMonto: completa.reduce((s, p) => s + p.monto, 0),
       vacio: n === 0 || max === 0,
     };
   }

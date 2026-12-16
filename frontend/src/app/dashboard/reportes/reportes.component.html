@@ -73,10 +73,28 @@
     </div>
 
 
-    <p class="rp-range" aria-live="polite">
-      <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>
-      Mostrando del <b>{{ resumenPeriodo().desde }}</b> al <b>{{ resumenPeriodo().hasta }}</b> · agrupado por <b>{{ resumenPeriodo().agrupar }}</b>
-    </p>
+    <div class="rp-range" aria-live="polite">
+      <p class="rp-range-t">
+        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>
+        <span>Periodo del <b>{{ resumenPeriodo().desde }}</b> al <b>{{ resumenPeriodo().hasta }}</b> · por <b>{{ resumenPeriodo().agrupar }}</b></span>
+      </p>
+
+      @if (totalPaginas() > 1) {
+        <div class="rp-pager" role="group" aria-label="Navegar por el periodo">
+          <button type="button" class="rp-pg" (click)="anterior()" [disabled]="!hayAnterior()" aria-label="Ver tramo anterior" title="Anterior">
+            <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg>
+          </button>
+          <span class="rp-pager-v">
+            <small>Viendo</small>
+            <b>{{ ventana().desde }}</b> – <b>{{ ventana().hasta }}</b>
+          </span>
+          <button type="button" class="rp-pg" (click)="siguiente()" [disabled]="!haySiguiente()" aria-label="Ver tramo siguiente" title="Siguiente">
+            <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+          </button>
+          <button type="button" class="rp-pager-hoy" (click)="irActual()" [disabled]="pagina() === 0">Más reciente</button>
+        </div>
+      }
+    </div>
 
     @if (error()) {
       <p class="rp-msg is-bad" role="alert">{{ error() }}</p>
@@ -331,18 +349,12 @@
         </div>
         <div class="rp-plot">
           <div class="rp-bars">
-            <svg class="rp-svg is-area" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-              <path [attr.d]="ch.area" />
-            </svg>
-            <svg class="rp-svg is-line" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-              <path [attr.d]="ch.linea" />
-            </svg>
             @for (b of ch.barras; track $index) {
               <div class="rp-col" [attr.data-pos]="b.pos">
                 <span class="rp-b" [class.is-vacio]="b.vacio" [style.height.%]="b.pct">
-                  @if (grande && b.mostrarAmp && !b.vacio) { <em class="rp-val">{{ b.valor }}</em> }
+                  @if ((grande ? b.mostrarAmp : ch.barras.length <= 12) && !b.vacio) { <em class="rp-val">{{ b.valor }}</em> }
+                  <span class="rp-tip">{{ b.tip }}</span>
                 </span>
-                <span class="rp-tip">{{ b.tip }}</span>
               </div>
             }
           </div>

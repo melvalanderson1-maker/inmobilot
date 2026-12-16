@@ -12,6 +12,7 @@ from app.core.busqueda import ilike_u, ramas_estado, ramas_numericas
 from app.core.database import get_db
 from app.core.orden import orden_lote
 from app.deps import require_permiso
+from app.core.permisos import tiene_permiso
 from app.models import models as m
 from app.schemas import schemas as s
 from app.services import separacion_service as svc
@@ -752,7 +753,7 @@ async def reenviar_separacion(
     sep = svc.cargar_separacion(db, id_separacion, usuario)
     if sep.estado != E.rechazada:
         raise _conflicto("Solo se puede reenviar una separación rechazada")
-    if sep.id_ejecutivo != usuario.id and usuario.rol.clave not in ("admin", "gerencia", "supervisor"):
+    if sep.id_ejecutivo != usuario.id and not tiene_permiso(db, usuario, "editar_separacion_ajena"):
         raise HTTPException(status_code=403, detail="Solo quien registró la separación puede corregirla")
 
     datos = {
@@ -877,7 +878,7 @@ async def convertir_separacion(
             raise _conflicto("Esta separación ya no se puede convertir en compra")
     elif sep.estado == E.vencida:
         # Operación normal: una vencida solo la convierte admin/gerencia y con el lote aún separado
-        if usuario.rol.clave not in ("admin", "gerencia"):
+        if not tiene_permiso(db, usuario, "convertir_vencida"):
             raise _conflicto("Solo admin o gerencia pueden convertir una separación vencida")
         if sep.lote.estado != LOTE.separado:
             raise _conflicto(

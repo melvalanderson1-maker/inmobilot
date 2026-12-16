@@ -264,7 +264,7 @@
                   @if (puedeCorregirVoucher(p)) {
                     <button class="btn-sec" (click)="abrirCorreccion(p, 'voucher')" [disabled]="procesando()">Corregir voucher</button>
                   }
-                  @if (p.estado === 'pendiente_caja' && puedeValidar) {
+                  @if (p.estado === 'pendiente_caja' && puedeValidarFila(p)) {
                     @if (p.origen === 'devolucion') {
                       <button class="btn-ok" (click)="abrirDevolucion(p)" [disabled]="procesando()">Registrar devolución</button>
                     } @else {

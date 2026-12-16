@@ -30,3 +30,10 @@ def acciones_efectivas(db: Session, usuario: m.Usuario) -> set[str]:
         else:
             acciones.discard(clave)
     return acciones
+
+
+def tiene_permiso(db, usuario, accion: str) -> bool:
+    """Admin siempre; el resto según rol + excepciones del panel."""
+    if usuario.rol.clave == "admin":
+        return True
+    return accion in acciones_efectivas(db, usuario)

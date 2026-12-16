@@ -211,7 +211,7 @@ export class SeparacionDetalleComponent implements OnInit, OnDestroy {
 
   puedeValidar(): boolean {
     const sep = this.separacion();
-    return !!sep && sep.estado === 'pendiente_caja' && ['admin', 'caja'].includes(this.rolClave);
+    return !!sep && sep.estado === 'pendiente_caja' && this.auth.puede('validar_voucher');
   }
 
   validar(): void {
@@ -233,11 +233,10 @@ export class SeparacionDetalleComponent implements OnInit, OnDestroy {
   puedeRechazar(): boolean {
     const sep = this.separacion();
     if (!sep) return false;
-    if (sep.estado === 'pendiente_caja') return ['admin', 'caja'].includes(this.rolClave);
-    if (sep.estado === 'pendiente_facturacion') return ['admin', 'facturacion'].includes(this.rolClave);
+    if (sep.estado === 'pendiente_caja') return this.auth.puede('validar_voucher');
+    if (sep.estado === 'pendiente_facturacion') return this.auth.puede('facturar_pago');
     return false;
   }
-
 
   abrirRechazo(): void {
     this.motivoRechazo = '';
@@ -271,7 +270,7 @@ export class SeparacionDetalleComponent implements OnInit, OnDestroy {
 
   puedeSubirComprobante(): boolean {
     const sep = this.separacion();
-    return !!sep && sep.estado === 'pendiente_facturacion' && ['admin', 'facturacion'].includes(this.rolClave);
+    return !!sep && sep.estado === 'pendiente_facturacion' && this.auth.puede('facturar_pago');
   }
 
   abrirComprobante(): void {
@@ -323,7 +322,7 @@ export class SeparacionDetalleComponent implements OnInit, OnDestroy {
 
   puedeConvertir(): boolean {
     const sep = this.separacion();
-    if (!sep) return false;
+    if (!sep || !this.auth.puede('convertir_separacion')) return false;
     if (this.permitirEditarTodo) {
       return ['pendiente_caja', 'pendiente_facturacion', 'vigente', 'vencida'].includes(sep.estado);
     }
@@ -348,7 +347,7 @@ export class SeparacionDetalleComponent implements OnInit, OnDestroy {
 
   puedeSolicitarDevolucion(): boolean {
     const sep = this.separacion();
-    if (!sep || !['vigente', 'vencida', 'convertida'].includes(sep.estado)) return false;
+    if (!sep || !this.auth.puede('solicitar_devolucion') || !['vigente', 'vencida', 'convertida'].includes(sep.estado)) return false;
     const devuelto = (sep.devoluciones ?? [])
       .filter((d) => this.esDevolucionAprobada(d.estado))
       .reduce((a, d) => a + Number(d.monto), 0);
@@ -394,7 +393,7 @@ export class SeparacionDetalleComponent implements OnInit, OnDestroy {
 
   puedeResolverDevolucion(): boolean {
     const sep = this.separacion();
-    return !!sep && sep.devoluciones.some((d) => d.estado === 'pendiente') && ['admin', 'gerencia'].includes(this.rolClave);
+    return !!sep && sep.devoluciones.some((d) => d.estado === 'pendiente') && this.auth.puede('aprobar_devolucion');
   }
 
   abrirResolverDevolucion(): void {
@@ -422,7 +421,7 @@ export class SeparacionDetalleComponent implements OnInit, OnDestroy {
 
   puedeLiberar(): boolean {
     const sep = this.separacion();
-    if (!sep || !['admin', 'gerencia', 'supervisor'].includes(this.rolClave)) return false;
+    if (!sep || !this.auth.puede('liberar_lote')) return false;
     const devuelto = (sep.devoluciones ?? [])
       .filter((d) => this.esDevolucionAprobada(d.estado))
       .reduce((a, d) => a + Number(d.monto), 0);
@@ -447,8 +446,17 @@ export class SeparacionDetalleComponent implements OnInit, OnDestroy {
   puedeEditar(): boolean {
     const sep = this.separacion();
     if (!sep) return false;
+    if (!this.auth.puede('editar_separacion')) return false;
     if (this.permitirEditarTodo) return true;
     return !['convertida', 'devuelta', 'rechazada'].includes(sep.estado);
+  }
+
+  puedeEditarComprobante(): boolean {
+    return this.auth.puede('emitir_comprobante');
+  }
+
+  puedeGenerarContrato(): boolean {
+    return this.auth.puede('generar_contrato');
   }
 
   abrirEditar(): void {

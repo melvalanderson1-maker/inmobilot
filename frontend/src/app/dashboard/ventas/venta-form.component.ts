@@ -212,7 +212,12 @@ export class VentaFormComponent implements OnInit, OnDestroy {
   /** true mientras se descarta: evita que el autoguardado reviva el borrador */
   private descartando = false;
   get puedeResolver(): boolean {
-    return ['admin', 'gerencia'].includes(this.auth.usuario()?.rol?.clave ?? '');
+    return this.auth.puede('omitir_reglas_venta');
+  }
+
+  /** Aprobar o rechazar solicitudes: lo decide el panel de permisos */
+  get puedeAprobar(): boolean {
+    return this.auth.puede('aprobar_autorizacion');
   }
 
   /** Mismo flag que separacion-detalle y el backend (PERMITIR_EDITAR_TODO). Poner en false al terminar la carga histórica. */

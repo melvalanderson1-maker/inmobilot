@@ -631,6 +631,8 @@ class PagoOut(ORMBase):
 class PagoHistorialOut(PagoOut):
     """Pago del historial de un contrato, con horas y responsables."""
     created_at: Optional[datetime] = None
+    registrado_por: Optional[int] = None          # ← NUEVA
+    registrado_por: Optional[int] = None
     registrado_por_nombre: Optional[str] = None
     validado_por_nombre: Optional[str] = None
     validado_at: Optional[datetime] = None

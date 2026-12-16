@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session, joinedload
 
 from app.core.database import get_db
 from app.deps import require_permiso, get_ids_proyectos_usuario
+from app.core.permisos import tiene_permiso
 from app.models import models as m
 from app.schemas import schemas as s
 from app.services import reglas_venta as reglas
@@ -204,7 +205,7 @@ def _auditar_autorizacion(db: Session, usuario: m.Usuario, aut: m.AutorizacionVe
 def _puede_omitir_reglas(db: Session, usuario: m.Usuario, id_separacion: int | None = None,
                          id_lote: int | None = None) -> bool:
     """Carga histórica: admin/gerencia omiten reglas, salvo que la última solicitud esté rechazada o pendiente."""
-    if not (sep_svc.PERMITIR_EDITAR_TODO and usuario.rol.clave in ("admin", "gerencia")):
+    if not (sep_svc.PERMITIR_EDITAR_TODO and tiene_permiso(db, usuario, "omitir_reglas_venta")):
         return False
     consulta = db.query(m.AutorizacionVenta.estado).filter(m.AutorizacionVenta.id_empresa == usuario.id_empresa)
     if id_separacion:
@@ -242,7 +243,7 @@ async def _crear_venta(
 
 
     # Contado: al menos un pago con voucher; si no cubre el total, hay que fijar fecha límite del saldo
-    carga_historica = sep_svc.PERMITIR_EDITAR_TODO and usuario.rol.clave in ("admin", "gerencia")
+    carga_historica = sep_svc.PERMITIR_EDITAR_TODO and tiene_permiso(db, usuario, "omitir_reglas_venta")
     if payload.forma_pago == m.FormaPagoEnum.contado and not carga_historica:
         pagos_ok = [p for p in payload.pagos_previos if p.monto and p.monto > 0]
         if not pagos_ok:
@@ -592,7 +593,7 @@ def listar_autorizaciones_abiertas(
         .options(joinedload(m.AutorizacionVenta.solicitante))
         .filter(m.AutorizacionVenta.id_empresa == usuario.id_empresa, m.AutorizacionVenta.id_separacion.is_(None))
     )
-    if usuario.rol.clave not in ("admin", "gerencia"):
+    if not tiene_permiso(db, usuario, "aprobar_autorizacion"):
         consulta = consulta.filter(m.AutorizacionVenta.solicitado_por == usuario.id)
     ids_proyectos = get_ids_proyectos_usuario(db, usuario)
 
@@ -669,7 +670,7 @@ def obtener_autorizacion(
         "lote_codigo": lote.codigo if lote else "",
         "solicitante": aut.solicitante.nombre if aut.solicitante else "",
         "compradores": compradores,
-        "puede_crear": aut.solicitado_por == usuario.id or usuario.rol.clave in ("admin", "gerencia"),
+        "puede_crear": aut.solicitado_por == usuario.id or tiene_permiso(db, usuario, "aprobar_autorizacion"),
     }
 
 @router.post("/autorizaciones/{id_autorizacion}/resolver", response_model=s.AutorizacionVentaOut)
@@ -724,7 +725,7 @@ async def crear_venta_autorizada(
     aut = _cargar_autorizacion(db, usuario, id_autorizacion)
     if aut.estado != "aprobada":
         raise HTTPException(status_code=409, detail="Esta autorización no está aprobada o ya fue utilizada")
-    if aut.solicitado_por != usuario.id and usuario.rol.clave not in ("admin", "gerencia"):
+    if aut.solicitado_por != usuario.id and not tiene_permiso(db, usuario, "aprobar_autorizacion"):
         raise HTTPException(status_code=403, detail="Solo quien solicitó la autorización puede crear la venta")
 
     if aut.id_separacion:
@@ -971,8 +972,8 @@ async def agregar_comprador(
         m.EstadoVentaEnum.cancelada, m.EstadoVentaEnum.anulada, m.EstadoVentaEnum.finalizada,
     ):
         raise HTTPException(status_code=409, detail="La venta está cerrada: no se pueden agregar compradores.")
-    if venta.estado == m.EstadoVentaEnum.escriturada and usuario.rol.clave not in ("admin", "gerencia"):
-        raise HTTPException(status_code=403, detail="La venta ya está escriturada: solo admin o gerencia pueden agregar compradores.")
+    if venta.estado == m.EstadoVentaEnum.escriturada and not tiene_permiso(db, usuario, "modificar_venta_firmada"):
+        raise HTTPException(status_code=403, detail="La venta ya está escriturada: no tienes permiso para agregar compradores.")
     despues_de_firma = bool(venta.documento_firmado_url) or venta.estado == m.EstadoVentaEnum.escriturada
     motivo = (payload.motivo or "").strip()
     if despues_de_firma and len(motivo) < 5:
@@ -1066,10 +1067,10 @@ async def cambiar_titular(
     if venta.estado in (m.EstadoVentaEnum.cancelada, m.EstadoVentaEnum.anulada, m.EstadoVentaEnum.finalizada):
         raise HTTPException(status_code=409, detail="La venta está cerrada: no se puede cambiar el titular.")
     despues_de_firma = bool(venta.documento_firmado_url) or venta.estado == m.EstadoVentaEnum.escriturada
-    if despues_de_firma and usuario.rol.clave not in ("admin", "gerencia"):
+    if despues_de_firma and not tiene_permiso(db, usuario, "modificar_venta_firmada"):
         raise HTTPException(
             status_code=403,
-            detail="El documento ya está firmado: solo admin o gerencia pueden cambiar el titular (requiere adenda).",
+            detail="El documento ya está firmado: no tienes permiso para cambiar el titular (requiere adenda).",
         )
     motivo = (payload.motivo or "").strip()
     if len(motivo) < 5:

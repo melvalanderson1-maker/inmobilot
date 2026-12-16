@@ -108,10 +108,15 @@ export class PagosListComponent implements OnInit, OnDestroy {
     return this.auth.usuario()?.rol?.clave ?? '';
   }
   get puedeValidar(): boolean {
-    return ['admin', 'caja'].includes(this.rol);
+    return this.auth.puede('validar_pago') || this.auth.puede('validar_voucher');
   }
   get puedeFacturar(): boolean {
-    return ['admin', 'facturacion'].includes(this.rol);
+    return this.auth.puede('facturar_pago');
+  }
+
+    /** Separaciones se validan con "voucher"; pagos y devoluciones, con "pago" */
+  puedeValidarFila(p: PagoCola): boolean {
+    return p.origen === 'separacion' ? this.auth.puede('validar_voucher') : this.auth.puede('validar_pago');
   }
 
   @HostListener('document:keydown.escape')
@@ -126,8 +131,8 @@ export class PagosListComponent implements OnInit, OnDestroy {
   }
 
   ngOnInit(): void {
-    if (this.rol === 'caja') this.tab.set('pendiente_caja');
-    if (this.rol === 'facturacion') this.tab.set('pendiente_facturacion');
+    if (this.puedeValidar && !this.puedeFacturar) this.tab.set('pendiente_caja');
+    if (this.puedeFacturar && !this.puedeValidar) this.tab.set('pendiente_facturacion');
 
     this.api.get<Proyecto[]>('/proyectos').subscribe((proyectos) => {
       this.proyectos.set(proyectos);
@@ -473,7 +478,7 @@ export class PagosListComponent implements OnInit, OnDestroy {
 
   puedeRevertirValidacion(p: PagoCola): boolean {
     return (
-      this.puedeValidar &&
+      this.puedeValidarFila(p) &&
       p.estado === 'pendiente_facturacion' &&
       !(p as { convertida?: boolean }).convertida &&
       !p.factura_numero
@@ -516,7 +521,7 @@ export class PagosListComponent implements OnInit, OnDestroy {
 
   puedeCorregirVoucher(p: PagoCola): boolean {
     return (
-      this.puedeValidar &&
+      this.puedeValidarFila(p) &&
       p.origen === 'devolucion' &&
       !!p.comprobante_url &&
       ['pendiente_facturacion', 'validado'].includes(p.estado)

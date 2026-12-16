@@ -37,9 +37,9 @@ export class AutorizacionVentaComponent implements OnInit, OnDestroy {
     return this.auth.usuario()?.rol?.clave ?? '';
   }
   get puedeResolver(): boolean {
-    return ['admin', 'gerencia'].includes(this.rol);
+    return this.auth.puede('aprobar_autorizacion');
   }
-
+  
   ngOnInit(): void {
     this.cargar();
     this.sub = this.socket.onEvento.subscribe((e) => {

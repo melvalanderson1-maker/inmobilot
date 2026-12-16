@@ -52,7 +52,7 @@
               <span>Hay una solicitud más reciente para este lote.</span>
               <button type="button" class="vd-btn vd-btn-primary" (click)="abrirSolicitud(revision().id_reciente)">Ver la más reciente</button>
             } @else if (revision().estado === 'pendiente') {
-              @if (puedeResolver) {
+              @if (puedeAprobar) {
                 <button type="button" class="vd-btn vd-btn-ghost" (click)="resolverRevision(false)" [disabled]="guardando()">Rechazar</button>
                 <button type="button" class="vd-btn vd-btn-primary" (click)="resolverRevision(true)" [disabled]="guardando()">Aprobar</button>
               } @else {
@@ -752,7 +752,7 @@
                 <li>
                   <strong>{{ a.estado }}</strong>
                   @if (a.respuesta) { · {{ a.respuesta }} }
-                  @if (a.estado === 'pendiente' && puedeResolver) {
+                  @if (a.estado === 'pendiente' && puedeAprobar) {
                     <button type="button" class="vf-btn vf-btn-soft vf-btn-sm" (click)="resolverAut(a, true)">Aprobar</button>
                     <button type="button" class="vf-btn vf-btn-ghost vf-btn-sm" (click)="resolverAut(a, false)">Rechazar</button>
                   }

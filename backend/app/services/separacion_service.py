@@ -86,7 +86,7 @@ def unicos(usuarios, excluir_id: int | None = None) -> list[m.Usuario]:
     return resultado
 
 
-def usuarios_por_roles(
+def _usuarios_por_roles_base(
     db: Session, id_empresa: int, id_proyecto: int, claves_roles: list[str], excluir_id: int | None = None
 ) -> list[m.Usuario]:
     """Usuarios activos de la empresa con alguno de esos roles y acceso al proyecto."""
@@ -114,6 +114,55 @@ def usuarios_por_roles(
             resultado.append(u)
     return resultado
 
+
+# Qué permisos del panel equivalen a cada rol para efectos de AVISOS
+ROL_A_ACCIONES = {
+    "caja": {"validar_pago", "validar_voucher"},
+    "facturacion": {"facturar_pago"},
+    "cobranza": {"gestionar_cobranza"},
+    "legal": {"gestionar_rrpp"},
+    "gerencia": {"aprobar_autorizacion", "aprobar_devolucion"},
+}
+
+
+def _sigue_aplicando(db, u) -> bool:
+    """Un usuario de rol 'caja' al que se le quitó el permiso en el panel ya no recibe avisos de Caja."""
+    from app.core.permisos import tiene_permiso
+
+    acciones = ROL_A_ACCIONES.get(u.rol.clave)
+    if u.rol.clave == "admin" or not acciones:
+        return True
+    return any(tiene_permiso(db, u, a) for a in acciones)
+
+
+def usuarios_por_roles(db, id_empresa, id_proyecto, roles, excluir_id=None):
+    """Destinatarios de un aviso: los de esos roles + quienes tengan el permiso equivalente en el panel."""
+    from app.core.permisos import tiene_permiso
+    from app.deps import get_ids_proyectos_usuario
+
+    base = [
+        u for u in _usuarios_por_roles_base(db, id_empresa, id_proyecto, roles, excluir_id=excluir_id)
+        if _sigue_aplicando(db, u)
+    ]
+
+    acciones = set()
+    for r in roles:
+        acciones |= ROL_A_ACCIONES.get(r, set())
+    if not acciones:
+        return base
+
+    ya = {u.id for u in base}
+    extra = []
+    for u in db.query(m.Usuario).filter(m.Usuario.id_empresa == id_empresa).all():
+        if u.id in ya or u.id == excluir_id or not getattr(u, "activo", True):
+            continue
+        if not any(tiene_permiso(db, u, a) for a in acciones):
+            continue
+        ids = get_ids_proyectos_usuario(db, u)
+        if id_proyecto is not None and ids is not None and id_proyecto not in ids:
+            continue
+        extra.append(u)
+    return base + extra
 
 def crear_notificaciones(
     db: Session, id_empresa: int, destinatarios: list[m.Usuario],

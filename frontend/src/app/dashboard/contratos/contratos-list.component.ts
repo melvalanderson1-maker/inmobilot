@@ -55,6 +55,7 @@ interface ResumenContrato {
 /** Pago del historial con horas, responsables y comprobante emitido por Facturación */
 type PagoHistorial = Pago & {
   created_at?: string | null;
+  registrado_por?: number | null;
   registrado_por_nombre?: string | null;
   validado_por_nombre?: string | null;
   validado_at?: string | null;
@@ -279,10 +280,11 @@ export class ContratosListComponent implements OnInit, OnDestroy {
   ) {}
 
   get puedeGestionarCobranza(): boolean {
-    return ['admin', 'gerencia', 'cobranza'].includes(this.auth.usuario()?.rol?.clave ?? '');
+    return this.auth.puede('gestionar_cobranza');
   }
 
   ngOnInit(): void {
+    this.auth.refrescar(); // trae los permisos al día cada vez que se abre esta pantalla
     const abrir = Number(this.route.snapshot.queryParamMap.get('abrir'));
     this.idAbrirPendiente = abrir || null;
     this.volverACobranza = this.route.snapshot.queryParamMap.get('origen') === 'cobranza';
@@ -523,8 +525,14 @@ export class ContratosListComponent implements OnInit, OnDestroy {
     }
   }
 
+  /** Acciones efectivas del usuario (rol + excepciones), las mismas que calcula el backend */
+  private tieneAccion(clave: string): boolean {
+    const acciones: string[] = (this.auth.usuario() as any)?.acciones ?? [];
+    return acciones.includes(clave);
+  }
+
   get puedeRegistrarPago(): boolean {
-    return ['admin', 'gerencia', 'supervisor', 'cobranza', 'contabilidad'].includes(this.auth.usuario()?.rol?.clave ?? '');
+    return this.auth.puede('registrar_pago');
   }
 
   /** ¿Esa cuota ya tiene un pago esperando a Caja o Facturación? */
@@ -1223,14 +1231,15 @@ export class ContratosListComponent implements OnInit, OnDestroy {
 
   /** Editable mientras no esté aplicado a las cuotas */
   puedeEditarPago(p: Pago): boolean {
-    if (p.estado === 'rechazado') return true; // el servidor valida quién puede corregirlo
-    const rol = this.auth.usuario()?.rol?.clave ?? '';
-    return (
-      ['admin', 'gerencia', 'supervisor', 'cobranza', 'contabilidad', 'caja'].includes(rol) &&
-      ['pendiente_caja', 'pendiente_facturacion'].includes(p.estado)
-    );
+    if (!this.auth.puede('ver_pagos')) return false;
+    if (p.estado === 'rechazado') return true;
+    if (!['pendiente_caja', 'pendiente_facturacion'].includes(p.estado)) return false;
+    if (this.auth.puede('editar_pago')) return true;
+    const u = this.auth.usuario();
+    const registro = (p as PagoHistorial).registrado_por;
+    const ejecutivoContrato = this.contratoDrawer()?.id_ejecutivo;
+    return !!u && (registro === u.id || ejecutivoContrato === u.id);
   }
-
   pagosRechazados(idContrato: number): Pago[] {
     return (this.pagosPorContrato()[idContrato] ?? []).filter((p) => p.estado === 'rechazado');
   }

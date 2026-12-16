@@ -22,9 +22,14 @@ export class AuthService {
     () => new Set(this.usuarioSignal()?.modulos.map((m) => m.clave) ?? [])
   );
 
-  constructor(private http: HttpClient, private router: Router, private cfg: ConfigService) {}
+  constructor(private http: HttpClient, private router: Router, private cfg: ConfigService) {
+    if (this.tokenSignal()) this.refrescar();
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && this.tokenSignal()) this.refrescar();
+    });
+  }
 
-  private readStoredUser(): UsuarioMe | null {
+  private readStoredUser(): UsuarioMe | null {  
     const raw = localStorage.getItem(USER_KEY);
     return raw ? (JSON.parse(raw) as UsuarioMe) : null;
   }
@@ -38,6 +43,7 @@ export class AuthService {
           localStorage.setItem(USER_KEY, JSON.stringify(res.usuario));
           this.tokenSignal.set(res.access_token);
           this.usuarioSignal.set(res.usuario);
+          this.refrescar();   // <-- línea nueva
         })
       );
   }

@@ -143,11 +143,11 @@ export class VentaDetalleComponent implements OnInit, OnDestroy {
 
 
     /** Solo admin y gerencia; no en ventas ya cerradas */
+  /** Desistir e intercambiar: permiso del panel; no en ventas ya cerradas */
   puedeDesistir = computed(() => {
     const v = this.venta();
     if (!v) return false;
-    const rol = this.auth.usuario()?.rol?.clave ?? '';
-    return ['admin', 'gerencia'].includes(rol) && !['cancelada', 'anulada', 'escriturada', 'finalizada'].includes(v.estado);
+    return this.auth.puede('aprobar_autorizacion') && !['cancelada', 'anulada', 'escriturada', 'finalizada'].includes(v.estado);
   });
 
     /** Mismas condiciones que el backend: sin documento firmado y venta abierta */
@@ -163,7 +163,7 @@ export class VentaDetalleComponent implements OnInit, OnDestroy {
     if (!v || v.clientes.length >= 4) return false;
     if (['cancelada', 'anulada', 'finalizada'].includes(v.estado)) return false;
     if (v.estado === 'escriturada') {
-      return ['admin', 'gerencia'].includes(this.auth.usuario()?.rol?.clave ?? '');
+      return this.auth.puede('modificar_venta_firmada');
     }
     return true;
   });
@@ -188,7 +188,7 @@ export class VentaDetalleComponent implements OnInit, OnDestroy {
     const v = this.venta();
     if (!v || ['cancelada', 'anulada', 'finalizada'].includes(v.estado)) return false;
     if (v.documento_firmado_url || v.estado === 'escriturada') {
-      return ['admin', 'gerencia'].includes(this.auth.usuario()?.rol?.clave ?? '');
+      return this.auth.puede('modificar_venta_firmada');
     }
     return true;
   });

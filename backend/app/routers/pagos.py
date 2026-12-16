@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session, joinedload, object_session, selectinload
 from app.core.busqueda import coincide, ilike_u, ramas_numericas, sin_tilde
 from app.core.database import get_db
 from app.deps import require_modulo, require_permiso
+from app.core.permisos import tiene_permiso
 from app.models import models as m
 from app.schemas import schemas as s
 from app.services import separacion_service as sep_svc
@@ -655,7 +656,7 @@ async def editar_pago(
 ):
     pago = _cargar_pago(db, id_pago, usuario)
     es_responsable = pago.registrado_por == usuario.id or pago.contrato.id_usuario_registro == usuario.id
-    if usuario.rol.clave not in ROLES_EDITAR_PAGO and not es_responsable:
+    if not tiene_permiso(db, usuario, "editar_pago") and not es_responsable:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="No tienes permiso para editar pagos")
     if pago.estado not in ESTADOS_EDITABLES_PAGO:
         raise _conflicto("Este pago ya fue aplicado a las cuotas y no se puede editar")

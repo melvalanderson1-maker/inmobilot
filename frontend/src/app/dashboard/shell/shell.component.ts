@@ -65,6 +65,10 @@ export class ShellComponent implements OnInit, OnDestroy {
       if (evento.evento === 'notificacion:nueva') {
         this.cargarNotificaciones();
       }
+      if (evento.evento === 'usuario:permisos_actualizados') {
+        // El admin cambió mis permisos: recarga mi usuario y el menú/botones se actualizan solos
+        this.auth.refrescar();
+      }
     });
     void this.push.sincronizar();
   }

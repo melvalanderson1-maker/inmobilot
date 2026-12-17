@@ -241,7 +241,7 @@ def _filas_separaciones(db: Session, usuario: m.Usuario, id_proyecto: int, estad
         )
         .filter(m.Separacion.id_empresa == usuario.id_empresa, m.Separacion.id_proyecto == id_proyecto)
     )
-    if usuario.rol.clave == "ejecutivo_ventas":
+    if not tiene_permiso(db, usuario, "ver_pagos_todos"):
         q = q.filter(m.Separacion.id_ejecutivo == usuario.id)
     filas = []
     if ids is not None:
@@ -322,7 +322,7 @@ def _filas_devoluciones(db: Session, usuario: m.Usuario, id_proyecto: int, estad
             m.Devolucion.estado.in_(list(mapa)),
         )
     )
-    if usuario.rol.clave == "ejecutivo_ventas":
+    if not tiene_permiso(db, usuario, "ver_pagos_todos"):
         q = q.filter(m.Separacion.id_ejecutivo == usuario.id)
     filas = []
     if ids is not None:
@@ -454,7 +454,7 @@ def _cola_union(db: Session, usuario: m.Usuario, id_proyecto: int, q: Optional[s
     """UNION ALL liviano de las 3 colas: solo (origen, id, created_at, estado de la cola)."""
     SepE = m.EstadoSeparacionEnum
     tokens = (q or "").split()
-    solo_propias = usuario.rol.clave == "ejecutivo_ventas"
+    solo_propias = not tiene_permiso(db, usuario, "ver_pagos_todos")
     L = lambda txt: literal_column(f"'{txt}'", String)  # constante inline
 
     # ---- pagos ----

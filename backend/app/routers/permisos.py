@@ -7,6 +7,8 @@ from app.core.permisos import acciones_del_rol, acciones_efectivas
 from app.deps import get_usuario_modulos_claves, require_roles
 from app.models import models as m
 from app.services import auditoria as aud
+from app.services import separacion_service as sep_svc
+from app.sockets import notificar_permisos_actualizados
 
 router = APIRouter(prefix="/permisos", tags=["permisos"])
 
@@ -54,7 +56,7 @@ def permisos_de_usuario(
 
 
 @router.post("/usuarios/{id_usuario}")
-def guardar_permisos_de_usuario(
+async def guardar_permisos_de_usuario(
     id_usuario: int,
     payload: PermisosUsuarioIn,
     admin: m.Usuario = Depends(require_roles("admin")),
@@ -93,9 +95,24 @@ def guardar_permisos_de_usuario(
     for clave in base_acc - deseadas_acc:
         db.add(m.UsuarioPermiso(id_usuario=usuario.id, id_permiso=ids_accion[clave], concedido=False))
 
+    despues = {"modulos": sorted(deseados_mod), "acciones": sorted(deseadas_acc)}
     aud.registrar(
         db, admin, "usuario", usuario.id, "editar_permisos",
-        {"antes": antes, "despues": {"modulos": sorted(deseados_mod), "acciones": sorted(deseadas_acc)}},
+        {"antes": antes, "despues": despues},
     )
+
+    # Aviso solo al usuario afectado, y solo si algo cambió de verdad
+    hubo_cambio = antes != despues
+    notifs = []
+    if hubo_cambio:
+        notifs = sep_svc.crear_notificaciones(
+            db, usuario.id_empresa, [usuario],
+            "permisos_actualizados",
+            "Tus permisos fueron actualizados",
+            f"{admin.nombre} actualizó tus accesos. Ya están activos en tu cuenta.",
+            {"id_usuario_accion": admin.id},
+        )
     db.commit()
+    if hubo_cambio:
+        await notificar_permisos_actualizados(usuario.id, sep_svc.notificaciones_a_dict(notifs))
     return {"modulos": sorted(deseados_mod), "acciones": sorted(deseadas_acc)}

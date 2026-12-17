@@ -68,6 +68,7 @@ export class SocketService implements OnDestroy {
       'cuota:vence_hoy',
       'notificacion:nueva',
       'usuario:proyectos_actualizados',
+      'usuario:permisos_actualizados',
       'contrato:nuevo',
       'contrato:pago_registrado',
       'separacion:actualizada',

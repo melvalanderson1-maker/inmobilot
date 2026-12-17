@@ -154,3 +154,11 @@ async def notificar_pago(
     if id_empresa:
         await emitir_evento(evento, pago_dict, room=f"empresa:{id_empresa}")
     await notificar_usuarios(notificaciones)
+
+
+async def notificar_permisos_actualizados(id_usuario: int, notificaciones: list[dict]):
+    """Solo al usuario afectado: su pantalla recarga permisos y recibe el aviso en la campana."""
+    await emitir_evento(
+        "usuario:permisos_actualizados", {"id_usuario": id_usuario}, room=f"usuario:{id_usuario}"
+    )
+    await notificar_usuarios(notificaciones)

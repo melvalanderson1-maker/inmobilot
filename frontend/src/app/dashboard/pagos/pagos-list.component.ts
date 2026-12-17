@@ -210,7 +210,11 @@ export class PagosListComponent implements OnInit, OnDestroy {
     this.req?.unsubscribe();
     this.req = this.pagoService.paginado(params).subscribe({
       next: (res) => {
-        this.pagos.set(res.items);
+        this.pagos.set(
+          res.items.map((p) =>
+            (p.origen as string) === 'devolucion_venta' ? { ...p, origen: 'devolucion' as const, de_venta: true } : p
+          )
+        );
         this.total.set(res.total);
         this.conteo.set(res.conteo);
         if (res.pagina !== this.pagina()) this.pagina.set(res.pagina);
@@ -301,7 +305,11 @@ export class PagosListComponent implements OnInit, OnDestroy {
   }
 
   claveFila(p: PagoCola): string {
-    return `${p.origen ?? 'pago'}-${p.id}`;
+    return `${p.de_venta ? 'devolucion_venta' : (p.origen ?? 'pago')}-${p.id}`;
+  }
+
+  private urlDevolucion(p: PagoCola): string {
+    return p.de_venta ? `/ventas/devoluciones-pago/${p.id}` : `/separaciones/devoluciones/${p.id}`;
   }
 
   etiqueta(estado: string): string {
@@ -455,11 +463,11 @@ export class PagosListComponent implements OnInit, OnDestroy {
       return;
     }
     this.procesando.set(true);
-    this.api.post<unknown>(`/separaciones/devoluciones/${p.id}/ejecutar`, this.devolucionForm).subscribe({
+    this.api.post<unknown>(`${this.urlDevolucion(p)}/ejecutar`, this.devolucionForm).subscribe({
       next: () => {
         this.procesando.set(false);
         this.pagoDevolucion.set(null);
-        this.toastService.exito('Devolución registrada. Pasó a Facturación para la nota de crédito.');
+        this.toastService.exito('Devolución registrada.');
         this.cargar(true);
       },
       error: (err) => {
@@ -503,7 +511,7 @@ export class PagosListComponent implements OnInit, OnDestroy {
       p.origen === 'separacion'
         ? `/separaciones/${p.id}/revertir-validacion`
         : p.origen === 'devolucion'
-          ? `/separaciones/devoluciones/${p.id}/revertir-ejecucion`
+          ? `${this.urlDevolucion(p)}/revertir-ejecucion`
           : `/pagos/${p.id}/revertir-validacion`;
     this.api.post<unknown>(url, { motivo }).subscribe({
       next: () => {
@@ -586,7 +594,7 @@ export class PagosListComponent implements OnInit, OnDestroy {
         this.toastService.error('El N° de operación no puede quedar vacío');
         return;
       }
-      url = `/pagos/corregir-devolucion/${p.id}/voucher`;
+      url = p.de_venta ? `${this.urlDevolucion(p)}/corregir-voucher` : `/pagos/corregir-devolucion/${p.id}/voucher`;
       body = {
         metodo_pago: f.metodo_pago,
         numero_operacion: f.numero_operacion.trim(),
@@ -600,7 +608,7 @@ export class PagosListComponent implements OnInit, OnDestroy {
       }
       body = { numero: f.numero.trim(), archivo_url: f.archivo_url || undefined, motivo };
       if (p.origen === 'devolucion') {
-        url = `/pagos/corregir-devolucion/${p.id}/nota-credito`;
+        url = p.de_venta ? `${this.urlDevolucion(p)}/corregir-nota-credito` : `/pagos/corregir-devolucion/${p.id}/nota-credito`;
       } else if (p.origen === 'separacion') {
         url = `/pagos/corregir-separacion/${p.id}/comprobante`;
         body['tipo'] = f.tipo;
@@ -670,7 +678,7 @@ export class PagosListComponent implements OnInit, OnDestroy {
     this.procesando.set(true);
     const llamada: Observable<unknown> =
       p.origen === 'devolucion'
-        ? this.api.post<unknown>(`/separaciones/devoluciones/${p.id}/nota-credito`, {
+        ? this.api.post<unknown>(`${this.urlDevolucion(p)}/nota-credito`, {
             numero: this.comprobanteForm.numero.trim(),
             archivo_url: this.comprobanteForm.archivo_url,
           })

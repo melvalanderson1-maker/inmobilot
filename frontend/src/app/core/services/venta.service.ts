@@ -1,6 +1,6 @@
 import { Injectable } from '@angular/core';
 import { ApiService } from './api.service';
-import { Venta, VentaCreate, DocumentoUbicacion, DocumentoUbicacionCreate, EvaluacionVenta, AutorizacionVenta } from '../models';
+import { Venta, VentaCreate, DocumentoUbicacion, DocumentoUbicacionCreate, EvaluacionVenta, AutorizacionVenta,ResumenDesistimiento} from '../models';
 
 @Injectable({ providedIn: 'root' })
 export class VentaService {
@@ -84,8 +84,20 @@ export class VentaService {
   }
 
 
-  desistir(id: number, motivo: string) {
-    return this.api.post<Venta>(`/ventas/${id}/desistir`, { motivo });
+  desistir(id: number, motivo: string, anulacionUrl?: string) {
+    return this.api.post<Venta>(`/ventas/${id}/desistir`, { motivo, anulacion_url: anulacionUrl || undefined });
+  }
+
+  resumenDevoluciones(id: number) {
+    return this.api.get<ResumenDesistimiento>(`/ventas/${id}/devoluciones`);
+  }
+
+  solicitarDevoluciones(id: number, motivo: string) {
+    return this.api.post<ResumenDesistimiento>(`/ventas/${id}/devoluciones/solicitar`, { motivo });
+  }
+
+  cancelarDevoluciones(id: number) {
+    return this.api.post<ResumenDesistimiento>(`/ventas/${id}/devoluciones/cancelar`, {});
   }
 
   agregarComprador(id: number, idCliente: number, rol: 'conyuge' | 'copropietario', motivo?: string) {

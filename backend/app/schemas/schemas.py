@@ -990,6 +990,7 @@ class DevolucionNotaCredito(BaseModel):
 
 class VentaDesistir(BaseModel):
     motivo: str
+    anulacion_url: Optional[str] = Field(default=None, max_length=300)
 
 
 class VentaCompradorIn(BaseModel):
@@ -1199,6 +1200,7 @@ class VentaOut(ORMBase):
     documento_firmado_url: Optional[str] = None
     escritura_url: Optional[str] = None
     titulo_url: Optional[str] = None
+    anulacion_url: Optional[str] = None
     created_at: datetime
     lote: Optional[VentaLoteOut] = None
     clientes: list[VentaClienteOut] = []

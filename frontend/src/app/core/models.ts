@@ -740,6 +740,7 @@ export interface Venta {
   documento_firmado_url?: string;
   escritura_url?: string;
   titulo_url?: string;
+  anulacion_url?: string | null;
   created_at: string;
   lote?: VentaLoteInfo;
   clientes: VentaClienteInfo[];
@@ -867,6 +868,7 @@ export interface PagoCola {
   validado_por_nombre?: string | null;
   id_separacion?: number | null;
   convertida?: boolean;
+  de_venta?: boolean;
   sep_comprobante_tipo?: string | null;
   sep_comprobante_numero?: string | null;
   sep_comprobante_url?: string | null;
@@ -1040,4 +1042,14 @@ export interface DashboardReportes {
     monto_vendido: number;
   }[];
   total_clientes: number;
+}
+
+
+export interface ResumenDesistimiento {
+  por_solicitar: { concepto: string; monto: number }[];
+  devoluciones: { clave: string; concepto: string; monto: number; estado: string }[];
+  puede_desistir: boolean;
+  puede_cancelar: boolean;
+  requiere_anulacion: boolean;
+  motivo?: string | null;
 }

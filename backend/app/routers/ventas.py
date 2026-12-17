@@ -16,6 +16,7 @@ from app.services import reglas_venta as reglas
 from app.services import separacion_service as sep_svc
 from app.services import venta_service as svc
 from app.services import auditoria as aud
+from app.routers import devoluciones_venta as dev_venta
 from app.sockets import (
     notificar_venta,
     notificar_cambio_estado_lote,
@@ -769,16 +770,21 @@ async def desistir_venta(
 
     contrato = db.query(m.Contrato).filter(m.Contrato.id == venta.id_contrato).first() if venta.id_contrato else None
     pagos = db.query(m.Pago).filter(m.Pago.id_contrato == contrato.id).all() if contrato else []
-    if any(p.estado in ("pendiente_facturacion", "validado") for p in pagos):
+
+    if not dev_venta.resumen_devoluciones(db, venta)["puede_desistir"]:
         raise HTTPException(
             status_code=409,
-            detail="Esta venta ya tiene pagos validados por Caja. No se puede desistir hasta resolver la devolución de esos pagos.",
+            detail="Faltan devoluciones por completar. No se puede desistir todavía.",
         )
+    if venta.documento_firmado_url:
+        if not payload.anulacion_url:
+            raise HTTPException(status_code=422, detail="Sube el archivo de anulación del contrato")
+        venta.anulacion_url = payload.anulacion_url
 
     estado_previo = venta.estado.value
     ids_pagos_anulados = []
     for p in pagos:
-        if p.estado in ("pendiente_caja", "rechazado"):
+        if p.estado in ("pendiente_caja", "rechazado", "validado"):
             p.estado = "anulado"
             p.motivo_rechazo = f"Venta desistida: {motivo}"[:300]
             ids_pagos_anulados.append(p.id)
@@ -1343,3 +1349,7 @@ async def registrar_contrato(
     venta_completa = svc.cargar_venta(db, id_venta, usuario)
     await _emitir_contrato_creado(db, contrato.id, venta_completa, usuario)
     return s.VentaOut.desde_venta(venta_completa)
+
+
+
+router.include_router(dev_venta.router)

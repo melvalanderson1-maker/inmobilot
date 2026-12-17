@@ -373,6 +373,61 @@ def _filas_devoluciones(db: Session, usuario: m.Usuario, id_proyecto: int, estad
     return filas
 
 
+def _filas_dev_venta(db: Session, usuario: m.Usuario, id_proyecto: int, estado: Optional[str], ids: Optional[list[int]] = None) -> list[s.PagoColaOut]:
+    """Devoluciones de pagos por desistimiento de venta."""
+    mapa = {"pendiente_caja": "pendiente_caja", "pendiente_facturacion": "pendiente_facturacion", "completada": "validado"}
+    q = (
+        db.query(m.DevolucionVenta)
+        .join(m.Venta, m.Venta.id == m.DevolucionVenta.id_venta)
+        .filter(
+            m.Venta.id_empresa == usuario.id_empresa,
+            m.Venta.id_proyecto == id_proyecto,
+            m.DevolucionVenta.estado.in_(list(mapa)),
+        )
+    )
+    if not tiene_permiso(db, usuario, "ver_pagos_todos"):
+        q = q.filter(m.Venta.id_usuario_registro == usuario.id)
+    if ids is not None:
+        devs = q.filter(m.DevolucionVenta.id.in_(ids)).all()
+    else:
+        devs = q.order_by(m.DevolucionVenta.created_at.desc()).limit(300).all()
+    nombres = _nombres_usuarios(db, [x for d in devs for x in (d.solicitado_por, d.ejecutado_por, d.nota_credito_por)])
+    corr_nota = _ultima_correccion(db, "devolucion_venta", [d.id for d in devs], ("corregir_nota_credito",))
+    corr_voucher = _ultima_correccion(db, "devolucion_venta", [d.id for d in devs], ("corregir_voucher",))
+    filas = []
+    for d in devs:
+        est_cola = mapa[d.estado]
+        if estado and est_cola != estado:
+            continue
+        p = d.pago
+        base = _a_fila(p)
+        filas.append(s.PagoColaOut(
+            id=d.id, id_contrato=base.id_contrato, id_proyecto=base.id_proyecto,
+            numero_contrato=base.numero_contrato, lote_codigo=base.lote_codigo,
+            lote_partida=base.lote_partida, cliente_nombre=base.cliente_nombre,
+            cliente_documento=base.cliente_documento, compradores=base.compradores,
+            monto=d.monto, fecha_pago=d.created_at.date() if d.created_at else date.today(),
+            metodo_pago=d.metodo_pago, numero_operacion=d.numero_operacion, comprobante_url=d.voucher_url,
+            estado=est_cola,
+            factura_tipo="nota_credito" if d.nota_credito_numero else None,
+            factura_numero=d.nota_credito_numero, factura_url=d.nota_credito_url,
+            registrado_por_nombre=nombres.get(d.solicitado_por),
+            validado_por_nombre=nombres.get(d.ejecutado_por),
+            facturado_por_nombre=nombres.get(d.nota_credito_por),
+            validado_at=d.fecha_ejecucion, facturado_at=d.fecha_nota_credito,
+            corregido_por_nombre=corr_nota.get(d.id),
+            voucher_corregido_por_nombre=corr_voucher.get(d.id),
+            concepto=f"Devolución: {base.concepto}", detalle=d.motivo, forma_pago=None,
+            created_at=d.created_at or datetime.utcnow(),
+            origen="devolucion_venta",
+            sep_comprobante_tipo=p.factura_tipo,
+            sep_comprobante_numero=p.factura_numero,
+            sep_comprobante_url=p.factura_url,
+        ))
+    return filas
+
+
+
 @router.get("", response_model=list[s.PagoColaOut])
 def listar_pagos(
     id_proyecto: int,
@@ -413,6 +468,7 @@ def listar_pagos(
     filas = [_a_fila(p, facturadores, correctores, editores, editores_voucher) for p in pagos]
     filas += _filas_separaciones(db, usuario, id_proyecto, estado)
     filas += _filas_devoluciones(db, usuario, id_proyecto, estado)
+    filas += _filas_dev_venta(db, usuario, id_proyecto, estado)
     
     filas.sort(key=lambda f: f.created_at.replace(tzinfo=None) if f.created_at else datetime.min, reverse=True)
     return filas
@@ -552,7 +608,45 @@ def _cola_union(db: Session, usuario: m.Usuario, id_proyecto: int, q: Optional[s
             ramas.append(m.Devolucion.id.isnot(None))
         qd = qd.filter(or_(*ramas))
 
-    return union_all(qp.statement, qs.statement, qd.statement).subquery("cola")
+    # ---- devoluciones por desistimiento ----
+    est_dv = case(
+        (m.DevolucionVenta.estado == "pendiente_caja", L("pendiente_caja")),
+        (m.DevolucionVenta.estado == "pendiente_facturacion", L("pendiente_facturacion")),
+        else_=L("validado"),
+    )
+    qv = (
+        db.query(L("devolucion_venta").label("origen"), m.DevolucionVenta.id.label("id"),
+                 m.DevolucionVenta.created_at.label("created_at"), est_dv.label("estado"))
+        .join(m.Venta, m.Venta.id == m.DevolucionVenta.id_venta)
+        .join(m.Contrato, m.Contrato.id == m.Venta.id_contrato)
+        .join(m.Lote, m.Lote.id == m.Contrato.id_lote)
+        .filter(
+            m.Venta.id_empresa == usuario.id_empresa,
+            m.Venta.id_proyecto == id_proyecto,
+            m.DevolucionVenta.estado != "cancelada",
+        )
+    )
+    if solo_propias:
+        qv = qv.filter(m.Venta.id_usuario_registro == usuario.id)
+    for palabra in tokens:
+        t = f"%{palabra}%"
+        cliente_ok = exists().where(
+            m.ContratoCliente.id_contrato == m.Contrato.id,
+            m.Cliente.id == m.ContratoCliente.id_cliente,
+            or_(*_ramas_cliente(palabra)),
+        )
+        ramas = [
+            m.Contrato.numero_contrato.ilike(t),
+            m.Lote.codigo.ilike(t),
+            m.DevolucionVenta.numero_operacion.ilike(t),
+            cliente_ok,
+            *ramas_numericas(palabra, m.DevolucionVenta.monto),
+        ]
+        if coincide(palabra, "devolucion"):
+            ramas.append(m.DevolucionVenta.id.isnot(None))
+        qv = qv.filter(or_(*ramas))
+
+    return union_all(qp.statement, qs.statement, qd.statement, qv.statement).subquery("cola")
 
 
 def _filas_pagos_ids(db: Session, usuario: m.Usuario, ids: list[int]) -> list[s.PagoColaOut]:
@@ -618,7 +712,7 @@ def listar_pagos_paginado(
         .all()
     )
 
-    ids: dict[str, list[int]] = {"pago": [], "separacion": [], "devolucion": []}
+    ids: dict[str, list[int]] = {"pago": [], "separacion": [], "devolucion": [], "devolucion_venta": []}
     for origen, i in pares:
         ids[origen].append(i)
 
@@ -627,6 +721,9 @@ def listar_pagos_paginado(
         filas += _filas_separaciones(db, usuario, id_proyecto, None, ids["separacion"])
     if ids["devolucion"]:
         filas += _filas_devoluciones(db, usuario, id_proyecto, None, ids["devolucion"])
+
+    if ids["devolucion_venta"]:
+        filas += _filas_dev_venta(db, usuario, id_proyecto, None, ids["devolucion_venta"])
 
     posicion = {(o, i): n for n, (o, i) in enumerate(pares)}
     filas.sort(key=lambda f: posicion.get((f.origen or "pago", f.id), 0))

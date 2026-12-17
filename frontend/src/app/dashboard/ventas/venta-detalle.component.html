@@ -136,6 +136,7 @@
           <div>
             Esta venta está {{ etiquetaEstado(v.estado).toLowerCase() }}. Ya no admite cambios en el trámite.
             @if (v.motivo_desistimiento) { <br /><small>Motivo: {{ v.motivo_desistimiento }}</small> }
+            @if (v.anulacion_url) { <br /><a [href]="v.anulacion_url" target="_blank" rel="noopener">Ver anulación del contrato</a> }
           </div>
         </div>
       } @else {
@@ -915,15 +916,59 @@
         </button>
       </div>
       <div class="vd-modal-body">
-        <p class="vd-muted">Se cancelará la venta, se anulará el contrato y la separación, y el lote volverá a libre. Queda registrado en auditoría y se notifica a ventas, Caja y Cobranza.</p>
+        <p class="vd-muted">Primero se devuelve todo lo pagado. Luego se cancela la venta, se anula el contrato y el lote vuelve a libre.</p>
         <label class="vd-field">
           <span>Motivo (obligatorio)</span>
           <textarea rows="3" [(ngModel)]="motivoDesistir" placeholder="Ej: el cliente ya no puede continuar con la compra"></textarea>
         </label>
+
+        @if (resumenDev(); as r) {
+          @if (r.por_solicitar.length) {
+            <div class="vd-field">
+              <span>Por devolver</span>
+              <dl class="vd-rows vd-rows--box">
+                @for (p of r.por_solicitar; track $index) {
+                  <div class="vd-row"><dt>{{ p.concepto }}</dt><dd>S/ {{ p.monto | number:'1.2-2' }}</dd></div>
+                }
+              </dl>
+            </div>
+          }
+          @if (r.devoluciones.length) {
+            <div class="vd-field">
+              <span>Devoluciones</span>
+              <dl class="vd-rows vd-rows--box">
+                @for (d of r.devoluciones; track d.clave) {
+                  <div class="vd-row"><dt>{{ d.concepto }} · S/ {{ d.monto | number:'1.2-2' }}</dt><dd>{{ etiquetaDevolucion(d.estado) }}</dd></div>
+                }
+              </dl>
+            </div>
+          }
+          @if (r.puede_desistir && r.requiere_anulacion) {
+            <label class="vd-field">
+              <span>Archivo de anulación del contrato (obligatorio)</span>
+              <input type="file" accept="image/jpeg,image/png,application/pdf" (change)="onAnulacionSeleccionada($event)" [disabled]="subiendoAnulacion()" />
+              @if (subiendoAnulacion()) { <small class="vd-muted">Subiendo...</small> }
+              @if (anulacionUrl()) { <small class="vd-muted">Archivo subido ✓</small> }
+            </label>
+          }
+        } @else {
+          <p class="vd-muted">Revisando pagos...</p>
+        }
       </div>
       <div class="vd-modal-foot">
-        <button type="button" class="vd-btn vd-btn-outline" (click)="mostrarDesistir.set(false)">Cancelar</button>
-        <button type="button" class="vd-btn vd-btn-danger" (click)="confirmarDesistir()" [disabled]="procesando()">Confirmar desistimiento</button>
+        <button type="button" class="vd-btn vd-btn-outline" (click)="mostrarDesistir.set(false)">Cerrar</button>
+        @if (resumenDev(); as r) {
+          @if (r.puede_cancelar) {
+            <button type="button" class="vd-btn vd-btn-outline" (click)="cancelarDevoluciones()" [disabled]="procesando()">Cancelar solicitud</button>
+          }
+          @if (r.por_solicitar.length) {
+            <button type="button" class="vd-btn vd-btn-primary" (click)="solicitarDevoluciones()" [disabled]="procesando()">Solicitar devolución</button>
+          }
+          @if (r.puede_desistir) {
+            <button type="button" class="vd-btn vd-btn-danger" (click)="confirmarDesistir()"
+                    [disabled]="procesando() || subiendoAnulacion() || (r.requiere_anulacion && !anulacionUrl())">Confirmar desistimiento</button>
+          }
+        }
       </div>
     </div>
   </div>

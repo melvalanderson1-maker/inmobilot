@@ -12,7 +12,7 @@ import { ClienteService } from '../../core/services/cliente.service';
 
 import { AuthService } from '../../core/services/auth.service';
 import { ClienteBuscadorComponent } from '../../shared/cliente-buscador/cliente-buscador.component';
-import { Venta, DocumentoUbicacion, DocumentoUbicacionCreate, CronogramaCuota, Pago, Cliente, Contrato } from '../../core/models';
+import { Venta, DocumentoUbicacion, DocumentoUbicacionCreate, CronogramaCuota, Pago, Cliente, Contrato ,ResumenDesistimiento} from '../../core/models';
 
 type EstadoPaso = 'hecho' | 'actual' | 'pendiente';
 
@@ -82,6 +82,9 @@ export class VentaDetalleComponent implements OnInit, OnDestroy {
     return `Lote ${c.lote?.codigo ?? '—'} · ${nombre} · Venta n.º ${c.id_venta}`;
   }
   motivoDesistir = '';
+  resumenDev = signal<ResumenDesistimiento | null>(null);
+  anulacionUrl = signal('');
+  subiendoAnulacion = signal(false);
   idVenta!: number;
 
   mostrarUbicacion = signal(false);
@@ -430,6 +433,9 @@ export class VentaDetalleComponent implements OnInit, OnDestroy {
     }
     this.socket.conectar();
     this.suscripcionSocket = this.socket.onEvento.subscribe((evento) => {
+      if (this.mostrarDesistir() && ['venta:actualizada', 'pago:actualizado', 'separacion:actualizada'].includes(evento.evento)) {
+        this.cargarResumenDev();
+      }
       if (evento.evento === 'venta:nueva' || evento.evento === 'venta:actualizada') {
         const data = evento.data as { id?: number };
         if (data?.id === this.idVenta) this.cargar();
@@ -650,9 +656,89 @@ export class VentaDetalleComponent implements OnInit, OnDestroy {
 
 
 
-    abrirDesistir(): void {
+  abrirDesistir(): void {
     this.motivoDesistir = '';
+    this.anulacionUrl.set('');
+    this.resumenDev.set(null);
     this.mostrarDesistir.set(true);
+    this.cargarResumenDev();
+  }
+
+  cargarResumenDev(): void {
+    this.ventaService.resumenDevoluciones(this.idVenta).subscribe({
+      next: (r) => {
+        this.resumenDev.set(r);
+        if (!this.motivoDesistir && r.motivo) this.motivoDesistir = r.motivo;
+      },
+      error: (err) => this.toastService.error(err?.error?.detail ?? 'No se pudo revisar las devoluciones'),
+    });
+  }
+
+  solicitarDevoluciones(): void {
+    const motivo = this.motivoDesistir.trim();
+    if (!motivo) {
+      this.toastService.error('Indica el motivo del desistimiento');
+      return;
+    }
+    this.procesando.set(true);
+    this.ventaService.solicitarDevoluciones(this.idVenta, motivo).subscribe({
+      next: (r) => {
+        this.procesando.set(false);
+        this.resumenDev.set(r);
+        this.toastService.exito('Devolución solicitada. Se avisó a Caja.');
+      },
+      error: (err) => {
+        this.procesando.set(false);
+        this.toastService.error(err?.error?.detail ?? 'No se pudo solicitar la devolución');
+      },
+    });
+  }
+
+  cancelarDevoluciones(): void {
+    if (!confirm('¿Cancelar la solicitud de devolución?')) return;
+    this.procesando.set(true);
+    this.ventaService.cancelarDevoluciones(this.idVenta).subscribe({
+      next: (r) => {
+        this.procesando.set(false);
+        this.resumenDev.set(r);
+        this.toastService.exito('Solicitud cancelada');
+      },
+      error: (err) => {
+        this.procesando.set(false);
+        this.toastService.error(err?.error?.detail ?? 'No se pudo cancelar la solicitud');
+      },
+    });
+  }
+
+  onAnulacionSeleccionada(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const archivo = input.files?.[0];
+    input.value = '';
+    if (!archivo) return;
+    const formData = new FormData();
+    formData.append('archivo', archivo);
+    this.subiendoAnulacion.set(true);
+    this.ventaService.subirArchivo(formData).subscribe({
+      next: (res) => {
+        this.anulacionUrl.set(res.url);
+        this.subiendoAnulacion.set(false);
+      },
+      error: (err) => {
+        this.subiendoAnulacion.set(false);
+        this.toastService.error(err?.error?.detail ?? 'No se pudo subir el archivo');
+      },
+    });
+  }
+
+  etiquetaDevolucion(estado: string): string {
+    const mapa: Record<string, string> = {
+      pendiente: 'Por aprobar',
+      pendiente_caja: 'En Caja',
+      pendiente_facturacion: 'En Facturación',
+      aprobada: 'Devuelto',
+      completada: 'Devuelto',
+    };
+    return mapa[estado] ?? estado;
   }
 
   confirmarDesistir(): void {
@@ -662,7 +748,7 @@ export class VentaDetalleComponent implements OnInit, OnDestroy {
       return;
     }
     this.procesando.set(true);
-    this.ventaService.desistir(this.idVenta, motivo).subscribe({
+    this.ventaService.desistir(this.idVenta, motivo, this.anulacionUrl()).subscribe({
       next: () => {
         this.procesando.set(false);
         this.mostrarDesistir.set(false);

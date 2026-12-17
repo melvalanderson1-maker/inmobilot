@@ -875,6 +875,7 @@ class Venta(Base):
     datos_credito = Column(JSONB, nullable=True)
     escritura_url = Column(String(300))
     titulo_url = Column(String(300))
+    anulacion_url = Column(String(300))
 
     fecha_limite_saldo = Column(Date)
     motivo_desistimiento = Column(String(300))
@@ -895,6 +896,34 @@ class Venta(Base):
     contrato = relationship("Contrato")
     clientes_rel = relationship("VentaCliente", back_populates="venta")
     ubicaciones = relationship("DocumentoUbicacion", back_populates="venta", lazy="selectin")
+
+
+class DevolucionVenta(Base):
+    """Devolución de un pago de la venta por desistimiento: Caja devuelve y Facturación emite nota de crédito."""
+    __tablename__ = "devoluciones_venta"
+
+    id = Column(Integer, primary_key=True)
+    id_venta = Column(Integer, ForeignKey("ventas.id", ondelete="CASCADE"), nullable=False)
+    id_pago = Column(BigInteger, ForeignKey("pagos.id", ondelete="CASCADE"), nullable=False)
+    monto = Column(Numeric(12, 2), nullable=False)
+    motivo = Column(String(500), nullable=False)
+    estado = Column(String(30), nullable=False, default="pendiente_caja")  # pendiente_caja | pendiente_facturacion | completada | cancelada
+    estado_pago_previo = Column(String(30), nullable=False)
+    requiere_nota = Column(Boolean, nullable=False, default=True)
+    solicitado_por = Column(Integer, ForeignKey("usuarios.id"))
+    metodo_pago = Column(String(40))
+    numero_operacion = Column(String(60))
+    voucher_url = Column(String(300))
+    ejecutado_por = Column(Integer, ForeignKey("usuarios.id"))
+    fecha_ejecucion = Column(DateTime)
+    nota_credito_numero = Column(String(50))
+    nota_credito_url = Column(String(300))
+    nota_credito_por = Column(Integer, ForeignKey("usuarios.id"))
+    fecha_nota_credito = Column(DateTime)
+    created_at = Column(DateTime, server_default=func.now())
+
+    venta = relationship("Venta")
+    pago = relationship("Pago")
 
 
 class VentaCliente(Base):

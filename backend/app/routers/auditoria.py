@@ -8,6 +8,9 @@ from app.core.database import get_db
 from app.deps import require_permiso
 from app.models import models as m
 
+from sqlalchemy.orm import object_session
+from app.core.permisos import tiene_permiso
+
 router = APIRouter(prefix="/auditoria", tags=["auditoria"])
 
 
@@ -16,11 +19,10 @@ def listar_auditoria(
     entidad: Optional[str] = None,
     id_entidad: Optional[int] = None,
     limite: int = 200,
-    usuario: m.Usuario = Depends(require_permiso("ver_clientes")),
+    usuario: m.Usuario = Depends(require_permiso("ver_auditoria")),
     db: Session = Depends(get_db),
 ):
-    if usuario.rol.clave not in ("admin", "gerencia"):
-        raise HTTPException(status_code=403, detail="Solo admin o gerencia pueden ver la auditoría")
+
 
     q = (
         db.query(m.Auditoria)
@@ -97,9 +99,8 @@ ETIQUETAS_ACCION = {
 
 
 def _exigir_auditoria(usuario: m.Usuario) -> None:
-    if usuario.rol.clave not in ("admin", "gerencia"):
-        raise HTTPException(status_code=403, detail="Solo admin o gerencia pueden ver la auditoría")
-
+    if not tiene_permiso(object_session(usuario), usuario, "ver_auditoria"):
+        raise HTTPException(status_code=403, detail="No tienes permiso para ver la auditoría")
 
 @router.get("/opciones")
 def opciones_auditoria(

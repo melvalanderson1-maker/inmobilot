@@ -44,7 +44,7 @@ export class ClienteDetalleComponent implements OnInit {
   ) {}
 
   get puedeReasignar(): boolean {
-    return ['admin', 'gerencia'].includes(this.auth.usuario()?.rol?.clave ?? '');
+    return this.auth.puede('reasignar_cliente');
   }
 
   abrirReasignar(): void {

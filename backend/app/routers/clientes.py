@@ -13,6 +13,7 @@ from app.schemas import schemas as s
 
 from app.services import auditoria as aud
 
+
 router = APIRouter(prefix="/clientes", tags=["clientes"])
 
 
@@ -159,12 +160,11 @@ def listar_clientes_paginado(
 
 @router.get("/asignables")
 def listar_asignables(
-    usuario: m.Usuario = Depends(require_permiso("editar_cliente")),
+    usuario: m.Usuario = Depends(require_permiso("reasignar_cliente")),
     db: Session = Depends(get_db),
 ):
-    """Usuarios a quienes se puede reasignar un cliente. Solo admin o gerencia."""
-    if usuario.rol.clave not in ("admin", "gerencia"):
-        raise HTTPException(status_code=403, detail="Solo admin o gerencia pueden reasignar clientes")
+    """Usuarios a quienes se puede reasignar un cliente. Requiere el permiso reasignar_cliente."""
+
     filas = (
         db.query(m.Usuario.id, m.Usuario.nombre)
         .join(m.Rol, m.Rol.id == m.Usuario.id_rol)
@@ -515,9 +515,8 @@ def reasignar_cliente(
     usuario: m.Usuario = Depends(require_permiso("editar_cliente")),
     db: Session = Depends(get_db),
 ):
-    """Pasa el cliente a otro ejecutivo. Solo admin o gerencia. Queda en auditoría."""
-    if usuario.rol.clave not in ("admin", "gerencia"):
-        raise HTTPException(status_code=403, detail="Solo admin o gerencia pueden reasignar clientes")
+    """Pasa el cliente a otro ejecutivo. Requiere el permiso reasignar_cliente. Queda en auditoría."""
+
     cliente = (
         db.query(m.Cliente)
         .filter(m.Cliente.id == id_cliente, m.Cliente.id_empresa == usuario.id_empresa)
@@ -558,7 +557,7 @@ def reasignar_cliente(
 @router.delete("/{id_cliente}", status_code=status.HTTP_204_NO_CONTENT)
 def eliminar_cliente(
     id_cliente: int,
-    usuario: m.Usuario = Depends(require_permiso("editar_cliente")),
+    usuario: m.Usuario = Depends(require_permiso("reasignar_cliente")),
     db: Session = Depends(get_db),
 ):
     cliente = (

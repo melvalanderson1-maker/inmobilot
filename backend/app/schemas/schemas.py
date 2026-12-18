@@ -626,6 +626,7 @@ class PagoOut(ORMBase):
     cuota_hasta: Optional[int] = None
     modalidad: str = "adelanto"
     detalle_amortizacion: Optional[dict] = None
+    documentos_fact: Optional[list[dict]] = None
 
 
 class PagoHistorialOut(PagoOut):
@@ -653,10 +654,23 @@ class PagoUpdate(BaseModel):
     comprobante_url: Optional[str] = None
     observacion: Optional[str] = None
 
-class PagoComprobanteIn(BaseModel):
-    tipo: str  # boleta | factura | recibo
+class DocFacturaIn(BaseModel):
+    tipo: Optional[str] = None  # boleta | factura | recibo | nota_credito
     numero: str
     archivo_url: str
+
+
+class DocFacturaOut(BaseModel):
+    tipo: Optional[str] = None
+    numero: str
+    archivo_url: Optional[str] = None
+
+
+class PagoComprobanteIn(BaseModel):
+    tipo: Optional[str] = None
+    numero: Optional[str] = None
+    archivo_url: Optional[str] = None
+    documentos: Optional[list[DocFacturaIn]] = None
 
 
 class ReversionValidacionIn(BaseModel):
@@ -667,6 +681,7 @@ class CorreccionComprobanteIn(BaseModel):
     tipo: Optional[str] = None  # boleta | factura | recibo (no aplica a nota de crédito)
     numero: Optional[str] = Field(default=None, max_length=60)
     archivo_url: Optional[str] = None
+    documentos: Optional[list[DocFacturaIn]] = None
     motivo: str = Field(min_length=5, max_length=300)
 
 
@@ -727,6 +742,7 @@ class PagoColaOut(BaseModel):
     sep_comprobante_url: Optional[str] = None
     lote_partida: Optional[str] = None
     compradores: list[PagoCompradorOut] = []
+    documentos: list[DocFacturaOut] = []
 
 
 # ----------------------------------------------------------------- LEADS --
@@ -953,9 +969,10 @@ class SeparacionRechazo(BaseModel):
 
 
 class ComprobanteCreate(BaseModel):
-    tipo: str  # boleta | factura | recibo
-    numero: str
-    archivo_url: str
+    tipo: Optional[str] = None
+    numero: Optional[str] = None
+    archivo_url: Optional[str] = None
+    documentos: Optional[list[DocFacturaIn]] = None
 
 
 class ComprobanteOut(ORMBase):
@@ -984,8 +1001,9 @@ class DevolucionEjecutar(BaseModel):
 
 
 class DevolucionNotaCredito(BaseModel):
-    numero: str
-    archivo_url: str
+    numero: Optional[str] = None
+    archivo_url: Optional[str] = None
+    documentos: Optional[list[DocFacturaIn]] = None
 
 
 class VentaDesistir(BaseModel):
@@ -1014,6 +1032,7 @@ class DevolucionOut(ORMBase):
     nota_credito_numero: Optional[str] = None
     nota_credito_url: Optional[str] = None
     fecha_nota_credito: Optional[datetime] = None
+    documentos_fact: Optional[list[dict]] = None
 
 class SeparacionClienteOut(ORMBase):
     id: int

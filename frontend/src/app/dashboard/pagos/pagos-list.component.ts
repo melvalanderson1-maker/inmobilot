@@ -12,6 +12,15 @@ import { ToastService } from '../../core/services/toast.service';
 import { PagoCola, Proyecto } from '../../core/models';
 import { comprimirImagen } from '../../core/utils/comprimir-imagen';
 
+
+
+interface DocForm {
+  tipo: string;
+  numero: string;
+  archivo_url: string;
+  subiendo: boolean;
+}
+
 type TabPago = 'todos' | 'pendiente_caja' | 'pendiente_facturacion' | 'validado' | 'rechazado' | 'anulado';
 
 @Component({
@@ -42,9 +51,7 @@ export class PagosListComponent implements OnInit, OnDestroy {
   motivoRechazo = '';
 
   pagoComprobante = signal<PagoCola | null>(null);
-  comprobanteForm = { tipo: 'boleta', numero: '', archivo_url: '' };
-  subiendoArchivo = signal(false);
-
+  docsForm: DocForm[] = [];
   
   pagoDevolucion = signal<PagoCola | null>(null);
   devolucionForm = { numero_operacion: '', metodo_pago: 'Transferencia bancaria', voucher_url: '' };
@@ -539,13 +546,24 @@ export class PagosListComponent implements OnInit, OnDestroy {
   abrirCorreccion(p: PagoCola, modo: 'comprobante' | 'voucher'): void {
     this.modoCorreccion = modo;
     this.correccionForm = {
-      tipo: p.factura_tipo && p.factura_tipo !== 'nota_credito' ? p.factura_tipo : 'boleta',
-      numero: modo === 'comprobante' ? (p.factura_numero ?? '') : '',
+      tipo: 'boleta',
+      numero: '',
       archivo_url: '',
       metodo_pago: modo === 'voucher' ? (p.metodo_pago ?? 'Transferencia bancaria') : '',
       numero_operacion: modo === 'voucher' ? (p.numero_operacion ?? '') : '',
       motivo: '',
     };
+    if (modo === 'comprobante') {
+      const docs = p.documentos?.length
+        ? p.documentos
+        : [{ tipo: p.factura_tipo ?? 'boleta', numero: p.factura_numero ?? '', archivo_url: p.factura_url ?? '' }];
+      this.docsForm = docs.map((d) => ({
+        tipo: d.tipo ?? 'boleta',
+        numero: d.numero,
+        archivo_url: d.archivo_url ?? '',
+        subiendo: false,
+      }));
+    }
     this.pagoCorreccion.set(p);
   }
 
@@ -594,7 +612,9 @@ export class PagosListComponent implements OnInit, OnDestroy {
         this.toastService.error('El N° de operación no puede quedar vacío');
         return;
       }
-      url = p.de_venta ? `${this.urlDevolucion(p)}/corregir-voucher` : `/pagos/corregir-devolucion/${p.id}/voucher`;
+      url = p.de_venta
+        ? `${this.urlDevolucion(p)}/corregir-voucher`
+        : `/pagos/corregir-devolucion/${p.id}/voucher`;
       body = {
         metodo_pago: f.metodo_pago,
         numero_operacion: f.numero_operacion.trim(),
@@ -602,19 +622,17 @@ export class PagosListComponent implements OnInit, OnDestroy {
         motivo,
       };
     } else {
-      if (!f.numero.trim()) {
-        this.toastService.error('El número del comprobante no puede quedar vacío');
-        return;
-      }
-      body = { numero: f.numero.trim(), archivo_url: f.archivo_url || undefined, motivo };
+      const docs = this.docsValidos();
+      if (!docs) return;
+      body = { documentos: docs, motivo };
       if (p.origen === 'devolucion') {
-        url = p.de_venta ? `${this.urlDevolucion(p)}/corregir-nota-credito` : `/pagos/corregir-devolucion/${p.id}/nota-credito`;
+        url = p.de_venta
+          ? `${this.urlDevolucion(p)}/corregir-nota-credito`
+          : `/pagos/corregir-devolucion/${p.id}/nota-credito`;
       } else if (p.origen === 'separacion') {
         url = `/pagos/corregir-separacion/${p.id}/comprobante`;
-        body['tipo'] = f.tipo;
       } else {
         url = `/pagos/${p.id}/corregir-comprobante`;
-        body['tipo'] = f.tipo;
       }
     }
 
@@ -633,18 +651,47 @@ export class PagosListComponent implements OnInit, OnDestroy {
     });
   }
 
-  // ---- Facturación ----
+  // ---- Facturación: varios documentos ----
 
-  abrirComprobante(p: PagoCola): void {
-    this.comprobanteForm = { tipo: 'boleta', numero: '', archivo_url: '' };
-    this.pagoComprobante.set(p);
+  /** En devoluciones solo hay notas de crédito; en lo demás, boleta/factura/recibo */
+  get docsSoloNota(): boolean {
+    const p = this.pagoComprobante() ?? this.pagoCorreccion();
+    return p?.origen === 'devolucion';
   }
 
-  async onArchivoComprobante(event: Event): Promise<void> {
+  get subiendoDocs(): boolean {
+    return this.docsForm.some((d) => d.subiendo);
+  }
+
+  nombreDoc(d: { tipo?: string | null; numero: string }): string {
+    const mapa: Record<string, string> = {
+      boleta: 'Boleta',
+      factura: 'Factura',
+      recibo: 'Recibo',
+      nota_credito: 'Nota de crédito',
+    };
+    return `${mapa[d.tipo ?? ''] ?? (d.tipo ?? '')} ${d.numero}`.trim();
+  }
+
+  agregarDoc(): void {
+    this.docsForm.push({
+      tipo: this.docsSoloNota ? 'nota_credito' : 'boleta',
+      numero: '',
+      archivo_url: '',
+      subiendo: false,
+    });
+  }
+
+  quitarDoc(i: number): void {
+    if (this.docsForm.length > 1) this.docsForm.splice(i, 1);
+  }
+
+  async onArchivoDoc(event: Event, i: number): Promise<void> {
     const input = event.target as HTMLInputElement;
     const archivo = input.files?.[0];
     input.value = '';
-    if (!archivo) return;
+    const fila = this.docsForm[i];
+    if (!archivo || !fila) return;
     if (!['image/jpeg', 'image/png', 'application/pdf'].includes(archivo.type)) {
       this.toastService.error('Formato no permitido (usa JPG, PNG o PDF)');
       return;
@@ -653,43 +700,64 @@ export class PagosListComponent implements OnInit, OnDestroy {
       this.toastService.error('El archivo debe pesar menos de 8MB');
       return;
     }
-    this.subiendoArchivo.set(true);
+    fila.subiendo = true;
     const formData = new FormData();
     formData.append('archivo', await comprimirImagen(archivo));
     this.pagoService.subirArchivo(formData).subscribe({
       next: (res) => {
-        this.comprobanteForm.archivo_url = res.url;
-        this.subiendoArchivo.set(false);
+        fila.archivo_url = res.url;
+        fila.subiendo = false;
       },
       error: (err) => {
-        this.subiendoArchivo.set(false);
+        fila.subiendo = false;
         this.toastService.error(err?.error?.detail ?? 'No se pudo subir el archivo');
       },
     });
   }
 
+  /** Valida la lista y la deja lista para enviar; null si algo falta */
+  private docsValidos(): { tipo: string; numero: string; archivo_url: string }[] | null {
+    if (this.subiendoDocs) {
+      this.toastService.error('Espera a que termine la subida del archivo');
+      return null;
+    }
+    const salida: { tipo: string; numero: string; archivo_url: string }[] = [];
+    for (let i = 0; i < this.docsForm.length; i++) {
+      const d = this.docsForm[i];
+      const numero = d.numero.trim();
+      if (!numero || !d.archivo_url) {
+        this.toastService.error(`Documento ${i + 1}: indica el número y sube el archivo`);
+        return null;
+      }
+      salida.push({ tipo: this.docsSoloNota ? 'nota_credito' : d.tipo, numero, archivo_url: d.archivo_url });
+    }
+    return salida;
+  }
+
+  abrirComprobante(p: PagoCola): void {
+    this.docsForm = [
+      { tipo: p.origen === 'devolucion' ? 'nota_credito' : 'boleta', numero: '', archivo_url: '', subiendo: false },
+    ];
+    this.pagoComprobante.set(p);
+  }
+
   confirmarComprobante(): void {
     const p = this.pagoComprobante();
     if (!p) return;
-    if (!this.comprobanteForm.numero.trim() || !this.comprobanteForm.archivo_url) {
-      this.toastService.error('Indica el número y sube el archivo del comprobante');
-      return;
-    }
+    const docs = this.docsValidos();
+    if (!docs) return;
     this.procesando.set(true);
     const llamada: Observable<unknown> =
       p.origen === 'devolucion'
-        ? this.api.post<unknown>(`${this.urlDevolucion(p)}/nota-credito`, {
-            numero: this.comprobanteForm.numero.trim(),
-            archivo_url: this.comprobanteForm.archivo_url,
-          })
+        ? this.api.post<unknown>(`${this.urlDevolucion(p)}/nota-credito`, { documentos: docs })
         : p.origen === 'separacion'
-          ? this.api.post<unknown>(`/separaciones/${p.id}/comprobante`, this.comprobanteForm)
-          : this.pagoService.subirComprobante(p.id, this.comprobanteForm);
+          ? this.api.post<unknown>(`/separaciones/${p.id}/comprobante`, { documentos: docs })
+          : this.pagoService.subirComprobante(p.id, { documentos: docs });
     llamada.subscribe({
       next: () => {
         this.procesando.set(false);
         this.pagoComprobante.set(null);
-                if (p.origen === 'devolucion') {
+        if (p.origen === 'devolucion') {
           this.toastService.exito('Nota de crédito registrada. Devolución completada.');
           this.cargar(true);
           return;
@@ -708,7 +776,7 @@ export class PagosListComponent implements OnInit, OnDestroy {
                 ? 'Comprobante registrado. El pago quedó aplicado al contrato.'
                 : /^\d+° pago$/.test(p.concepto)
                   ? 'Comprobante registrado. El pago quedó aplicado al contrato.'
-                : 'Comprobante registrado. El pago ya se aplicó a la cuota.'
+                  : 'Comprobante registrado. El pago ya se aplicó a la cuota.'
         );
         this.cargar(true);
       },

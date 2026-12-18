@@ -518,7 +518,15 @@
                         } @else {
                           <span class="sin-comprobante">Sin voucher</span>
                         }
-                        @if (pago.factura_numero) {
+                        @if (pago.documentos_fact?.length) {
+                          @for (d of pago.documentos_fact; track $index) {
+                            <button type="button" class="btn-doc btn-doc-fact" (click)="abrirComprobante(d.archivo_url ?? undefined)" [disabled]="!d.archivo_url"
+                                    [attr.title]="nombreDoc(d)">
+                              <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/></svg>
+                              <span class="btn-doc-txt">{{ nombreDoc(d) }}</span>
+                            </button>
+                          }
+                        } @else if (pago.factura_numero) {
                           <button type="button" class="btn-doc btn-doc-fact" (click)="abrirComprobante(pago.factura_url ?? undefined)" [disabled]="!pago.factura_url"
                                   [attr.title]="(pago.factura_tipo | titlecase) + ' ' + pago.factura_numero">
                             <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/></svg>
@@ -838,13 +846,21 @@
                           } @else {
                             <span class="sin-comprobante">Sin voucher</span>
                           }
-                          @if (pago.factura_numero) {
-                            <button type="button" class="btn-doc btn-doc-fact" (click)="abrirComprobante(pago.factura_url ?? undefined)" [disabled]="!pago.factura_url"
-                                    [attr.title]="(pago.factura_tipo | titlecase) + ' ' + pago.factura_numero">
+                        @if (pago.documentos_fact?.length) {
+                          @for (d of pago.documentos_fact; track $index) {
+                            <button type="button" class="btn-doc btn-doc-fact" (click)="abrirComprobante(d.archivo_url ?? undefined)" [disabled]="!d.archivo_url"
+                                    [attr.title]="nombreDoc(d)">
                               <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/></svg>
-                              <span class="btn-doc-txt">{{ pago.factura_tipo | titlecase }} {{ pago.factura_numero }}</span>
+                              <span class="btn-doc-txt">{{ nombreDoc(d) }}</span>
                             </button>
                           }
+                        } @else if (pago.factura_numero) {
+                          <button type="button" class="btn-doc btn-doc-fact" (click)="abrirComprobante(pago.factura_url ?? undefined)" [disabled]="!pago.factura_url"
+                                  [attr.title]="(pago.factura_tipo | titlecase) + ' ' + pago.factura_numero">
+                            <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/></svg>
+                            <span class="btn-doc-txt">{{ pago.factura_tipo | titlecase }} {{ pago.factura_numero }}</span>
+                          </button>
+                        }
                         </td>
 
                         <!-- Acción -->

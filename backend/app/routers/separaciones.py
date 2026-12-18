@@ -20,6 +20,8 @@ from app.sockets import notificar_separacion, notificar_cambio_estado_lote
 
 from app.services import auditoria as aud
 
+from app.services import documentos_fact as doc_svc
+
 router = APIRouter(prefix="/separaciones", tags=["separaciones"])
 
 E = m.EstadoSeparacionEnum
@@ -654,17 +656,15 @@ async def subir_comprobante(
     if sep.estado != E.pendiente_facturacion and not (sep.estado == E.convertida and sin_comprobante):
         raise _conflicto("Esta separación no está pendiente de comprobante")
 
-    tipo = payload.tipo.strip().lower()
-    if tipo not in ("boleta", "factura", "recibo"):
-        raise HTTPException(status_code=422, detail="El tipo debe ser boleta, factura o recibo")
-    numero = payload.numero.strip()
-    if not numero:
-        raise HTTPException(status_code=422, detail="El número de comprobante es obligatorio")
+    docs = doc_svc.normalizar(payload, ("boleta", "factura", "recibo"))
+    tipo = docs[0]["tipo"]
+    numero = doc_svc.resumen_numero(docs)
 
-    db.add(m.ComprobantePago(
-        id_separacion=sep.id, tipo=tipo, numero=numero,
-        archivo_url=payload.archivo_url, emitido_por=usuario.id,
-    ))
+    for d in docs:
+        db.add(m.ComprobantePago(
+            id_separacion=sep.id, tipo=d["tipo"], numero=d["numero"],
+            archivo_url=d["archivo_url"], emitido_por=usuario.id,
+        ))
     ya_convertida = sep.estado == E.convertida
     if not ya_convertida:
         sep.estado = E.vigente
@@ -1186,13 +1186,13 @@ async def nota_credito_devolucion(
     dev, sep = _cargar_devolucion(db, id_devolucion, usuario)
     if dev.estado != "pendiente_facturacion":
         raise _conflicto("Esta devolución no está pendiente de nota de crédito")
-    numero = payload.numero.strip()
-    if not numero or not payload.archivo_url:
-        raise HTTPException(status_code=422, detail="Indica el número y sube el archivo de la nota de crédito")
+    docs = doc_svc.normalizar(payload, ("nota_credito",), "nota_credito")
+    numero = doc_svc.resumen_numero(docs)
 
     dev.estado = "completada"
     dev.nota_credito_numero = numero
-    dev.nota_credito_url = payload.archivo_url
+    dev.nota_credito_url = docs[0]["archivo_url"]
+    dev.documentos_fact = docs
     dev.nota_credito_por = usuario.id
     dev.fecha_nota_credito = svc.ahora_utc()
     aud.registrar(

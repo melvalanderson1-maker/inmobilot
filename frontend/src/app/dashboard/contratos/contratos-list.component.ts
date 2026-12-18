@@ -594,6 +594,17 @@ export class ContratosListComponent implements OnInit, OnDestroy {
     return '—';
   }
 
+
+  nombreDoc(d: { tipo?: string | null; numero: string }): string {
+    const mapa: Record<string, string> = {
+      boleta: 'Boleta',
+      factura: 'Factura',
+      recibo: 'Recibo',
+      nota_credito: 'Nota de crédito',
+    };
+    return `${mapa[d.tipo ?? ''] ?? (d.tipo ?? '')} ${d.numero}`.trim();
+  }
+
   etiquetaPago(estado: string): string {
     const mapa: Record<string, string> = {
       pendiente_caja: 'En Caja',

@@ -15,6 +15,7 @@ from app.services import separacion_service as sep_svc
 from app.services import venta_service as venta_svc
 from app.services import amortizacion_service as amort_svc
 from app.services import auditoria as aud
+from app.services import documentos_fact as doc_svc
 from app.sockets import notificar_pago, notificar_pago_registrado
 
 from datetime import date, datetime
@@ -155,6 +156,7 @@ def _a_fila(p: m.Pago, facturadores: Optional[dict] = None, correctores: Optiona
         numero_operacion=p.numero_operacion, comprobante_url=p.comprobante_url,
         estado=p.estado, motivo_rechazo=p.motivo_rechazo,
         factura_tipo=p.factura_tipo, factura_numero=p.factura_numero, factura_url=p.factura_url,
+        documentos=doc_svc.lista(p.documentos_fact, p.factura_tipo, p.factura_numero, p.factura_url),
         registrado_por_nombre=p.registrador.nombre if p.registrador else None,
         validado_por_nombre=p.validador.nombre if p.validador else None,
         facturado_por_nombre=(facturadores or {}).get(p.facturado_por),
@@ -285,6 +287,10 @@ def _filas_separaciones(db: Session, usuario: m.Usuario, id_proyecto: int, estad
             factura_tipo=comp.tipo if comp else None,
             factura_numero=comp.numero if comp else None,
             factura_url=comp.archivo_url if comp else None,
+            documentos=[
+                {"tipo": c2.tipo, "numero": c2.numero, "archivo_url": c2.archivo_url}
+                for c2 in sorted(x.comprobantes, key=lambda c2: c2.id)
+            ],
             registrado_por_nombre=x.ejecutivo.nombre if x.ejecutivo else None,
             validado_por_nombre=x.validador.nombre if x.validador else None,
             facturado_por_nombre=nombres.get(comp.emitido_por) if comp else None,
@@ -354,6 +360,7 @@ def _filas_devoluciones(db: Session, usuario: m.Usuario, id_proyecto: int, estad
             estado=est_cola, motivo_rechazo=None,
             factura_tipo="nota_credito" if d.nota_credito_numero else None,
             factura_numero=d.nota_credito_numero, factura_url=d.nota_credito_url,
+            documentos=doc_svc.lista(d.documentos_fact, "nota_credito", d.nota_credito_numero, d.nota_credito_url),
             registrado_por_nombre=sep.ejecutivo.nombre if sep.ejecutivo else None,
             validado_por_nombre=nombres.get(d.ejecutado_por),
             facturado_por_nombre=nombres.get(d.nota_credito_por),
@@ -411,6 +418,7 @@ def _filas_dev_venta(db: Session, usuario: m.Usuario, id_proyecto: int, estado: 
             estado=est_cola,
             factura_tipo="nota_credito" if d.nota_credito_numero else None,
             factura_numero=d.nota_credito_numero, factura_url=d.nota_credito_url,
+            documentos=doc_svc.lista(d.documentos_fact, "nota_credito", d.nota_credito_numero, d.nota_credito_url),
             registrado_por_nombre=nombres.get(d.solicitado_por),
             validado_por_nombre=nombres.get(d.ejecutado_por),
             facturado_por_nombre=nombres.get(d.nota_credito_por),
@@ -926,17 +934,15 @@ async def subir_comprobante_pago(
     pago = _cargar_pago(db, id_pago, usuario)
     if pago.estado != "pendiente_facturacion":
         raise _conflicto("Este pago no está pendiente de comprobante")
-    tipo = payload.tipo.strip().lower()
-    if tipo not in ("boleta", "factura", "recibo"):
-        raise HTTPException(status_code=422, detail="El tipo debe ser boleta, factura o recibo")
-    numero = payload.numero.strip()
-    if not numero:
-        raise HTTPException(status_code=422, detail="El número de comprobante es obligatorio")
+    docs = doc_svc.normalizar(payload, ("boleta", "factura", "recibo"))
+    tipo = docs[0]["tipo"]
+    numero = doc_svc.resumen_numero(docs)
     contrato = pago.contrato
 
     pago.factura_tipo = tipo
     pago.factura_numero = numero
-    pago.factura_url = payload.archivo_url
+    pago.factura_url = docs[0]["archivo_url"]
+    pago.documentos_fact = docs
     pago.facturado_por = usuario.id
     pago.fecha_facturacion = sep_svc.ahora_utc()
     pago.estado = "validado"
@@ -1070,24 +1076,23 @@ async def corregir_comprobante_pago(
     pago = _cargar_pago(db, id_pago, usuario)
     if pago.estado != "validado" or not pago.factura_numero:
         raise _conflicto("Solo se puede corregir un comprobante ya emitido")
-    nuevo = _nuevos_comprobante(payload, True)
-    actual = {"tipo": pago.factura_tipo, "numero": pago.factura_numero, "archivo_url": pago.factura_url}
-    cambios = aud.diferencias({k: actual[k] for k in nuevo}, nuevo)
-    if not cambios:
+    docs = doc_svc.normalizar(payload, ("boleta", "factura", "recibo"))
+    antes = pago.documentos_fact or [
+        {"tipo": pago.factura_tipo, "numero": pago.factura_numero, "archivo_url": pago.factura_url}
+    ]
+    if docs == antes:
         raise HTTPException(status_code=422, detail="No hay cambios que guardar")
 
     contrato = pago.contrato
     motivo = payload.motivo.strip()
     aud.registrar(
         db, usuario, "pago", pago.id, "corregir_comprobante",
-        {"id_contrato": contrato.id, "motivo": motivo, **cambios},
+        {"id_contrato": contrato.id, "motivo": motivo, "documentos_antes": antes, "documentos_despues": docs},
     )
-    if "tipo" in nuevo:
-        pago.factura_tipo = nuevo["tipo"]
-    if "numero" in nuevo:
-        pago.factura_numero = nuevo["numero"]
-    if "archivo_url" in nuevo:
-        pago.factura_url = nuevo["archivo_url"]
+    pago.factura_tipo = docs[0]["tipo"]
+    pago.factura_numero = doc_svc.resumen_numero(docs)
+    pago.factura_url = docs[0]["archivo_url"]
+    pago.documentos_fact = docs
 
     notifs = _avisar_correccion(
         db, usuario, contrato.id_empresa, contrato.id_proyecto,
@@ -1124,19 +1129,23 @@ async def corregir_comprobante_separacion(
     if comp is None:
         raise _conflicto("Esta separación aún no tiene comprobante que corregir")
 
-    nuevo = _nuevos_comprobante(payload, True)
-    actual = {"tipo": comp.tipo, "numero": comp.numero, "archivo_url": comp.archivo_url}
-    cambios = aud.diferencias({k: actual[k] for k in nuevo}, nuevo)
-    if not cambios:
+    docs = doc_svc.normalizar(payload, ("boleta", "factura", "recibo"))
+    existentes = sorted(sep.comprobantes, key=lambda c: c.id)
+    antes = [{"tipo": c.tipo, "numero": c.numero, "archivo_url": c.archivo_url} for c in existentes]
+    if docs == antes:
         raise HTTPException(status_code=422, detail="No hay cambios que guardar")
 
     motivo = payload.motivo.strip()
     aud.registrar(
         db, usuario, "separacion", sep.id, "corregir_comprobante",
-        {"id_comprobante": comp.id, "motivo": motivo, **cambios},
+        {"motivo": motivo, "documentos_antes": antes, "documentos_despues": docs},
     )
-    for k, v in nuevo.items():
-        setattr(comp, k, v)
+    for fila, d in zip(existentes, docs):
+        fila.tipo, fila.numero, fila.archivo_url = d["tipo"], d["numero"], d["archivo_url"]
+    for fila in existentes[len(docs):]:
+        db.delete(fila)
+    for d in docs[len(existentes):]:
+        db.add(m.ComprobantePago(id_separacion=sep.id, emitido_por=comp.emitido_por, **d))
 
     est = sep.estado.value if hasattr(sep.estado, "value") else str(sep.estado)
     notifs = _avisar_correccion(
@@ -1180,17 +1189,22 @@ async def corregir_nota_credito(
     d = _cargar_devolucion(db, id_devolucion, usuario)
     if not d.nota_credito_numero:
         raise _conflicto("Esta devolución aún no tiene nota de crédito que corregir")
-    nuevo = _nuevos_comprobante(payload, False)
-    mapa = {"numero": "nota_credito_numero", "archivo_url": "nota_credito_url"}
-    cambios = aud.diferencias({mapa[k]: getattr(d, mapa[k]) for k in nuevo}, {mapa[k]: v for k, v in nuevo.items()})
-    if not cambios:
+    docs = doc_svc.normalizar(payload, ("nota_credito",), "nota_credito")
+    antes = d.documentos_fact or [
+        {"tipo": "nota_credito", "numero": d.nota_credito_numero, "archivo_url": d.nota_credito_url}
+    ]
+    if docs == antes:
         raise HTTPException(status_code=422, detail="No hay cambios que guardar")
 
     sep = d.separacion
     motivo = payload.motivo.strip()
-    aud.registrar(db, usuario, "devolucion", d.id, "corregir_nota_credito", {"id_separacion": sep.id, "motivo": motivo, **cambios})
-    for k, v in nuevo.items():
-        setattr(d, mapa[k], v)
+    aud.registrar(
+        db, usuario, "devolucion", d.id, "corregir_nota_credito",
+        {"id_separacion": sep.id, "motivo": motivo, "documentos_antes": antes, "documentos_despues": docs},
+    )
+    d.nota_credito_numero = doc_svc.resumen_numero(docs)
+    d.nota_credito_url = docs[0]["archivo_url"]
+    d.documentos_fact = docs
 
     notifs = _avisar_correccion(
         db, usuario, sep.id_empresa, sep.id_proyecto,

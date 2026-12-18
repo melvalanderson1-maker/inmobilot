@@ -445,6 +445,7 @@ export interface Pago {
   cuota_hasta?: number | null;
   modalidad?: string;
   detalle_amortizacion?: any | null;
+  documentos_fact?: { tipo?: string | null; numero: string; archivo_url?: string | null }[] | null;
 }
 
 
@@ -874,12 +875,20 @@ export interface PagoCola {
   sep_comprobante_url?: string | null;
   lote_partida?: string | null;
   compradores?: PagoComprador[];
+  documentos?: { tipo?: string | null; numero: string; archivo_url?: string | null }[];
+}
+
+export interface DocFacturaIn {
+  tipo?: string;
+  numero: string;
+  archivo_url: string;
 }
 
 export interface PagoComprobanteIn {
-  tipo: string;
-  numero: string;
-  archivo_url: string;
+  tipo?: string;
+  numero?: string;
+  archivo_url?: string;
+  documentos?: DocFacturaIn[];
 }
 
 export interface CuotaSimulada {

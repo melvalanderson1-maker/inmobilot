@@ -11,6 +11,7 @@ from app.schemas import schemas as s
 from app.services import separacion_service as sep_svc
 from app.services import venta_service as svc
 from app.services import auditoria as aud
+from app.services import documentos_fact as doc_svc
 from app.sockets import notificar_pago, notificar_venta
 
 router = APIRouter()
@@ -266,12 +267,12 @@ async def nota_credito(
     d, venta = _cargar(db, id_dev, usuario)
     if d.estado != "pendiente_facturacion":
         raise _conflicto("Esta devolución no está pendiente de nota de crédito")
-    numero = payload.numero.strip()
-    if not numero or not payload.archivo_url:
-        raise HTTPException(status_code=422, detail="Indica el número y sube la nota de crédito")
+    docs = doc_svc.normalizar(payload, ("nota_credito",), "nota_credito")
+    numero = doc_svc.resumen_numero(docs)
     d.estado = "completada"
     d.nota_credito_numero = numero
-    d.nota_credito_url = payload.archivo_url
+    d.nota_credito_url = docs[0]["archivo_url"]
+    d.documentos_fact = docs
     d.nota_credito_por = usuario.id
     d.fecha_nota_credito = sep_svc.ahora_utc()
     aud.registrar(db, usuario, "devolucion_venta", d.id, "emitir_nota_credito",
@@ -346,18 +347,17 @@ async def corregir_nota(
     d, venta = _cargar(db, id_dev, usuario)
     if not d.nota_credito_numero:
         raise _conflicto("Aún no hay nota de crédito que corregir")
-    nuevo = {}
-    if payload.numero and payload.numero.strip():
-        nuevo["nota_credito_numero"] = payload.numero.strip()
-    if payload.archivo_url:
-        nuevo["nota_credito_url"] = payload.archivo_url
-    cambios = aud.diferencias({k: getattr(d, k) for k in nuevo}, nuevo)
-    if not cambios:
+    docs = doc_svc.normalizar(payload, ("nota_credito",), "nota_credito")
+    antes = d.documentos_fact or [
+        {"tipo": "nota_credito", "numero": d.nota_credito_numero, "archivo_url": d.nota_credito_url}
+    ]
+    if docs == antes:
         raise HTTPException(status_code=422, detail="No hay cambios que guardar")
     aud.registrar(db, usuario, "devolucion_venta", d.id, "corregir_nota_credito",
-                  {"motivo": payload.motivo, **cambios})
-    for k, v in nuevo.items():
-        setattr(d, k, v)
+                  {"motivo": payload.motivo, "documentos_antes": antes, "documentos_despues": docs})
+    d.nota_credito_numero = doc_svc.resumen_numero(docs)
+    d.nota_credito_url = docs[0]["archivo_url"]
+    d.documentos_fact = docs
     await _avisar(
         db, usuario, venta, ["caja", "gerencia", "admin"], "devolucion_nota_credito_corregida",
         "Nota de crédito corregida",

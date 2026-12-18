@@ -194,14 +194,14 @@
                     } @else {
                       <span class="vacio">Sin voucher</span>
                     }
-                    @if (p.factura_numero) {
-                      @if (p.factura_url) {
-                        <a [href]="urlCompleta(p.factura_url)!" target="_blank" rel="noopener" class="doc">
+                    @for (d of (p.documentos ?? []); track $index) {
+                      @if (d.archivo_url) {
+                        <a [href]="urlCompleta(d.archivo_url)!" target="_blank" rel="noopener" class="doc">
                           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/></svg>
-                          {{ p.factura_tipo === 'nota_credito' ? 'Nota de crédito' : (p.factura_tipo | titlecase) }} {{ p.factura_numero }}
+                          {{ nombreDoc(d) }}
                         </a>
                       } @else {
-                        <small>{{ p.factura_tipo === 'nota_credito' ? 'Nota de crédito' : (p.factura_tipo | titlecase) }} {{ p.factura_numero }}</small>
+                        <small>{{ nombreDoc(d) }}</small>
                       }
                     }
                   </div>
@@ -353,8 +353,8 @@
 
 @if (pagoComprobante()) {
   <div class="modal-overlay" (click)="pagoComprobante.set(null)">
-    <div class="modal" (click)="$event.stopPropagation()">
-      <h2>Subir comprobante</h2>
+    <div class="modal" style="max-height:90vh;overflow-y:auto" (click)="$event.stopPropagation()">
+      <h2>{{ pagoComprobante()!.origen === 'devolucion' ? 'Subir nota(s) de crédito' : 'Subir comprobante(s)' }}</h2>
       <p class="sub">{{ pagoComprobante()!.concepto }} · S/ {{ pagoComprobante()!.monto | number:'1.2-2' }} · contrato {{ pagoComprobante()!.numero_contrato }}</p>
       @if (pagoComprobante()!.origen === 'devolucion') {
         @if (pagoComprobante()!.detalle) {
@@ -365,46 +365,22 @@
             <strong>{{ pagoComprobante()!.de_venta ? 'Comprobante del pago:' : 'Comprobante de la separación:' }}</strong>
             {{ pagoComprobante()!.sep_comprobante_tipo | titlecase }} {{ pagoComprobante()!.sep_comprobante_numero }}
             @if (pagoComprobante()!.sep_comprobante_url) {
-              <a [href]="urlCompleta(pagoComprobante()!.sep_comprobante_url!)!" target="_blank" rel="noopener" class="btn-archivo mini" title="Ver comprobante de la separación">
+              <a [href]="urlCompleta(pagoComprobante()!.sep_comprobante_url!)!" target="_blank" rel="noopener" class="btn-archivo mini" title="Ver comprobante">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>
               </a>
             }
           </p>
         }
       }
-      <div class="campo">
-        <label>Tipo</label>
-        @if (pagoComprobante()!.origen === 'devolucion') {
-          <span class="ok">Nota de crédito</span>
-        } @else {
-          <select [(ngModel)]="comprobanteForm.tipo">
-            <option value="boleta">Boleta</option>
-            <option value="factura">Factura</option>
-            <option value="recibo">Recibo</option>
-          </select>
-        }
-      </div>
-      <div class="campo">
-        <label>Número</label>
-        <input type="text" [(ngModel)]="comprobanteForm.numero" placeholder="B001-00123" />
-      </div>
-      <div class="campo">
-        <label>Archivo (JPG, PNG o PDF)</label>
-        @if (comprobanteForm.archivo_url) {
-          <span class="ok">Archivo subido ✓</span>
-        } @else {
-          <input type="file" accept="image/jpeg,image/png,application/pdf" (change)="onArchivoComprobante($event)" [disabled]="subiendoArchivo()" />
-          @if (subiendoArchivo()) { <span class="sub">Subiendo...</span> }
-        }
-      </div>
+      <p class="aviso">Cada documento lleva su número y su archivo. Si son varias hojas de un mismo documento, súbelas juntas en un solo PDF.</p>
+      <ng-container *ngTemplateOutlet="editorDocs"></ng-container>
       <div class="pie">
         <button class="btn-sec" (click)="pagoComprobante.set(null)">Cancelar</button>
-        <button class="btn-ok" (click)="confirmarComprobante()" [disabled]="procesando() || subiendoArchivo()">Guardar y aplicar</button>
+        <button class="btn-ok" (click)="confirmarComprobante()" [disabled]="procesando() || subiendoDocs">Guardar y aplicar</button>
       </div>
     </div>
   </div>
 }
-
 @if (pagoDevolucion()) {
   <div class="modal-overlay" (click)="pagoDevolucion.set(null)">
     <div class="modal" (click)="$event.stopPropagation()">
@@ -444,26 +420,13 @@
 
 @if (pagoCorreccion()) {
   <div class="modal-overlay" (click)="pagoCorreccion.set(null)">
-    <div class="modal" (click)="$event.stopPropagation()">
-      <h2>{{ modoCorreccion === 'voucher' ? 'Corregir voucher de devolución' : (pagoCorreccion()!.origen === 'devolucion' ? 'Corregir nota de crédito' : 'Corregir comprobante') }}</h2>
+    <div class="modal" style="max-height:90vh;overflow-y:auto" (click)="$event.stopPropagation()">
+      <h2>{{ modoCorreccion === 'voucher' ? 'Corregir voucher de devolución' : (pagoCorreccion()!.origen === 'devolucion' ? 'Corregir nota(s) de crédito' : 'Corregir comprobante(s)') }}</h2>
       <p class="sub">{{ pagoCorreccion()!.concepto }} · S/ {{ pagoCorreccion()!.monto | number:'1.2-2' }} · {{ pagoCorreccion()!.numero_contrato }}</p>
       <p class="aviso">La corrección queda registrada en auditoría con el valor anterior, el nuevo y tu motivo, y se avisa a las áreas involucradas.</p>
 
       @if (modoCorreccion === 'comprobante') {
-        @if (pagoCorreccion()!.origen !== 'devolucion') {
-          <div class="campo">
-            <label>Tipo</label>
-            <select [(ngModel)]="correccionForm.tipo">
-              <option value="boleta">Boleta</option>
-              <option value="factura">Factura</option>
-              <option value="recibo">Recibo</option>
-            </select>
-          </div>
-        }
-        <div class="campo">
-          <label>Número</label>
-          <input type="text" [(ngModel)]="correccionForm.numero" />
-        </div>
+        <ng-container *ngTemplateOutlet="editorDocs"></ng-container>
       } @else {
         <div class="campo">
           <label>Medio</label>
@@ -478,26 +441,25 @@
           <label>N° de operación</label>
           <input type="text" [(ngModel)]="correccionForm.numero_operacion" />
         </div>
+        <div class="campo">
+          <label>Archivo (opcional: solo si te equivocaste de archivo)</label>
+          @if (correccionForm.archivo_url) {
+            <span class="ok">Archivo nuevo subido ✓</span>
+          } @else {
+            <input type="file" accept="image/jpeg,image/png,application/pdf" (change)="onArchivoCorreccion($event)" [disabled]="subiendoCorreccion()" />
+            @if (subiendoCorreccion()) { <span class="sub">Subiendo...</span> }
+          }
+        </div>
       }
 
       <div class="campo">
-        <label>Archivo (opcional: solo si te equivocaste de archivo)</label>
-        @if (correccionForm.archivo_url) {
-          <span class="ok">Archivo nuevo subido ✓</span>
-        } @else {
-          <input type="file" accept="image/jpeg,image/png,application/pdf" (change)="onArchivoCorreccion($event)" [disabled]="subiendoCorreccion()" />
-          @if (subiendoCorreccion()) { <span class="sub">Subiendo...</span> }
-        }
-      </div>
-
-      <div class="campo">
         <label>Motivo de la corrección (obligatorio)</label>
-        <textarea rows="3" [(ngModel)]="correccionForm.motivo" placeholder="Ej: subí el archivo equivocado / N° de operación mal digitado"></textarea>
+        <textarea rows="3" [(ngModel)]="correccionForm.motivo" placeholder="Ej: subí el archivo equivocado / faltaba la segunda nota de crédito"></textarea>
       </div>
 
       <div class="pie">
         <button class="btn-sec" (click)="pagoCorreccion.set(null)">Cancelar</button>
-        <button class="btn-ok" (click)="confirmarCorreccion()" [disabled]="procesando() || subiendoCorreccion()">Guardar corrección</button>
+        <button class="btn-ok" (click)="confirmarCorreccion()" [disabled]="procesando() || subiendoCorreccion() || subiendoDocs">Guardar corrección</button>
       </div>
     </div>
   </div>
@@ -522,3 +484,48 @@
     </div>
   </div>
 }
+
+
+<ng-template #editorDocs>
+  @for (d of docsForm; track $index) {
+    <div style="border:1px solid rgba(128,128,128,.35);border-radius:10px;padding:10px;margin-bottom:8px">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+        <strong>Documento {{ $index + 1 }}</strong>
+        @if (docsForm.length > 1) {
+          <button type="button" class="btn-no" (click)="quitarDoc($index)">Quitar</button>
+        }
+      </div>
+
+      @if (!docsSoloNota) {
+        <div class="campo">
+          <label>Tipo</label>
+          <select [(ngModel)]="d.tipo">
+            <option value="boleta">Boleta</option>
+            <option value="factura">Factura</option>
+            <option value="recibo">Recibo</option>
+          </select>
+        </div>
+      }
+
+      <div class="campo">
+        <label>Número</label>
+        <input type="text" [(ngModel)]="d.numero" maxlength="50" [placeholder]="docsSoloNota ? 'EB01-49' : 'B001-00123'" />
+      </div>
+
+      <div class="campo">
+        <label>Archivo (JPG, PNG o PDF)</label>
+        @if (d.archivo_url) {
+          <span class="ok">
+            Archivo subido ✓
+            <a [href]="urlCompleta(d.archivo_url)!" target="_blank" rel="noopener" class="enlace">Ver ↗</a>
+            <button type="button" class="btn-sec" (click)="d.archivo_url = ''">Cambiar</button>
+          </span>
+        } @else {
+          <input type="file" accept="image/jpeg,image/png,application/pdf" (change)="onArchivoDoc($event, $index)" [disabled]="d.subiendo" />
+          @if (d.subiendo) { <span class="sub">Subiendo...</span> }
+        }
+      </div>
+    </div>
+  }
+  <button type="button" class="btn-sec" (click)="agregarDoc()">+ Agregar otro {{ docsSoloNota ? 'nota de crédito' : 'comprobante' }}</button>
+</ng-template>

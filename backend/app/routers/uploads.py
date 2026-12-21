@@ -1,5 +1,7 @@
 import asyncio
 import os
+import subprocess
+
 
 from fastapi import APIRouter, Depends, File, UploadFile
 
@@ -25,10 +27,50 @@ os.makedirs(DIR_MARCA, exist_ok=True)
 os.makedirs(DIR_DOCUMENTOS_LOTE, exist_ok=True)
 
 
+def _optimizar_pdf(ruta: str) -> None:
+    """Reduce (Ghostscript) y linealiza (qpdf) el PDF en su lugar.
+    Si algo falla o no mejora, se queda el original: nunca rompe la subida."""
+    tmp_gs = ruta + ".gs.tmp"
+    tmp_lin = ruta + ".lin.tmp"
+    try:
+        original = os.path.getsize(ruta)
+        if original < 300 * 1024:  # ya es liviano
+            return
+        subprocess.run(
+            [
+                "gs", "-sDEVICE=pdfwrite", "-dCompatibilityLevel=1.5",
+                "-dPDFSETTINGS=/ebook", "-dNOPAUSE", "-dBATCH", "-dQUIET",
+                f"-sOutputFile={tmp_gs}", ruta,
+            ],
+            check=True, timeout=90,
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        )
+        mejor = tmp_gs if os.path.getsize(tmp_gs) < original else ruta
+        # "fast web view": Chrome muestra la página 1 sin bajar todo el archivo
+        r = subprocess.run(
+            ["qpdf", "--linearize", mejor, tmp_lin],
+            timeout=60, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        )
+        if r.returncode in (0, 3) and os.path.exists(tmp_lin):  # 3 = advertencias, el archivo sirve
+            mejor = tmp_lin
+        if mejor != ruta:
+            os.replace(mejor, ruta)
+    except Exception:
+        pass
+    finally:
+        for tmp in (tmp_gs, tmp_lin):
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
+
+
 async def _guardar_archivo(archivo: UploadFile, tipos_permitidos: set[str], carpeta: str, subcarpeta: str) -> str:
     seguro = await procesar_archivo(archivo, tipos_permitidos)
     # La escritura va en un hilo para no congelar el servidor
     nombre = await asyncio.to_thread(guardar_seguro, carpeta, seguro)
+    if nombre.lower().endswith(".pdf"):
+        await asyncio.to_thread(_optimizar_pdf, os.path.join(carpeta, nombre))
     ruta_relativa = f"/static/{subcarpeta}/{nombre}"
     if settings.PUBLIC_URL_BASE:
         return f"{settings.PUBLIC_URL_BASE}{ruta_relativa}"

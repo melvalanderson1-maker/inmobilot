@@ -45,6 +45,8 @@ class CabecerasArchivosMiddleware:
             if message["type"] == "http.response.start":
                 cabeceras = list(message.get("headers", []))
                 cabeceras.append((b"x-content-type-options", b"nosniff"))
+                if scope["path"].startswith(("/static/comprobantes/", "/static/documentos_lote/")):
+                    cabeceras.append((b"cache-control", b"private, max-age=31536000, immutable"))
                 if not es_pdf:  # el visor de PDF de Chrome no funciona con sandbox
                     cabeceras.append(
                         (b"content-security-policy", b"default-src 'none'; style-src 'unsafe-inline'; sandbox")

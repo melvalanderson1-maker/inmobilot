@@ -100,6 +100,61 @@ def buscar_cliente_por_documento(
     return cliente
 
 
+
+def _coincidencia(db: Session, usuario: m.Usuario, c: m.Cliente) -> dict:
+    puede_ver = (not _solo_propios(usuario)) or _es_suyo(db, usuario, c.id)
+    if c.tipo_persona == "juridica":
+        nombre = c.razon_social or c.nombres
+    else:
+        nombre = f"{c.nombres} {c.apellidos}".strip()
+    return {
+        "id": c.id,
+        "nombre": nombre,
+        "tipo_documento": c.tipo_documento,
+        "numero_documento": c.numero_documento if puede_ver else None,
+        "registrado_por": c.registrador.nombre if c.registrador else None,
+        "activo": c.activo,
+        "puede_ver": puede_ver,
+    }
+
+
+@router.get("/verificar")
+def verificar_duplicado(
+    documento: Optional[str] = None,
+    nombres: Optional[str] = None,
+    apellidos: Optional[str] = None,
+    excluir_id: Optional[int] = None,
+    usuario: m.Usuario = Depends(require_permiso("ver_clientes")),
+    db: Session = Depends(get_db),
+):
+    """Aviso temprano mientras se registra un cliente: ¿ya existe ese documento o uno con nombre parecido?"""
+    base = db.query(m.Cliente).filter(m.Cliente.id_empresa == usuario.id_empresa)
+    if excluir_id:
+        base = base.filter(m.Cliente.id != excluir_id)
+
+    por_documento = None
+    doc = (documento or "").strip()
+    if len(doc) >= 6:
+        existente = base.filter(m.Cliente.numero_documento == doc).first()
+        if existente:
+            por_documento = _coincidencia(db, usuario, existente)
+
+    por_nombre: list[dict] = []
+    nom = (nombres or "").strip()
+    ape = (apellidos or "").strip()
+    if len(nom) >= 3:
+        q = base
+        for palabra in nom.split():
+            q = q.filter(or_(ilike_u(m.Cliente.nombres, palabra), ilike_u(m.Cliente.razon_social, palabra)))
+        for palabra in ape.split():
+            q = q.filter(ilike_u(m.Cliente.apellidos, palabra))
+        if por_documento:
+            q = q.filter(m.Cliente.id != por_documento["id"])
+        filas = q.order_by(m.Cliente.created_at.desc()).limit(5).all()
+        por_nombre = [_coincidencia(db, usuario, c) for c in filas]
+
+    return {"por_documento": por_documento, "por_nombre": por_nombre}
+
 @router.get("/paginado")
 def listar_clientes_paginado(
     busqueda: Optional[str] = None,

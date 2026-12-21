@@ -285,3 +285,29 @@ select option { background: var(--surface); color: var(--text); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
 }
+
+
+.alerta-dup {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 14px 16px;
+  border-radius: 12px;
+  margin-bottom: 14px;
+  border: 1px solid;
+}
+.alerta-dup svg { flex-shrink: 0; margin-top: 2px; }
+.alerta-dup-texto { flex: 1; min-width: 0; }
+.alerta-dup-texto p { margin: 4px 0 0; font-size: 0.9rem; }
+.alerta-dup-bloqueo { background: #fef2f2; border-color: #fca5a5; color: #991b1b; }
+.alerta-dup-aviso { background: #fffbeb; border-color: #fcd34d; color: #92400e; }
+.alerta-dup-acciones { margin-top: 10px; display: flex; gap: 8px; }
+.alerta-dup-nota { font-style: italic; }
+.alerta-dup-lista { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; }
+.alerta-dup-lista li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.88rem;
+}

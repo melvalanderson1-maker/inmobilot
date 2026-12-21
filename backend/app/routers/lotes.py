@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session, joinedload
 
 from app.core.database import get_db
 from app.deps import require_modulo, get_ids_proyectos_usuario
+from app.core.permisos import tiene_permiso
 from app.models import models as m
 from app.schemas import schemas as s
 from app.services import separacion_service as sep_svc
@@ -19,12 +20,18 @@ def _validar_acceso_proyecto(db: Session, usuario: m.Usuario, id_proyecto: int):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="No tienes acceso a este proyecto")
 
 
+def _exigir(db: Session, usuario: m.Usuario, *claves: str):
+    """Basta con tener uno de los permisos indicados."""
+    if not any(tiene_permiso(db, usuario, c) for c in claves):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="No tienes permiso para esta acción")
+
 @router.get("", response_model=list[s.LoteOut])
 def listar_lotes(
     id_proyecto: int,
     usuario: m.Usuario = Depends(require_modulo("lotes")),
     db: Session = Depends(get_db),
 ):
+    _exigir(db, usuario, "ver_lotes")
     _validar_acceso_proyecto(db, usuario, id_proyecto)
 
     query = (
@@ -60,6 +67,7 @@ def obtener_lote(
         .filter(m.Lote.id == id_lote)
         .first()
     )
+    _exigir(db, usuario, "ver_lotes")
     if not lote:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Lote no encontrado")
     _validar_acceso_proyecto(db, usuario, lote.id_proyecto)
@@ -72,6 +80,7 @@ async def crear_lote(
     usuario: m.Usuario = Depends(require_modulo("lotes")),
     db: Session = Depends(get_db),
 ):
+    _exigir(db, usuario, "crear_lote")
     _validar_acceso_proyecto(db, usuario, payload.id_proyecto)
 
     existe = (
@@ -141,6 +150,12 @@ async def actualizar_lote(
 
     datos = payload.model_dump(exclude_unset=True)
 
+    # Solo ubicar en el mapa -> permiso del mapa; cualquier otro dato -> editar
+    if datos and set(datos) <= {"mapa_x", "mapa_y"}:
+        _exigir(db, usuario, "ubicar_lote_mapa", "editar_lote")
+    else:
+        _exigir(db, usuario, "editar_lote")
+
     if lote.estado == m.EstadoLoteEnum.vendido:
         # En un lote vendido no se tocan área ni precios (sí imágenes, mapa y documento)
         protegidos = (
@@ -206,6 +221,7 @@ async def cambiar_estado_lote(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Lote no encontrado")
     _validar_acceso_proyecto(db, usuario, lote.id_proyecto)
 
+    _exigir(db, usuario, "cambiar_estado_lote")
     sep_svc.validar_cambio_manual_estado_lote(lote, payload.estado)
 
     estado_anterior = lote.estado
@@ -272,6 +288,7 @@ async def agregar_imagen_lote(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Lote no encontrado")
     _validar_acceso_proyecto(db, usuario, lote.id_proyecto)
 
+    _exigir(db, usuario, "crear_lote", "editar_lote")
     imagen = m.LoteImagen(
         id_lote=id_lote,
         url=payload.url,
@@ -313,6 +330,7 @@ async def eliminar_imagen_lote(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Lote no encontrado")
     _validar_acceso_proyecto(db, usuario, lote.id_proyecto)
 
+    _exigir(db, usuario, "editar_lote")
     imagen = db.query(m.LoteImagen).filter(m.LoteImagen.id == id_imagen, m.LoteImagen.id_lote == id_lote).first()
     if not imagen:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Imagen no encontrada")

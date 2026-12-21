@@ -4,13 +4,15 @@
       <h1>Lotes</h1>
       <p class="subtitle">Administra el inventario de terrenos de cada proyecto</p>
     </div>
-    <button class="btn-primary" (click)="abrirNuevo()">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <line x1="12" y1="5" x2="12" y2="19"></line>
-        <line x1="5" y1="12" x2="19" y2="12"></line>
-      </svg>
-      <span>Nuevo lote</span>
-    </button>
+    @if (puedeCrear) {
+      <button class="btn-primary" (click)="abrirNuevo()">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <line x1="12" y1="5" x2="12" y2="19"></line>
+          <line x1="5" y1="12" x2="19" y2="12"></line>
+        </svg>
+        <span>Nuevo lote</span>
+      </button>
+    }
   </div>
 
   <div class="selector-proyecto">
@@ -110,7 +112,9 @@
         </svg>
       </div>
       <p>Aún no hay lotes registrados en este proyecto.</p>
-      <button class="btn-primary" (click)="abrirNuevo()">Crear el primero</button>
+      @if (puedeCrear) {
+        <button class="btn-primary" (click)="abrirNuevo()">Crear el primero</button>
+      }
     </div>
   } @else if (lotesFiltrados().length === 0) {
     <div class="estado-vacio">
@@ -207,7 +211,7 @@
                     class="chip chip-boton"
                     [class.chip-bloqueado-vendido]="lote.estado === 'vendido'"
                     [ngClass]="'chip-' + lote.estado"
-                    [disabled]="lote.estado === 'vendido'"
+                    [disabled]="lote.estado === 'vendido' || !puedeEstado"
                     [attr.title]="lote.estado === 'vendido' ? 'Lote vendido: no se puede cambiar de estado' : null"
                     (click)="toggleMenuEstado(lote.id, $event)"
                   >
@@ -243,27 +247,27 @@
               </td>
               <td class="acciones">
                 <div class="acciones-wrap">
-                  @if (auth.usuario()?.rol?.clave === 'admin') {
+                  @if (puedeEditar) {
                     <button class="btn-icono" (click)="abrirEditar(lote)" title="Editar lote" aria-label="Editar lote">
                       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
                         <path d="M12 20h9" />
                         <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4Z" />
                       </svg>
                     </button>
-                    @if (urlMaqueta()) {
-                      <button
-                        class="btn-icono"
-                        [class.icono-ubicado]="lote.mapa_x != null"
-                        (click)="abrirUbicarMapa(lote)"
-                        [title]="lote.mapa_x != null ? 'Ya ubicado en el mapa' : 'Ubicar en el mapa'"
-                        aria-label="Ubicar en el mapa"
-                      >
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
-                          <path d="M12 22s7-7.58 7-12A7 7 0 0 0 5 10c0 4.42 7 12 7 12Z" />
-                          <circle cx="12" cy="10" r="2.5" />
-                        </svg>
-                      </button>
-                    }
+                  }
+                  @if (puedeMapa && urlMaqueta()) {
+                    <button
+                      class="btn-icono"
+                      [class.icono-ubicado]="lote.mapa_x != null"
+                      (click)="abrirUbicarMapa(lote)"
+                      [title]="lote.mapa_x != null ? 'Ya ubicado en el mapa' : 'Ubicar en el mapa'"
+                      aria-label="Ubicar en el mapa"
+                    >
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                        <path d="M12 22s7-7.58 7-12A7 7 0 0 0 5 10c0 4.42 7 12 7 12Z" />
+                        <circle cx="12" cy="10" r="2.5" />
+                      </svg>
+                    </button>
                   }
                 </div>
               </td>
@@ -352,7 +356,7 @@
             </div>
 
             <div class="lote-card-acciones">
-              @if (auth.usuario()?.rol?.clave === 'admin') {
+              @if (puedeEditar) {
                 <button class="btn-secundario btn-card-accion" (click)="abrirEditar(lote)">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="15" height="15">
                     <path d="M12 20h9" />
@@ -360,20 +364,20 @@
                   </svg>
                   Editar
                 </button>
-                @if (urlMaqueta()) {
-                  <button class="btn-secundario btn-card-accion" (click)="abrirUbicarMapa(lote)">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="15" height="15">
-                      <path d="M12 22s7-7.58 7-12A7 7 0 0 0 5 10c0 4.42 7 12 7 12Z" />
-                      <circle cx="12" cy="10" r="2.5" />
-                    </svg>
-                    Mapa
-                  </button>
-                }
+              }
+              @if (puedeMapa && urlMaqueta()) {
+                <button class="btn-secundario btn-card-accion" (click)="abrirUbicarMapa(lote)">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="15" height="15">
+                    <path d="M12 22s7-7.58 7-12A7 7 0 0 0 5 10c0 4.42 7 12 7 12Z" />
+                    <circle cx="12" cy="10" r="2.5" />
+                  </svg>
+                  Mapa
+                </button>
               }
               <select
                 class="select-estado select-estado-card"
                 #selectEstadoLote
-                [disabled]="lote.estado === 'vendido'"
+                [disabled]="lote.estado === 'vendido' || !puedeEstado"
                 (change)="cambiarEstado(lote, $any($event.target).value, selectEstadoLote)"
               >
                 <option value="" disabled selected>{{ lote.estado === 'vendido' ? 'Lote vendido (bloqueado)' : 'Cambiar estado' }}</option>

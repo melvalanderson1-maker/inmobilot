@@ -28,6 +28,20 @@ export class LotesListComponent implements OnInit, OnDestroy {
 
   idProyectoSeleccionado: number | null = null;
 
+  // ---- Permisos ----
+  get puedeCrear(): boolean {
+    return this.auth.puede('crear_lote');
+  }
+  get puedeEditar(): boolean {
+    return this.auth.puede('editar_lote');
+  }
+  get puedeEstado(): boolean {
+    return this.auth.puede('cambiar_estado_lote');
+  }
+  get puedeMapa(): boolean {
+    return this.auth.puede('ubicar_lote_mapa') || this.auth.puede('editar_lote');
+  }
+
   // ---- Formulario (crear o editar) ----
   formularioAbierto = signal(false);
   loteEditando = signal<Lote | null>(null);
@@ -203,6 +217,7 @@ export class LotesListComponent implements OnInit, OnDestroy {
   }
 
   abrirUbicarMapa(lote: Lote): void {
+    if (!this.puedeMapa) return;
     this.loteUbicando.set(lote);
     this.modalMapaAbierto.set(true);
   }
@@ -331,6 +346,7 @@ export class LotesListComponent implements OnInit, OnDestroy {
   // ---- Abrir formulario ----
 
   abrirNuevo(): void {
+    if (!this.puedeCrear) return;
     this.loteEditando.set(null);
     this.form = {
       id_manzana: null,
@@ -589,6 +605,7 @@ export class LotesListComponent implements OnInit, OnDestroy {
 
   toggleMenuEstado(idLote: number, event: MouseEvent): void {
     event.stopPropagation();
+    if (!this.puedeEstado) return;
     this.menuEstadoAbierto.update((actual) => (actual === idLote ? null : idLote));
   }
 
@@ -782,6 +799,11 @@ export class LotesListComponent implements OnInit, OnDestroy {
   }
 
   async cambiarEstado(lote: Lote, estado: EstadoLote, selectElement?: HTMLSelectElement): Promise<void> {
+    if (!this.puedeEstado) {
+      if (selectElement) selectElement.value = '';
+      this.toastService.error('No tienes permiso para cambiar el estado de los lotes');
+      return;
+    }
     if (estado === lote.estado) {
       if (selectElement) selectElement.value = '';
       return;

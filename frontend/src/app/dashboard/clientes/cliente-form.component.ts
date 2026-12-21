@@ -1,12 +1,16 @@
 import { CommonModule } from '@angular/common';
-import { Component, HostListener, OnInit, signal } from '@angular/core';
+import { Component, HostListener, OnDestroy, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 
 import { ClienteService } from '../../core/services/cliente.service';
 import { ToastService } from '../../core/services/toast.service';
 import { ClienteCreate, ClienteUpdate, EstadoCivil, TipoPersona } from '../../core/models';
+
 import { BorradorService } from '../../core/services/borrador.service';
+
+import { Subscription } from 'rxjs';
+import { ApiService } from '../../core/services/api.service';
 
 
 type FormCliente = {
@@ -42,6 +46,22 @@ type ConyugeCliente = {
   dni_reverso_url: string | null;
 };
 
+
+interface Coincidencia {
+  id: number;
+  nombre: string;
+  tipo_documento: string;
+  numero_documento: string | null;
+  registrado_por: string | null;
+  activo: boolean;
+  puede_ver: boolean;
+}
+
+interface ResultadoVerificacion {
+  por_documento: Coincidencia | null;
+  por_nombre: Coincidencia[];
+}
+
 @Component({
   selector: 'app-cliente-form',
   standalone: true,
@@ -49,7 +69,7 @@ type ConyugeCliente = {
   templateUrl: './cliente-form.component.html',
   styleUrl: './cliente-form.component.css',
 })
-export class ClienteFormComponent implements OnInit {
+export class ClienteFormComponent implements OnInit, OnDestroy {
   idCliente: number | null = null;
   returnTo: string | null = null;
   idProyectoReturn: string | null = null;
@@ -100,6 +120,7 @@ export class ClienteFormComponent implements OnInit {
     private borrador: BorradorService,
     private clienteService: ClienteService,
     private toastService: ToastService,
+    private api: ApiService,
     private route: ActivatedRoute,
     private router: Router
   ) {}
@@ -128,6 +149,7 @@ export class ClienteFormComponent implements OnInit {
     this.form = { ...this.form, ...b.form };
     this.conyuge = { ...this.conyuge, ...b.conyuge };
     this.toastService.exito('Se recuperó un borrador sin guardar');
+    this.alEscribirDatos();
   }
 
 
@@ -153,6 +175,80 @@ export class ClienteFormComponent implements OnInit {
       e.returnValue = '';
     }
   }
+
+
+  // ---------- Aviso de cliente duplicado ----------
+  duplicado = signal<Coincidencia | null>(null);
+  similares = signal<Coincidencia[]>([]);
+  verificando = signal(false);
+  private timerVerif: any;
+  private reqVerif?: Subscription;
+
+  /** Se llama cada vez que cambia documento, nombre, apellidos, RUC o razón social. Espera 450 ms. */
+  alEscribirDatos(): void {
+    clearTimeout(this.timerVerif);
+    this.timerVerif = setTimeout(() => this.verificarDuplicado(), 450);
+  }
+
+  private verificarDuplicado(): void {
+    const esJuridica = this.form.tipo_persona === 'juridica';
+    const doc = (esJuridica ? this.form.ruc : this.form.numero_documento).trim();
+    const docValido = esJuridica
+      ? /^\d{11}$/.test(doc)
+      : this.form.tipo_documento === 'DNI'
+        ? /^\d{8}$/.test(doc)
+        : doc.length >= 6;
+
+    const nombres = (esJuridica ? this.form.razon_social : this.form.nombres).trim();
+    const apellidos = esJuridica ? '' : this.form.apellidos.trim();
+    const nombreValido = esJuridica ? nombres.length >= 4 : nombres.length >= 3 && apellidos.length >= 3;
+
+    this.reqVerif?.unsubscribe();
+    if (!docValido && !nombreValido) {
+      this.duplicado.set(null);
+      this.similares.set([]);
+      this.verificando.set(false);
+      return;
+    }
+
+    const params: Record<string, string | number> = {};
+    if (docValido) params['documento'] = doc;
+    if (nombreValido) {
+      params['nombres'] = nombres;
+      if (apellidos) params['apellidos'] = apellidos;
+    }
+    if (this.esEdicion) params['excluir_id'] = this.idCliente!;
+
+    this.verificando.set(true);
+    this.reqVerif = this.api.get<ResultadoVerificacion>('/clientes/verificar', params).subscribe({
+      next: (r) => {
+        this.duplicado.set(docValido ? r.por_documento : null);
+        this.similares.set(nombreValido ? r.por_nombre : []);
+        this.verificando.set(false);
+      },
+      error: () => this.verificando.set(false),
+    });
+  }
+
+  /** Usa el cliente que ya existe en vez de crear uno nuevo. */
+  usarExistente(c: Coincidencia): void {
+    this.borrador.borrar(this.claveBorrador);
+    this.salidaLibre = true;
+    if (this.returnTo) {
+      const queryParams: Record<string, string> = { id_cliente: String(c.id) };
+      if (this.idProyectoReturn) queryParams['id_proyecto'] = this.idProyectoReturn;
+      this.router.navigate([this.returnTo], { queryParams });
+    } else {
+      this.router.navigate(['/dashboard/clientes', c.id]);
+    }
+  }
+
+  ngOnDestroy(): void {
+    clearTimeout(this.timerVerif);
+    this.reqVerif?.unsubscribe();
+  }
+  // ---------- fin aviso de duplicado ----------
+
   ngOnInit(): void {
     const idParam = this.route.snapshot.paramMap.get('id');
     this.idCliente = idParam ? Number(idParam) : null;
@@ -358,6 +454,10 @@ export class ClienteFormComponent implements OnInit {
   }
 
   guardar(): void {
+    if (this.duplicado()) {
+      this.error.set('Este documento ya está registrado. Usa el cliente existente.');
+      return;
+    }
     const errorValidacion = this.validar();
     if (errorValidacion) {
       this.error.set(errorValidacion);

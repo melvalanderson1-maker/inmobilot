@@ -155,7 +155,6 @@ def _sanear_pdf(data: bytes) -> bytes:
     except Exception:
         raise _rechazo(422, "El PDF está dañado o no es válido")
 
-    limpio = _comprimir_pdf(limpio)
     _escaneo_crudo(limpio)
     return limpio
 

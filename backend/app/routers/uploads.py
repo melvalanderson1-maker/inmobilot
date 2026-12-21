@@ -28,41 +28,44 @@ os.makedirs(DIR_DOCUMENTOS_LOTE, exist_ok=True)
 
 
 def _optimizar_pdf(ruta: str) -> None:
-    """Reduce (Ghostscript) y linealiza (qpdf) el PDF en su lugar.
-    Si algo falla o no mejora, se queda el original: nunca rompe la subida."""
+    """Recomprime las imágenes (Ghostscript) y linealiza (qpdf). Si falla, queda el original."""
+    import logging
+    log = logging.getLogger("uploads")
     tmp_gs = ruta + ".gs.tmp"
     tmp_lin = ruta + ".lin.tmp"
     try:
         original = os.path.getsize(ruta)
-        if original < 300 * 1024:  # ya es liviano
+        if original < 300 * 1024:
             return
-        subprocess.run(
-            [
-                "gs", "-sDEVICE=pdfwrite", "-dCompatibilityLevel=1.5",
-                "-dPDFSETTINGS=/ebook", "-dNOPAUSE", "-dBATCH", "-dQUIET",
-                f"-sOutputFile={tmp_gs}", ruta,
-            ],
-            check=True, timeout=90,
-            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-        )
-        mejor = tmp_gs if os.path.getsize(tmp_gs) < original else ruta
-        # "fast web view": Chrome muestra la página 1 sin bajar todo el archivo
-        r = subprocess.run(
-            ["qpdf", "--linearize", mejor, tmp_lin],
-            timeout=60, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-        )
-        if r.returncode in (0, 3) and os.path.exists(tmp_lin):  # 3 = advertencias, el archivo sirve
-            mejor = tmp_lin
-        if mejor != ruta:
-            os.replace(mejor, ruta)
-    except Exception:
-        pass
+        try:
+            subprocess.run(
+                [
+                    "gs", "-sDEVICE=pdfwrite", "-dCompatibilityLevel=1.5",
+                    "-dPDFSETTINGS=/ebook", "-dNOPAUSE", "-dBATCH", "-dQUIET",
+                    "-dPassThroughJPEGImages=false", "-dPassThroughJPXImages=false",
+                    "-dColorImageDownsampleThreshold=1.0",
+                    "-dGrayImageDownsampleThreshold=1.0",
+                    f"-sOutputFile={tmp_gs}", ruta,
+                ],
+                check=True, timeout=90, capture_output=True,
+            )
+            if 0 < os.path.getsize(tmp_gs) < original:
+                os.replace(tmp_gs, ruta)
+        except Exception:
+            log.exception("Ghostscript falló")
+
+        try:
+            r = subprocess.run(["qpdf", "--linearize", ruta, tmp_lin], timeout=60, capture_output=True)
+            if r.returncode in (0, 3) and os.path.exists(tmp_lin):
+                os.replace(tmp_lin, ruta)
+        except Exception:
+            log.exception("qpdf falló")
+
+        log.warning("PDF optimizado: %d -> %d bytes", original, os.path.getsize(ruta))
     finally:
         for tmp in (tmp_gs, tmp_lin):
-            try:
+            if os.path.exists(tmp):
                 os.remove(tmp)
-            except OSError:
-                pass
 
 
 async def _guardar_archivo(archivo: UploadFile, tipos_permitidos: set[str], carpeta: str, subcarpeta: str) -> str:

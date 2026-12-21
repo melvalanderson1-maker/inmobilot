@@ -6,6 +6,8 @@ import os
 import re
 import socket
 import struct
+import subprocess
+import tempfile
 import uuid
 from dataclasses import dataclass
 
@@ -29,7 +31,7 @@ _SEMAFORO = asyncio.Semaphore(3)
 
 # Nombres de PDF que ejecutan algo o esconden contenido (solo tokens largos: sin falsos positivos)
 PDF_PELIGROSOS = re.compile(
-    rb"/(JavaScript|Launch|EmbeddedFiles?|OpenAction|RichMedia|"
+    rb"/(JavaScript|Launch|EmbeddedFiles?|RichMedia|"
     rb"SubmitForm|ImportData|GoToR|GoToE|Movie|Sound|Encrypt)(?![A-Za-z0-9])"
 )
 
@@ -105,7 +107,9 @@ def _sanear_imagen(data: bytes, tipo: str) -> bytes:
 def _escaneo_crudo(data: bytes) -> None:
     # Decodifica /J#61vaScript -> /JavaScript antes de buscar
     plano = re.sub(rb"#([0-9A-Fa-f]{2})", lambda mt: bytes([int(mt.group(1), 16)]), data)
-    if PDF_PELIGROSOS.search(plano):
+    hallado = PDF_PELIGROSOS.search(plano)
+    if hallado:
+        log.warning("PDF rechazado por token: %s", hallado.group())
         raise _rechazo(422, "El PDF contiene elementos activos no permitidos. Expórtalo de nuevo como PDF simple")
 
 
@@ -120,8 +124,12 @@ def _sanear_pdf(data: bytes) -> bytes:
             raise _rechazo(422, f"El PDF debe tener entre 1 y {MAX_PAGINAS_PDF} páginas")
 
         raiz = lector.trailer["/Root"]
-        for clave in ("/OpenAction", "/AA"):
-            if clave in raiz:
+        if "/AA" in raiz:
+            raise _rechazo(422, "El PDF contiene acciones automáticas no permitidas")
+        if "/OpenAction" in raiz:
+            accion = raiz["/OpenAction"].get_object()
+            es_vista = isinstance(accion, list) or (isinstance(accion, dict) and accion.get("/S") == "/GoTo")
+            if not es_vista:
                 raise _rechazo(422, "El PDF contiene acciones automáticas no permitidas")
         nombres = raiz.get("/Names")
         if nombres is not None:
@@ -147,8 +155,31 @@ def _sanear_pdf(data: bytes) -> bytes:
     except Exception:
         raise _rechazo(422, "El PDF está dañado o no es válido")
 
+    limpio = _comprimir_pdf(limpio)
     _escaneo_crudo(limpio)
     return limpio
+
+
+def _comprimir_pdf(data: bytes) -> bytes:
+    """Comprime con Ghostscript. Si falla o no reduce el peso, devuelve el original."""
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            entrada = os.path.join(tmp, "in.pdf")
+            salida = os.path.join(tmp, "out.pdf")
+            with open(entrada, "wb") as f:
+                f.write(data)
+            subprocess.run(
+                ["gs", "-dSAFER", "-dBATCH", "-dNOPAUSE", "-dQUIET", "-sDEVICE=pdfwrite",
+                 "-dPDFSETTINGS=/ebook", f"-sOutputFile={salida}", entrada],
+                check=True, timeout=60, capture_output=True,
+            )
+            with open(salida, "rb") as f:
+                comprimido = f.read()
+        log.info("PDF comprimido: %d -> %d bytes", len(data), len(comprimido))
+        return comprimido if 0 < len(comprimido) < len(data) else data
+    except (OSError, subprocess.SubprocessError):
+        log.exception("Ghostscript falló; se guarda sin comprimir")
+        return data
 
 
 def _escanear_clamav(data: bytes) -> None:

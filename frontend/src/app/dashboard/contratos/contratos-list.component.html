@@ -381,6 +381,10 @@
               @if (ct.frecuencia_cuota !== 'custom' && !ct.tiene_interes) {
                 <button type="button" class="btn-secundario-sm" (click)="recalcularCuotas(ct)" [disabled]="procesandoCobranza()">Recalcular cuotas</button>
               }
+              @if (ct.estado === 'vigente' && puedeRegenerarCronograma) {
+                <button type="button" class="btn-secundario-sm" (click)="abrirRegenerar(ct)" [disabled]="procesandoCobranza()"
+                        title="Cambia el número de cuotas o el interés conservando lo ya pagado">Regenerar cronograma</button>
+              }
               @if ((cronogramaPorContrato()[ct.id]?.length ?? 0) > 0 && resumen(ct).saldoPendiente <= 0) {
                 <button type="button" class="btn-secundario-sm btn-peligro" (click)="cancelarContrato(ct)" [disabled]="procesandoCobranza()"
                         title="El cliente ya pagó todo: cierra el contrato">Cerrar contrato (saldo en 0)</button>
@@ -517,6 +521,17 @@
                           </button>
                         } @else {
                           <span class="sin-comprobante">Sin voucher</span>
+                        }
+
+                         @if (pago.voucher_corregido_por_nombre) {
+                          <span class="ev-corr"
+                                [attr.title]="'Voucher modificado por ' + pago.voucher_corregido_por_nombre + (pago.voucher_corregido_motivo ? ' · Motivo: ' + pago.voucher_corregido_motivo : '')">
+                            Voucher modificado: {{ nombreCorto(pago.voucher_corregido_por_nombre) }}
+                            @if (momentoPartes(pago, 'voucher_corregido_at'); as vc) { · {{ vc.fecha }} {{ vc.hora }} }
+                          </span>
+                          @if (pago.voucher_corregido_motivo) {
+                            <span class="h-motivo">{{ pago.voucher_corregido_motivo }}</span>
+                          }
                         }
                         @if (pago.documentos_fact?.length) {
                           @for (d of pago.documentos_fact; track $index) {
@@ -867,6 +882,10 @@
                         <td data-label="" class="celda-accion">
                           @if (puedeEditarPago(pago)) {
                             <button type="button" class="btn-secundario-sm" (click)="abrirEditarPago(ct.id, pago)">{{ pago.estado === 'rechazado' ? 'Corregir' : 'Editar' }}</button>
+                          }
+                          @if (puedeCorregirVoucher(pago)) {
+                            <button type="button" class="btn-secundario-sm" (click)="abrirCorregirVoucher(ct.id, pago)"
+                                    title="Cambia el voucher sin tocar monto, cuotas ni boleta">Corregir voucher</button>
                           }
                         </td>
                       </tr>
@@ -1257,6 +1276,83 @@
     </div>
   }
 
+
+
+    <!-- ============ MODAL: CORREGIR VOUCHER ============ -->
+  @if (modalVoucherAbierto()) {
+    <div class="modal-overlay" (click)="cerrarCorregirVoucher()">
+      <div class="modal modal-amort" role="dialog" aria-modal="true" aria-label="Corregir voucher" (click)="$event.stopPropagation()">
+        <div class="modal-header">
+          <h2>Corregir voucher</h2>
+          <button type="button" class="btn-cerrar" (click)="cerrarCorregirVoucher()" aria-label="Cerrar">
+            <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+          </button>
+        </div>
+
+        <div class="modal-body">
+          @if (errorVoucher()) {
+            <div class="mensaje-error" role="alert">{{ errorVoucher() }}</div>
+          }
+
+          <div class="aviso-info">
+            Cambia <strong>solo el voucher</strong> de un pago ya validado. <strong>No se modifican</strong> el monto, las cuotas
+            ni la boleta emitida. Queda registrado en Auditoría con tu nombre, la fecha y el motivo.
+            Si el monto o la fecha del voucher correcto son distintos a los del pago, no uses esta opción: avisa a Caja y Facturación.
+          </div>
+
+          @if (pagoVoucher; as pv) {
+            <div class="campo">
+              <label>Pago</label>
+              <div>S/ {{ pv.monto | number:'1.2-2' }} · {{ pv.fecha_pago | date:'dd/MM/yyyy' }}</div>
+              @if (pv.comprobante_url) {
+                <button type="button" class="btn-secundario-sm" (click)="abrirComprobante(pv.comprobante_url)">Ver voucher actual</button>
+              }
+            </div>
+          }
+
+          <div class="campo">
+            <label>Voucher correcto (JPG, PNG o PDF)</label>
+            <input type="file" accept="image/jpeg,image/png,application/pdf" (change)="onArchivoVoucher($event)" />
+            @if (subiendoVoucher()) {
+              <span class="archivo-seleccionado">Subiendo...</span>
+            } @else if (voucherForm.voucher_url) {
+              <span class="archivo-seleccionado">Voucher nuevo cargado</span>
+            }
+          </div>
+
+          <div class="campo-doble">
+            <div class="campo">
+              <label>Método de pago</label>
+              <select [(ngModel)]="voucherForm.metodo_pago">
+                <option value="efectivo">Efectivo</option>
+                <option value="transferencia">Transferencia</option>
+                <option value="deposito">Depósito</option>
+                <option value="tarjeta">Tarjeta</option>
+                <option value="otro">Otro</option>
+              </select>
+            </div>
+            <div class="campo">
+              <label>N° de operación</label>
+              <input [(ngModel)]="voucherForm.numero_operacion" type="text" />
+            </div>
+          </div>
+
+          <div class="campo">
+            <label>Motivo de la corrección *</label>
+            <textarea [(ngModel)]="voucherForm.motivo" rows="2" placeholder="Ej.: se subió el voucher de otro cliente"></textarea>
+          </div>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn-secundario" (click)="cerrarCorregirVoucher()">Cerrar</button>
+          <button type="button" class="btn-primary" (click)="guardarVoucher()" [disabled]="guardandoVoucher() || subiendoVoucher()">
+            {{ guardandoVoucher() ? 'Guardando...' : 'Guardar corrección' }}
+          </button>
+        </div>
+      </div>
+    </div>
+  }
+
   <!-- ============ MODAL: CANCELAR CRÉDITO ============ -->
   @if (modalCancelAbierto()) {
     <div class="modal-overlay" (click)="cerrarModalCancel()">
@@ -1610,6 +1706,112 @@
         <div class="modal-footer">
           <a [href]="comprobanteUrlActual()" target="_blank" rel="noopener" class="btn-secundario btn-enlace">Abrir en otra pestaña</a>
           <button type="button" class="btn-primary" (click)="cerrarComprobante()">Cerrar</button>
+        </div>
+      </div>
+    </div>
+  }
+
+  <!-- ============ MODAL: REGENERAR CRONOGRAMA ============ -->
+  @if (modalRegenAbierto()) {
+    <div class="modal-overlay" (click)="cerrarRegenerar()">
+      <div class="modal modal-amort" role="dialog" aria-modal="true" aria-label="Regenerar cronograma" (click)="$event.stopPropagation()">
+        <div class="modal-header">
+          <h2>Regenerar cronograma</h2>
+          <button type="button" class="btn-cerrar" (click)="cerrarRegenerar()" aria-label="Cerrar">
+            <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+          </button>
+        </div>
+
+        <div class="modal-body">
+          @if (regenError()) {
+            <div class="mensaje-error" role="alert">{{ regenError() }}</div>
+          }
+
+          <div class="aviso-info">
+            Rehace las cuotas con los datos de abajo. <strong>Lo ya pagado se conserva</strong> y se aplica a las primeras cuotas.
+            No se tocan pagos, boletas ni la separación. Primero pulsa <strong>Simular</strong> y revisa el resultado.
+          </div>
+
+          <div class="campo-doble">
+            <div class="campo">
+              <label>Número de cuotas *</label>
+              <input [(ngModel)]="regenNumeroCuotas" type="number" min="1" />
+            </div>
+            <div class="campo">
+              <label>Frecuencia</label>
+              <select [(ngModel)]="regenFrecuencia">
+                <option value="mensual">Mensual</option>
+                <option value="anual">Anual</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="campo-doble">
+            <div class="campo">
+              <label>¿Con interés?</label>
+              <select [(ngModel)]="regenTieneInteres">
+                <option [ngValue]="false">No</option>
+                <option [ngValue]="true">Sí</option>
+              </select>
+            </div>
+            <div class="campo">
+              <label>Fecha base (opcional)</label>
+              <input [(ngModel)]="regenFechaAbono" type="date" />
+            </div>
+          </div>
+
+          @if (regenTieneInteres) {
+            <div class="campo-doble">
+              <div class="campo">
+                <label>TEM % *</label>
+                <input [(ngModel)]="regenTem" type="number" step="0.001" />
+              </div>
+              <div class="campo">
+                <label>TEA % (opcional)</label>
+                <input [(ngModel)]="regenTea" type="number" step="0.001" />
+              </div>
+            </div>
+          }
+
+          <div class="campo">
+            <label>Motivo *</label>
+            <textarea [(ngModel)]="regenMotivo" rows="2" placeholder="Ej.: el acuerdo era de 4 cuotas y se registró 1"></textarea>
+          </div>
+
+          @if (regenResultado(); as r) {
+            <div class="amort-resultado" [class.amort-obsoleta]="!regenVigente">
+              <div class="etiqueta-mini">
+                Crédito aplicado por lo ya pagado: S/ {{ toNum(r.credito_aplicado) | number:'1.2-2' }}
+                @if (!regenVigente) { · cambiaste datos: vuelve a simular }
+              </div>
+              <table>
+                <thead>
+                  <tr><th>N°</th><th>Vencimiento</th><th>Cuota</th><th>Pagado</th><th>Estado</th></tr>
+                </thead>
+                <tbody>
+                  @for (c of r.cuotas; track c.numero_pago) {
+                    <tr>
+                      <td>{{ c.numero_pago }}</td>
+                      <td>{{ c.fecha }}</td>
+                      <td>S/ {{ toNum(c.monto_cuota) | number:'1.2-2' }}</td>
+                      <td>S/ {{ toNum(c.monto_pagado) | number:'1.2-2' }}</td>
+                      <td>{{ c.estado }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          }
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn-secundario" (click)="cerrarRegenerar()">Cerrar</button>
+          <button type="button" class="btn-secundario" (click)="simularRegen()" [disabled]="regenProcesando()">
+            {{ regenProcesando() ? 'Calculando...' : 'Simular' }}
+          </button>
+          <button type="button" class="btn-primary" (click)="guardarRegen()" [disabled]="regenProcesando() || !regenVigente">
+            Guardar cronograma
+          </button>
         </div>
       </div>
     </div>

@@ -49,6 +49,12 @@ export class PagoService {
     return this.api.patch<Pago>(`/pagos/${id}`, payload);
   }
 
+  corregirVoucher(
+    id: number,
+    payload: { voucher_url?: string; numero_operacion?: string; metodo_pago?: string; motivo: string }
+  ) {
+    return this.api.post<Pago>(`/pagos/${id}/corregir-voucher`, payload);
+  }
   subirArchivo(formData: FormData) {
     return this.api.post<{ url: string }>('/uploads/comprobante', formData);
   }

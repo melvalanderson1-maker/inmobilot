@@ -6,7 +6,7 @@ import { FormsModule } from '@angular/forms';
 import { Pagina, PaginadorComponent } from '../../shared/paginador/paginador.component';
 
 import { ApiService } from '../../core/services/api.service';
-import { ContratoService } from '../../core/services/contrato.service';
+import { ContratoService, RegenerarCronogramaResultado } from '../../core/services/contrato.service';
 import { SocketService } from '../../core/services/socket.service';
 import { AuthService } from '../../core/services/auth.service';
 import { VentaService } from '../../core/services/venta.service';
@@ -62,6 +62,9 @@ type PagoHistorial = Pago & {
   facturado_por_nombre?: string | null;
   facturado_at?: string | null;
   corregido_por_nombre?: string | null;
+  voucher_corregido_por_nombre?: string | null;
+  voucher_corregido_at?: string | null;
+  voucher_corregido_motivo?: string | null;
   factura_tipo?: string | null;
   factura_numero?: string | null;
   factura_url?: string | null;
@@ -785,7 +788,7 @@ export class ContratosListComponent implements OnInit, OnDestroy {
   /** Momento exacto en hora de Lima: fecha ("30 nov 2026") y hora ("12:55 p. m."). El backend guarda UTC sin zona. */
   momentoPartes(
     p: PagoHistorial,
-    campo: 'created_at' | 'validado_at' | 'facturado_at'
+    campo: 'created_at' | 'validado_at' | 'facturado_at' | 'voucher_corregido_at'
   ): { fecha: string; hora: string } | null {
     const v = (p as unknown as Record<string, string | null | undefined>)[campo];
     if (!v) return null;
@@ -1346,6 +1349,101 @@ export class ContratosListComponent implements OnInit, OnDestroy {
       });
   }
 
+  // ---- Corregir voucher de un pago ya validado (solo Caja) ----
+  modalVoucherAbierto = signal(false);
+  guardandoVoucher = signal(false);
+  subiendoVoucher = signal(false);
+  errorVoucher = signal<string | null>(null);
+  pagoVoucher: Pago | null = null;
+  contratoVoucherId: number | null = null;
+  voucherForm = { voucher_url: '', numero_operacion: '', metodo_pago: '', motivo: '' };
+
+  puedeCorregirVoucher(p: Pago): boolean {
+    return p.estado === 'validado' && this.auth.puede('validar_pago');
+  }
+
+  abrirCorregirVoucher(idContrato: number, p: Pago): void {
+    this.contratoVoucherId = idContrato;
+    this.pagoVoucher = p;
+    this.voucherForm = {
+      voucher_url: '',
+      numero_operacion: p.numero_operacion ?? '',
+      metodo_pago: p.metodo_pago ?? '',
+      motivo: '',
+    };
+    this.errorVoucher.set(null);
+    this.modalVoucherAbierto.set(true);
+  }
+
+  cerrarCorregirVoucher(): void {
+    this.modalVoucherAbierto.set(false);
+    this.pagoVoucher = null;
+  }
+
+  async onArchivoVoucher(event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0] ?? null;
+    input.value = '';
+    if (!file) return;
+    if (!['image/jpeg', 'image/png', 'application/pdf'].includes(file.type)) {
+      this.errorVoucher.set('Solo se permiten archivos JPG, PNG o PDF');
+      return;
+    }
+    if (file.size > 8 * 1024 * 1024) {
+      this.errorVoucher.set('El archivo no debe superar los 8MB');
+      return;
+    }
+    this.errorVoucher.set(null);
+    this.subiendoVoucher.set(true);
+    const formData = new FormData();
+    formData.append('archivo', await comprimirImagen(file));
+    this.contratoService.subirComprobante(formData).subscribe({
+      next: (res) => {
+        this.voucherForm.voucher_url = res.url;
+        this.subiendoVoucher.set(false);
+      },
+      error: (err) => {
+        this.subiendoVoucher.set(false);
+        this.errorVoucher.set(err?.error?.detail ?? 'No se pudo subir el voucher');
+      },
+    });
+  }
+
+  guardarVoucher(): void {
+    const p = this.pagoVoucher;
+    const f = this.voucherForm;
+    if (!p) return;
+    const motivo = f.motivo.trim();
+    if (motivo.length < 5) {
+      this.errorVoucher.set('Escribe el motivo de la corrección (mínimo 5 letras)');
+      return;
+    }
+    const payload: { voucher_url?: string; numero_operacion?: string; metodo_pago?: string; motivo: string } = { motivo };
+    if (f.voucher_url) payload.voucher_url = f.voucher_url;
+    if (f.numero_operacion.trim() && f.numero_operacion.trim() !== (p.numero_operacion ?? '')) {
+      payload.numero_operacion = f.numero_operacion.trim();
+    }
+    if (f.metodo_pago && f.metodo_pago !== (p.metodo_pago ?? '')) payload.metodo_pago = f.metodo_pago;
+    if (!payload.voucher_url && !payload.numero_operacion && !payload.metodo_pago) {
+      this.errorVoucher.set('Sube el voucher correcto o cambia el N° de operación o el método');
+      return;
+    }
+    this.guardandoVoucher.set(true);
+    this.errorVoucher.set(null);
+    this.pagoService.corregirVoucher(p.id, payload).subscribe({
+      next: () => {
+        this.guardandoVoucher.set(false);
+        this.modalVoucherAbierto.set(false);
+        this.toastService.exito('Voucher corregido y registrado en auditoría');
+        if (this.contratoVoucherId) this.cargarCronograma(this.contratoVoucherId);
+      },
+      error: (err) => {
+        this.guardandoVoucher.set(false);
+        this.errorVoucher.set(err?.error?.detail ?? 'No se pudo corregir el voucher');
+      },
+    });
+  }
+
   private suscripcionSocket?: Subscription;
   private timerAmort: any;
   private timerCancel: any;
@@ -1669,6 +1767,109 @@ export class ContratosListComponent implements OnInit, OnDestroy {
       error: (err) => {
         this.guardandoPago.set(false);
         this.errorPago.set(err?.error?.detail ?? 'Error al subir el comprobante');
+      },
+    });
+  }
+
+  
+  // ---- Regenerar cronograma (cuando se registró mal el número de cuotas o el interés) ----
+  get puedeRegenerarCronograma(): boolean {
+    return this.auth.puede('aprobar_autorizacion');
+  }
+
+  modalRegenAbierto = signal(false);
+  regenProcesando = signal(false);
+  regenError = signal<string | null>(null);
+  regenResultado = signal<RegenerarCronogramaResultado | null>(null);
+  regenIdContrato: number | null = null;
+  regenNumeroCuotas = 1;
+  regenFrecuencia = 'mensual';
+  regenTieneInteres = false;
+  regenTem: number | null = null;
+  regenTea: number | null = null;
+  regenFechaAbono = '';
+  regenMotivo = '';
+  private regenClave = '';
+
+  private regenPayload(soloSimular: boolean) {
+    return {
+      motivo: (this.regenMotivo ?? '').trim(),
+      numero_cuotas: Number(this.regenNumeroCuotas),
+      frecuencia_cuota: this.regenFrecuencia,
+      tiene_interes: this.regenTieneInteres,
+      tem: this.regenTieneInteres ? this.regenTem : null,
+      tea: this.regenTieneInteres ? this.regenTea : null,
+      fecha_abono: this.regenFechaAbono || null,
+      solo_simular: soloSimular,
+    };
+  }
+
+  /** La vista previa en pantalla corresponde a lo que está escrito ahora */
+  get regenVigente(): boolean {
+    return !!this.regenResultado() && this.regenClave === JSON.stringify(this.regenPayload(true));
+  }
+
+  abrirRegenerar(ct: Contrato): void {
+    this.regenIdContrato = ct.id;
+    this.regenNumeroCuotas = ct.numero_cuotas || 1;
+    this.regenFrecuencia = ct.frecuencia_cuota === 'anual' ? 'anual' : 'mensual';
+    this.regenTieneInteres = !!ct.tiene_interes;
+    this.regenTem = (ct as any).tem != null ? Number((ct as any).tem) : null;
+    this.regenTea = ct.tea != null ? Number(ct.tea) : null;
+    this.regenFechaAbono = '';
+    this.regenMotivo = '';
+    this.regenResultado.set(null);
+    this.regenClave = '';
+    this.regenError.set(null);
+    this.modalRegenAbierto.set(true);
+  }
+
+  cerrarRegenerar(): void {
+    this.modalRegenAbierto.set(false);
+  }
+
+  simularRegen(): void {
+    if (!this.regenIdContrato) return;
+    this.regenError.set(null);
+    this.regenResultado.set(null);
+    if (!this.regenMotivo.trim()) {
+      this.regenError.set('Escribe el motivo de la regeneración');
+      return;
+    }
+    this.regenProcesando.set(true);
+    const clave = JSON.stringify(this.regenPayload(true));
+    this.contratoService.regenerarCronograma(this.regenIdContrato, this.regenPayload(true)).subscribe({
+      next: (r) => {
+        this.regenProcesando.set(false);
+        this.regenResultado.set(r);
+        this.regenClave = clave;
+      },
+      error: (err) => {
+        this.regenProcesando.set(false);
+        this.regenError.set(err?.error?.detail ?? 'No se pudo simular el cronograma');
+      },
+    });
+  }
+
+  guardarRegen(): void {
+    if (!this.regenIdContrato || !this.regenVigente) {
+      this.regenError.set('Simula el cronograma antes de guardar');
+      return;
+    }
+    if (!confirm('¿Regenerar el cronograma? Lo ya pagado se conserva como crédito y no se tocan pagos ni comprobantes.')) return;
+    const id = this.regenIdContrato;
+    this.regenProcesando.set(true);
+    this.contratoService.regenerarCronograma(id, this.regenPayload(false)).subscribe({
+      next: () => {
+        this.regenProcesando.set(false);
+        this.modalRegenAbierto.set(false);
+        this.toastService.exito('Cronograma regenerado');
+        this.cargarContratos(true);
+        this.cargarCronograma(id);
+      },
+      error: (err) => {
+        this.regenProcesando.set(false);
+        this.regenError.set(err?.error?.detail ?? 'No se pudo regenerar el cronograma');
       },
     });
   }

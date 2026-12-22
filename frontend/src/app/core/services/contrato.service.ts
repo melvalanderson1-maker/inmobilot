@@ -2,6 +2,12 @@ import { Injectable } from '@angular/core';
 import { ApiService } from './api.service';
 import { Contrato, ContratoCreate, CronogramaCuota, PagoCreate, Pago, CotizacionAmortizacion, CotizacionCancelacion } from '../models';
 
+export interface RegenerarCronogramaResultado {
+  guardado: boolean;
+  credito_aplicado: string;
+  cuotas: { numero_pago: number; fecha: string; monto_cuota: string; monto_pagado: string; estado: string }[];
+}
+
 @Injectable({ providedIn: 'root' })
 export class ContratoService {
   constructor(private api: ApiService) {}
@@ -14,6 +20,9 @@ export class ContratoService {
     return this.api.post<Contrato>('/contratos', payload);
   }
 
+  regenerarCronograma(idContrato: number, payload: unknown) {
+    return this.api.post<RegenerarCronogramaResultado>(`/contratos/${idContrato}/regenerar-cronograma`, payload);
+  }
   cronograma(idContrato: number) {
     return this.api.get<CronogramaCuota[]>(`/contratos/${idContrato}/cronograma`);
   }

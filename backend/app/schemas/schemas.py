@@ -640,6 +640,9 @@ class PagoHistorialOut(PagoOut):
     facturado_por_nombre: Optional[str] = None
     facturado_at: Optional[datetime] = None
     corregido_por_nombre: Optional[str] = None
+    voucher_corregido_por_nombre: Optional[str] = None
+    voucher_corregido_at: Optional[datetime] = None
+    voucher_corregido_motivo: Optional[str] = None
 
 
 class PagoRechazo(BaseModel):

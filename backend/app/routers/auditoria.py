@@ -61,6 +61,7 @@ ETIQUETAS_ACCION = {
     "crear": "Creó",
     "crear_historica": "Creó (carga histórica)",
     "registrar_pago": "Registró un pago",
+    "regenerar_cronograma": "Regeneró el cronograma",
     "validar_caja": "Caja validó el voucher",
     "rechazar_caja": "Caja rechazó",
     "rechazar_facturacion": "Facturación rechazó",

@@ -4,6 +4,8 @@ from decimal import Decimal, ROUND_HALF_UP
 from fastapi import APIRouter, Depends, HTTPException, status
 from typing import Optional
 
+from pydantic import BaseModel
+
 from sqlalchemy import String, case, cast, exists, func, literal, null, or_
 from sqlalchemy.orm import Session, aliased, joinedload, selectinload
 
@@ -553,6 +555,126 @@ def ver_cronograma(
         salida.append(fila)
     return salida
 
+
+
+class RegenerarCronogramaIn(BaseModel):
+    motivo: str
+    numero_cuotas: int
+    frecuencia_cuota: str = "mensual"
+    tiene_interes: bool = False
+    tem: Optional[Decimal] = None
+    tea: Optional[Decimal] = None
+    tcea: Optional[Decimal] = None
+    fecha_abono: Optional[date] = None
+    solo_simular: bool = True  # por seguridad, por defecto NO guarda
+
+
+@router.post("/{id_contrato}/regenerar-cronograma")
+async def regenerar_cronograma(
+    id_contrato: int,
+    payload: RegenerarCronogramaIn,
+    usuario: m.Usuario = Depends(require_permiso("aprobar_autorizacion")),
+    db: Session = Depends(get_db),
+):
+    """Rehace el cronograma conservando lo ya pagado como crédito a las primeras cuotas.
+    No toca pagos, comprobantes ni separación. Con solo_simular=true no guarda nada."""
+    contrato = _cargar_contrato_pago(db, id_contrato, usuario)
+    if contrato.estado != m.EstadoContratoEnum.vigente:
+        raise HTTPException(status_code=409, detail="Solo se puede regenerar el cronograma de un contrato vigente")
+    motivo = (payload.motivo or "").strip()
+    if not motivo:
+        raise HTTPException(status_code=422, detail="Indica el motivo de la regeneración")
+    if payload.numero_cuotas <= 0:
+        raise HTTPException(status_code=422, detail="El número de cuotas debe ser mayor a cero")
+    if payload.frecuencia_cuota not in ("mensual", "anual"):
+        raise HTTPException(status_code=422, detail="La frecuencia debe ser mensual o anual")
+    if payload.tiene_interes and not payload.tem:
+        raise HTTPException(status_code=422, detail="Con interés debes indicar la TEM")
+
+    pagos = db.query(m.Pago).filter(m.Pago.id_contrato == contrato.id).all()
+    if any(p.estado in ("pendiente_caja", "pendiente_facturacion")
+           and p.tipo in ("cuota", "cuotas", "amortizacion", "cancelacion") for p in pagos):
+        raise HTTPException(status_code=409, detail="Hay pagos en Caja o Facturación. Resuélvelos antes de regenerar")
+    if any(p.estado == "validado" and p.tipo in ("amortizacion", "cancelacion") for p in pagos):
+        raise HTTPException(status_code=409, detail="Hay abonos a capital aplicados; este cronograma no se puede regenerar automáticamente")
+
+    viejas = (
+        db.query(m.CronogramaPago)
+        .filter(m.CronogramaPago.id_contrato == contrato.id)
+        .order_by(m.CronogramaPago.numero_cuota)
+        .all()
+    )
+    credito = sum((q.monto_pagado or Decimal("0") for q in viejas), Decimal("0"))
+    fechas_pago = [p.fecha_pago for p in pagos if p.estado == "validado" and p.tipo in ("cuota", "cuotas") and p.fecha_pago]
+    fecha_ult_pago = max(fechas_pago) if fechas_pago else date.today()
+    antes = {
+        "numero_cuotas": contrato.numero_cuotas, "frecuencia": contrato.frecuencia_cuota,
+        "tiene_interes": contrato.tiene_interes, "tem": str(contrato.tem) if contrato.tem is not None else None,
+        "fecha_abono": str(contrato.fecha_abono) if contrato.fecha_abono else None,
+        "total_cuotas": len(viejas), "monto_pagado": str(credito),
+    }
+
+    contrato.numero_cuotas = payload.numero_cuotas
+    contrato.frecuencia_cuota = payload.frecuencia_cuota
+    contrato.tiene_interes = payload.tiene_interes
+    contrato.tem = payload.tem if payload.tiene_interes else None
+    contrato.tea = payload.tea if payload.tiene_interes else None
+    contrato.tcea = payload.tcea if payload.tiene_interes else None
+    if payload.fecha_abono:
+        contrato.fecha_abono = payload.fecha_abono
+
+    # Los pagos dejan de apuntar a cuotas viejas (el dinero y los comprobantes no se tocan)
+    for p in pagos:
+        if p.id_cuota:
+            p.id_cuota = None
+    db.flush()
+    for q in viejas:
+        db.delete(q)
+    db.flush()
+
+    nuevas = _generar_cronograma(contrato)
+    restante = credito
+    for q in nuevas:
+        q.id_contrato = contrato.id
+        if q.requiere_pago and restante > 0:
+            aplicar = min(restante, q.monto_cuota)
+            q.monto_pagado = aplicar
+            restante -= aplicar
+            if aplicar >= q.monto_cuota:
+                q.estado = m.EstadoCuotaEnum.pagada
+                q.fecha_pago_real = fecha_ult_pago
+            else:
+                q.estado = m.EstadoCuotaEnum.parcial
+        db.add(q)
+
+    if restante > 0:
+        db.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail=f"Lo ya pagado (S/ {credito:,.2f}) supera el nuevo cronograma. Ajusta las cuotas o el interés",
+        )
+
+    resumen = [
+        {
+            "numero_pago": i, "fecha": str(q.fecha_pago_programada), "monto_cuota": str(q.monto_cuota),
+            "monto_pagado": str(q.monto_pagado or 0), "estado": q.estado.value if q.estado else "pendiente",
+        }
+        for i, q in enumerate((x for x in nuevas if x.requiere_pago), start=1)
+    ]
+
+    if payload.solo_simular:
+        db.rollback()
+        return {"guardado": False, "credito_aplicado": str(credito), "cuotas": resumen}
+
+    aud.registrar(
+        db, usuario, "contrato", contrato.id, "regenerar_cronograma",
+        {"motivo": motivo, "antes": antes, "credito_aplicado": str(credito),
+         "despues": {"numero_cuotas": payload.numero_cuotas, "frecuencia": payload.frecuencia_cuota,
+                     "tiene_interes": payload.tiene_interes, "tem": str(payload.tem) if payload.tem else None}},
+    )
+    db.commit()
+    await notificar_pago_registrado(contrato.id, contrato.id_proyecto, contrato.id_empresa)
+    return {"guardado": True, "credito_aplicado": str(credito), "cuotas": resumen}
 
 
 @router.get("/{id_contrato}/pagos", response_model=list[s.PagoOut])

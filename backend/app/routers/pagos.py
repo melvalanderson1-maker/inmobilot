@@ -226,6 +226,35 @@ def _ultima_correccion(db: Session, entidad: str, ids, acciones: tuple, campos: 
     filas = q.order_by(m.Auditoria.created_at.asc(), m.Auditoria.id.asc()).all()
     return {i: n for i, n in filas}  # en orden ascendente, queda el último
 
+
+def _ultimo_cambio_voucher(db: Session, ids) -> dict:
+    """id del pago -> (nombre, fecha, motivo) del último cambio de voucher (Caja o edición antes de validar)."""
+    ids = {i for i in ids if i}
+    if not ids:
+        return {}
+    filas = (
+        db.query(m.Auditoria, m.Usuario.nombre)
+        .join(m.Usuario, m.Usuario.id == m.Auditoria.id_usuario)
+        .filter(
+            m.Auditoria.entidad == "pago",
+            m.Auditoria.id_entidad.in_(ids),
+            or_(
+                m.Auditoria.accion == "corregir_voucher",
+                and_(
+                    m.Auditoria.accion.in_(("editar", "corregir_rechazo")),
+                    m.Auditoria.cambios.has_key("comprobante_url"),
+                ),
+            ),
+        )
+        .order_by(m.Auditoria.created_at.asc(), m.Auditoria.id.asc())
+        .all()
+    )
+    salida = {}
+    for a, nombre in filas:  # ascendente: queda el último
+        motivo = (a.cambios or {}).get("motivo") if a.accion == "corregir_voucher" else None
+        salida[a.id_entidad] = (nombre, a.created_at, motivo)
+    return salida
+
 def _filas_separaciones(db: Session, usuario: m.Usuario, id_proyecto: int, estado: Optional[str], ids: Optional[list[int]] = None) -> list[s.PagoColaOut]:
     """Las separaciones también pasan por Caja y Facturación: se muestran en la misma cola."""
     mapa = {
@@ -1108,6 +1137,53 @@ async def corregir_comprobante_pago(
     return pago
 
 
+@router.post("/{id_pago}/corregir-voucher", response_model=s.PagoOut)
+async def corregir_voucher_pago(
+    id_pago: int,
+    payload: s.CorreccionVoucherDevolucionIn,
+    usuario: m.Usuario = Depends(require_permiso("validar_pago")),
+    db: Session = Depends(get_db),
+):
+    """Caja corrige el voucher de un pago ya validado. No toca monto, cuotas, estado ni la boleta."""
+    pago = _cargar_pago(db, id_pago, usuario)
+    if pago.estado != "validado":
+        raise _conflicto("Aquí solo se corrige el voucher de un pago ya validado. Si sigue en Caja o Facturación, edítalo o revierte la validación")
+    nuevo: dict = {}
+    if payload.metodo_pago is not None and payload.metodo_pago.strip():
+        nuevo["metodo_pago"] = payload.metodo_pago.strip()
+    if payload.numero_operacion is not None:
+        if not payload.numero_operacion.strip():
+            raise HTTPException(status_code=422, detail="El N° de operación no puede quedar vacío")
+        nuevo["numero_operacion"] = payload.numero_operacion.strip()
+    if payload.voucher_url:
+        nuevo["comprobante_url"] = payload.voucher_url
+    cambios = aud.diferencias({k: getattr(pago, k) for k in nuevo}, nuevo)
+    if not cambios:
+        raise HTTPException(status_code=422, detail="No hay cambios que guardar")
+
+    contrato = pago.contrato
+    motivo = payload.motivo.strip()
+    aud.registrar(db, usuario, "pago", pago.id, "corregir_voucher",
+                  {"id_contrato": contrato.id, "motivo": motivo, **cambios})
+    for k, v in nuevo.items():
+        setattr(pago, k, v)
+
+    notifs = _avisar_correccion(
+        db, usuario, contrato.id_empresa, contrato.id_proyecto,
+        ["facturacion", "cobranza", "admin"], [pago.registrador, contrato.registrador],
+        "pago_voucher_corregido",
+        f"Voucher corregido: {_concepto(pago)}",
+        f"{usuario.nombre} corrigió el voucher del contrato {contrato.numero_contrato} "
+        f"({_concepto(pago)}, S/ {pago.monto:,.2f}). Motivo: {motivo}.",
+        {"id_pago": pago.id, "id_contrato": contrato.id, "id_proyecto": contrato.id_proyecto, "estado": pago.estado},
+    )
+    db.commit()
+    await _emitir(pago, contrato, notifs)
+    return pago
+
+
+
+
 @router.post("/corregir-separacion/{id_separacion}/comprobante")
 async def corregir_comprobante_separacion(
     id_separacion: int,
@@ -1341,6 +1417,7 @@ def historial_pagos_contrato(
     )
     facturadores = _nombres_usuarios(db, [p.facturado_por for p in pagos])
     correctores = _ultima_correccion(db, "pago", [p.id for p in pagos], ("corregir_comprobante",))
+    vouchers = _ultimo_cambio_voucher(db, [p.id for p in pagos])
 
     salida = []
     for p in pagos:
@@ -1351,5 +1428,8 @@ def historial_pagos_contrato(
         d.facturado_por_nombre = facturadores.get(p.facturado_por)
         d.facturado_at = p.fecha_facturacion
         d.corregido_por_nombre = correctores.get(p.id)
+        cv = vouchers.get(p.id)
+        if cv:
+            d.voucher_corregido_por_nombre, d.voucher_corregido_at, d.voucher_corregido_motivo = cv
         salida.append(d)
     return salida

@@ -1266,3 +1266,35 @@ async def revertir_ejecucion_devolucion(
     await _emitir(db, sep, usuario, notifs)
     return _detalle(db, sep.id, usuario)
 
+
+
+@router.post("/{id_separacion}/corregir-voucher")
+async def corregir_voucher_separacion(
+    id_separacion: int,
+    payload: s.CorreccionVoucherDevolucionIn,
+    usuario: m.Usuario = Depends(require_permiso("validar_voucher")),
+    db: Session = Depends(get_db),
+):
+    """Caja corrige el voucher de una separación ya validada. No toca importe, estado ni lote."""
+    sep = svc.cargar_separacion(db, id_separacion, usuario)
+    if sep.estado in (E.rechazada, E.anulada):
+        raise _conflicto("Una separación rechazada se corrige con 'reenviar'; una anulada ya no se modifica")
+    nuevo: dict = {}
+    if payload.metodo_pago is not None and payload.metodo_pago.strip():
+        nuevo["medio_pago"] = payload.metodo_pago.strip()
+    if payload.numero_operacion is not None:
+        if not payload.numero_operacion.strip():
+            raise HTTPException(status_code=422, detail="El N° de operación no puede quedar vacío")
+        nuevo["voucher_numero"] = payload.numero_operacion.strip()
+    if payload.voucher_url:
+        nuevo["voucher_url"] = payload.voucher_url
+    cambios = aud.diferencias({k: getattr(sep, k) for k in nuevo}, nuevo)
+    if not cambios:
+        raise HTTPException(status_code=422, detail="No hay cambios que guardar")
+    motivo = payload.motivo.strip()
+    aud.registrar(db, usuario, "separacion", sep.id, "corregir_voucher",
+                  {"id_lote": sep.id_lote, "motivo": motivo, **cambios})
+    for k, v in nuevo.items():
+        setattr(sep, k, v)
+    db.commit()
+    return {"ok": True}

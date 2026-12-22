@@ -32,6 +32,24 @@ export class SeparacionService {
     return this.api.patch<Separacion>(`/separaciones/${id}`, payload);
   }
 
+
+  
+  corregirVoucher(
+    id: number,
+    payload: { voucher_url?: string; voucher_numero?: string; medio_pago?: string; motivo: string }
+  ) {
+    return this.api.post<{ ok: boolean }>(`/separaciones/${id}/corregir-voucher`, {
+      voucher_url: payload.voucher_url,
+      numero_operacion: payload.voucher_numero,
+      metodo_pago: payload.medio_pago,
+      motivo: payload.motivo,
+    });
+  }
+
+  voucherModificado(id: number) {
+    return this.api.get<{ por: string; fecha: string; motivo: string | null } | null>(`/separaciones/${id}/voucher-modificado`);
+  }
+
   validar(id: number) {
     return this.api.post<Separacion>(`/separaciones/${id}/validar`, {});
   }

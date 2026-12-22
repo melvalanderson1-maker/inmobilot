@@ -5,7 +5,21 @@ import { Contrato, ContratoCreate, CronogramaCuota, PagoCreate, Pago, Cotizacion
 export interface RegenerarCronogramaResultado {
   guardado: boolean;
   credito_aplicado: string;
-  cuotas: { numero_pago: number; fecha: string; monto_cuota: string; monto_pagado: string; estado: string }[];
+  frecuencia_cuota: string;
+  plazo_meses: number;
+  numero_cuotas: number;
+  tea: string;
+  interes_total: string;
+  monto_financiar: string;
+  cuotas: {
+    numero_pago: number;
+    fecha: string;
+    monto_cuota: string;
+    amortizacion: string;
+    interes: string;
+    monto_pagado: string;
+    estado: string;
+  }[];
 }
 
 @Injectable({ providedIn: 'root' })
@@ -23,6 +37,7 @@ export class ContratoService {
   regenerarCronograma(idContrato: number, payload: unknown) {
     return this.api.post<RegenerarCronogramaResultado>(`/contratos/${idContrato}/regenerar-cronograma`, payload);
   }
+
   cronograma(idContrato: number) {
     return this.api.get<CronogramaCuota[]>(`/contratos/${idContrato}/cronograma`);
   }

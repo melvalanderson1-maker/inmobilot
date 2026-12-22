@@ -49,6 +49,15 @@ export class PagoService {
     return this.api.patch<Pago>(`/pagos/${id}`, payload);
   }
 
+
+  
+  rehacer(
+    id: number,
+    payload: { motivo: string; monto?: number; fecha_pago?: string; metodo_pago?: string; numero_operacion?: string; voucher_url?: string }
+  ) {
+    return this.api.post<Pago>(`/pagos/${id}/rehacer`, payload);
+  }
+
   corregirVoucher(
     id: number,
     payload: { voucher_url?: string; numero_operacion?: string; metodo_pago?: string; motivo: string }

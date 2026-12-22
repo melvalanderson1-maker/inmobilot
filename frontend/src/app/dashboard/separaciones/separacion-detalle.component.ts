@@ -149,13 +149,17 @@ export class SeparacionDetalleComponent implements OnInit, OnDestroy {
   ngOnInit(): void {
     this.idSeparacion = Number(this.route.snapshot.paramMap.get('id'));
     this.cargar();
+    this.cargarVoucherMod();
 
     this.socket.conectar();
     this.sub = this.socket.onEvento.subscribe((evento) => {
       if (evento.evento === 'socket:conectado') this.cargar(true);
       if (evento.evento === 'separacion:actualizada') {
         const data = evento.data as { id?: number };
-        if (Number(data?.id) === this.idSeparacion) this.cargar(true);
+        if (Number(data?.id) === this.idSeparacion) {
+          this.cargar(true);
+          this.cargarVoucherMod();
+        }
       }
       // Respaldo: la notificación privada llega aunque no estés en la sala del proyecto
       if (evento.evento === 'notificacion:nueva') {
@@ -569,6 +573,109 @@ export class SeparacionDetalleComponent implements OnInit, OnDestroy {
       },
     });
     input.value = '';
+  }
+
+
+    // ---- Corregir voucher de la separación (Caja) ----
+  voucherMod = signal<{ por: string; fecha: string; motivo: string | null } | null>(null);
+  modalVoucherAbierto = signal(false);
+  guardandoVoucher = signal(false);
+  subiendoVoucher = signal(false);
+  voucherForm = { voucher_url: '', voucher_numero: '', medio_pago: '', motivo: '' };
+
+  cargarVoucherMod(): void {
+    this.separacionService.voucherModificado(this.idSeparacion).subscribe({
+      next: (r) => this.voucherMod.set(r),
+      error: () => this.voucherMod.set(null),
+    });
+  }
+
+  /** Fecha y hora en Lima; el backend guarda UTC sin zona */
+  fechaLima(v: string): string {
+    const dt = new Date(/([zZ]|[+-]\d{2}:?\d{2})$/.test(v) ? v : v + 'Z');
+    if (isNaN(dt.getTime())) return '';
+    return new Intl.DateTimeFormat('es-PE', {
+      timeZone: 'America/Lima', day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit',
+    }).format(dt);
+  }
+
+  puedeCorregirVoucher(): boolean {
+    const sep = this.separacion();
+    return !!sep && sep.estado !== 'rechazada' && this.auth.puede('validar_voucher');
+  }
+
+  /** En separaciones ya validadas el voucher se cambia solo con motivo y auditoría */
+  ocultarReemplazoVoucher(): boolean {
+    const sep = this.separacion();
+    return this.tabActiva() === 'voucher' && !!sep && !['pendiente_caja', 'rechazada'].includes(sep.estado);
+  }
+
+  abrirCorregirVoucher(): void {
+    const sep = this.separacion();
+    if (!sep) return;
+    this.voucherForm = { voucher_url: '', voucher_numero: sep.voucher_numero ?? '', medio_pago: sep.medio_pago ?? '', motivo: '' };
+    this.modalVoucherAbierto.set(true);
+  }
+
+  async onArchivoVoucher(event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    const archivo = input.files?.[0];
+    input.value = '';
+    if (!archivo) return;
+    if (!['image/jpeg', 'image/png', 'application/pdf'].includes(archivo.type)) {
+      this.toastService.error('Formato no permitido (usa JPG, PNG o PDF)');
+      return;
+    }
+    if (archivo.size > 8 * 1024 * 1024) {
+      this.toastService.error('El archivo debe pesar menos de 8MB');
+      return;
+    }
+    const formData = new FormData();
+    formData.append('archivo', archivo);
+    this.subiendoVoucher.set(true);
+    this.separacionService.subirArchivo(formData).subscribe({
+      next: (res) => {
+        this.voucherForm.voucher_url = res.url;
+        this.subiendoVoucher.set(false);
+      },
+      error: (err) => {
+        this.subiendoVoucher.set(false);
+        this.toastService.error(err?.error?.detail ?? 'No se pudo subir el archivo');
+      },
+    });
+  }
+
+  guardarCorreccionVoucher(): void {
+    const sep = this.separacion();
+    const f = this.voucherForm;
+    if (!sep) return;
+    const motivo = f.motivo.trim();
+    if (motivo.length < 5) {
+      this.toastService.error('Escribe el motivo de la corrección (mínimo 5 letras)');
+      return;
+    }
+    const payload: { voucher_url?: string; voucher_numero?: string; medio_pago?: string; motivo: string } = { motivo };
+    if (f.voucher_url) payload.voucher_url = f.voucher_url;
+    if (f.voucher_numero.trim() && f.voucher_numero.trim() !== (sep.voucher_numero ?? '')) payload.voucher_numero = f.voucher_numero.trim();
+    if (f.medio_pago.trim() && f.medio_pago.trim() !== (sep.medio_pago ?? '')) payload.medio_pago = f.medio_pago.trim();
+    if (Object.keys(payload).length === 1) {
+      this.toastService.error('Sube el voucher correcto o cambia el N° de operación o el medio de pago');
+      return;
+    }
+    this.guardandoVoucher.set(true);
+    this.separacionService.corregirVoucher(this.idSeparacion, payload).subscribe({
+      next: () => {
+        this.guardandoVoucher.set(false);
+        this.modalVoucherAbierto.set(false);
+        this.toastService.exito('Voucher corregido y registrado en auditoría');
+        this.cargar(true);
+        this.cargarVoucherMod();
+      },
+      error: (err) => {
+        this.guardandoVoucher.set(false);
+        this.toastService.error(err?.error?.detail ?? 'No se pudo corregir el voucher');
+      },
+    });
   }
 
 

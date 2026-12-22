@@ -344,6 +344,7 @@ export class ContratosListComponent implements OnInit, OnDestroy {
     clearTimeout(this.timerFiltros);
     this.reqContratos?.unsubscribe();
     clearTimeout(this.timerCancel);
+    clearTimeout(this.timerRegen);
     this.socket.desconectar();
   }
 
@@ -1349,6 +1350,109 @@ export class ContratosListComponent implements OnInit, OnDestroy {
       });
   }
 
+  // ---- Rehacer un pago validado con monto o fecha equivocados (gerencia / admin) ----
+  modalRehacerAbierto = signal(false);
+  guardandoRehacer = signal(false);
+  subiendoRehacer = signal(false);
+  errorRehacer = signal<string | null>(null);
+  pagoRehacer: Pago | null = null;
+  contratoRehacerId: number | null = null;
+  rehacerForm = { monto: null as number | null, fecha_pago: '', metodo_pago: '', numero_operacion: '', voucher_url: '', motivo: '' };
+
+  puedeRehacerPago(p: Pago): boolean {
+    return p.estado === 'validado' && !['amortizacion', 'cancelacion'].includes(p.tipo ?? '') && this.auth.puede('aprobar_autorizacion');
+  }
+
+  abrirRehacerPago(idContrato: number, p: Pago): void {
+    this.contratoRehacerId = idContrato;
+    this.pagoRehacer = p;
+    this.rehacerForm = {
+      monto: Number(p.monto),
+      fecha_pago: String(p.fecha_pago).slice(0, 10),
+      metodo_pago: p.metodo_pago ?? '',
+      numero_operacion: p.numero_operacion ?? '',
+      voucher_url: '',
+      motivo: '',
+    };
+    this.errorRehacer.set(null);
+    this.modalRehacerAbierto.set(true);
+  }
+
+  cerrarRehacerPago(): void {
+    this.modalRehacerAbierto.set(false);
+    this.pagoRehacer = null;
+  }
+
+  async onArchivoRehacer(event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0] ?? null;
+    input.value = '';
+    if (!file) return;
+    if (!['image/jpeg', 'image/png', 'application/pdf'].includes(file.type)) {
+      this.errorRehacer.set('Solo se permiten archivos JPG, PNG o PDF');
+      return;
+    }
+    if (file.size > 8 * 1024 * 1024) {
+      this.errorRehacer.set('El archivo no debe superar los 8MB');
+      return;
+    }
+    this.errorRehacer.set(null);
+    this.subiendoRehacer.set(true);
+    const formData = new FormData();
+    formData.append('archivo', await comprimirImagen(file));
+    this.contratoService.subirComprobante(formData).subscribe({
+      next: (res) => {
+        this.rehacerForm.voucher_url = res.url;
+        this.subiendoRehacer.set(false);
+      },
+      error: (err) => {
+        this.subiendoRehacer.set(false);
+        this.errorRehacer.set(err?.error?.detail ?? 'No se pudo subir el voucher');
+      },
+    });
+  }
+
+  guardarRehacerPago(): void {
+    const p = this.pagoRehacer;
+    const f = this.rehacerForm;
+    if (!p) return;
+    const motivo = f.motivo.trim();
+    if (motivo.length < 5) {
+      this.errorRehacer.set('Escribe el motivo (mínimo 5 letras)');
+      return;
+    }
+    if (!f.monto || f.monto <= 0) {
+      this.errorRehacer.set('Indica un monto válido');
+      return;
+    }
+    const payload: { motivo: string; monto?: number; fecha_pago?: string; metodo_pago?: string; numero_operacion?: string; voucher_url?: string } = { motivo };
+    if (f.monto !== Number(p.monto)) payload.monto = f.monto;
+    if (f.fecha_pago && f.fecha_pago !== String(p.fecha_pago).slice(0, 10)) payload.fecha_pago = f.fecha_pago;
+    if (f.metodo_pago && f.metodo_pago !== (p.metodo_pago ?? '')) payload.metodo_pago = f.metodo_pago;
+    if (f.numero_operacion.trim() && f.numero_operacion.trim() !== (p.numero_operacion ?? '')) payload.numero_operacion = f.numero_operacion.trim();
+    if (f.voucher_url) payload.voucher_url = f.voucher_url;
+    if (Object.keys(payload).length === 1) {
+      this.errorRehacer.set('Cambia el monto, la fecha, el voucher o el N° de operación');
+      return;
+    }
+    if (!confirm('Se anulará este pago y se creará uno nuevo que volverá a Caja y Facturación. El comprobante anterior requerirá nota de crédito. ¿Continuar?')) return;
+    this.guardandoRehacer.set(true);
+    this.errorRehacer.set(null);
+    this.pagoService.rehacer(p.id, payload).subscribe({
+      next: () => {
+        this.guardandoRehacer.set(false);
+        this.modalRehacerAbierto.set(false);
+        this.toastService.exito('Pago rehecho: pasó a Caja y Facturación');
+        this.cargarContratos(true);
+        if (this.contratoRehacerId) this.cargarCronograma(this.contratoRehacerId);
+      },
+      error: (err) => {
+        this.guardandoRehacer.set(false);
+        this.errorRehacer.set(err?.error?.detail ?? 'No se pudo rehacer el pago');
+      },
+    });
+  }
+
   // ---- Corregir voucher de un pago ya validado (solo Caja) ----
   modalVoucherAbierto = signal(false);
   guardandoVoucher = signal(false);
@@ -1447,6 +1551,206 @@ export class ContratosListComponent implements OnInit, OnDestroy {
   private suscripcionSocket?: Subscription;
   private timerAmort: any;
   private timerCancel: any;
+
+  // ---- Regenerar cronograma (todas las frecuencias + simulación automática) ----
+  private timerRegen: any;
+  modalRegenAbierto = signal(false);
+  regenContrato: Contrato | null = null;
+  regenFrecuencia = 'mensual';
+  regenPlazo: number | null = null;
+  regenTea: number | null = null;
+  regenFechaBase = '';
+  regenMotivo = '';
+  regenCuotas: { fecha: string; monto: number | null }[] = [];
+  regenGenN: number | null = null;
+  regenGenCada: number | null = 1;
+  regenGenFinMes = false;
+  regenSimulando = signal(false);
+  regenGuardando = signal(false);
+  regenError = signal<string | null>(null);
+  regenResultado = signal<RegenerarCronogramaResultado | null>(null);
+  private regenClaveOk = '';
+  readonly regenFrecuencias = [
+    { v: 'mensual', t: 'Mensual' },
+    { v: 'bimestral', t: 'Bimestral' },
+    { v: 'trimestral', t: 'Trimestral' },
+    { v: 'semestral', t: 'Semestral' },
+    { v: 'anual', t: 'Anual (con detalle mensual)' },
+    { v: 'unico', t: 'Pago único al vencimiento' },
+    { v: 'personalizado', t: 'Cronograma personalizado' },
+  ];
+  private readonly mesesPorFrecuencia: Record<string, number> = {
+    mensual: 1, bimestral: 2, trimestral: 3, semestral: 6, anual: 12,
+  };
+
+  get puedeRegenerarCronograma(): boolean {
+    return this.auth.puede('aprobar_autorizacion');
+  }
+
+  get regenMostrarTea(): boolean {
+    return this.regenFrecuencia === 'personalizado' || (this.regenPlazo ?? 0) > 24;
+  }
+
+  private regenBase(): Record<string, unknown> {
+    const pers = this.regenFrecuencia === 'personalizado';
+    return {
+      frecuencia_cuota: this.regenFrecuencia,
+      plazo_meses: pers ? null : this.regenPlazo,
+      tea: this.regenMostrarTea && this.regenTea != null ? this.regenTea : null,
+      fecha_base: this.regenFechaBase || null,
+      cuotas_personalizadas: pers
+        ? this.regenCuotas.map((c) => ({ fecha: c.fecha, monto: c.monto && c.monto > 0 ? c.monto : null }))
+        : null,
+    };
+  }
+
+  private regenClaveActual(): string {
+    return JSON.stringify(this.regenBase());
+  }
+
+  private regenListo(): boolean {
+    if (this.regenFrecuencia === 'personalizado') {
+      return this.regenCuotas.length > 0 && this.regenCuotas.every((c) => !!c.fecha);
+    }
+    return (this.regenPlazo ?? 0) > 0;
+  }
+
+  get regenVigente(): boolean {
+    return !!this.regenResultado() && this.regenClaveOk === this.regenClaveActual();
+  }
+
+  abrirRegenerar(ct: Contrato): void {
+    this.regenContrato = ct;
+    const filas = (this.cronogramaPorContrato()[ct.id] ?? []).filter((c) => c.requiere_pago);
+    this.regenFrecuencia = ct.frecuencia_cuota === 'custom' ? 'personalizado' : ct.frecuencia_cuota || 'mensual';
+    const meses = this.mesesPorFrecuencia[this.regenFrecuencia];
+    this.regenPlazo = meses ? Math.max(ct.numero_cuotas || 1, 1) * meses : this.regenFrecuencia === 'unico' ? 12 : null;
+    this.regenTea = ct.tea != null && ct.tea !== '' ? Number(ct.tea) : null;
+    this.regenFechaBase = '';
+    this.regenMotivo = '';
+    this.regenCuotas =
+      this.regenFrecuencia === 'personalizado'
+        ? filas.map((c) => ({ fecha: String(c.fecha_pago_programada).slice(0, 10), monto: null }))
+        : [];
+    this.regenGenN = null;
+    this.regenGenCada = 1;
+    this.regenGenFinMes = false;
+    this.regenError.set(null);
+    this.regenResultado.set(null);
+    this.regenClaveOk = '';
+    this.modalRegenAbierto.set(true);
+    this.programarRegen();
+  }
+
+  cerrarRegenerar(): void {
+    clearTimeout(this.timerRegen);
+    this.modalRegenAbierto.set(false);
+    this.regenContrato = null;
+    this.regenResultado.set(null);
+    this.regenSimulando.set(false);
+  }
+
+  /** Se llama en cada cambio de campo: simula sola, sin botón. */
+  programarRegen(): void {
+    clearTimeout(this.timerRegen);
+    this.regenError.set(null);
+    this.regenResultado.set(null);
+    if (!this.regenListo()) {
+      this.regenSimulando.set(false);
+      return;
+    }
+    this.regenSimulando.set(true);
+    this.timerRegen = setTimeout(() => this.simularRegen(), 500);
+  }
+
+  simularRegen(): void {
+    const ct = this.regenContrato;
+    if (!ct) return;
+    const clave = this.regenClaveActual();
+    this.contratoService
+      .regenerarCronograma(ct.id, { ...this.regenBase(), motivo: null, solo_simular: true })
+      .subscribe({
+        next: (r) => {
+          if (clave !== this.regenClaveActual()) return; // llegó tarde
+          this.regenResultado.set(r);
+          this.regenClaveOk = clave;
+          this.regenSimulando.set(false);
+        },
+        error: (err) => {
+          if (clave !== this.regenClaveActual()) return;
+          this.regenSimulando.set(false);
+          const d = err?.error?.detail;
+          this.regenError.set(typeof d === 'string' ? d : 'No se pudo simular el cronograma');
+        },
+      });
+  }
+
+  onRegenFrecuencia(): void {
+    if (this.regenFrecuencia === 'personalizado' && this.regenCuotas.length === 0) {
+      this.regenCuotas = [{ fecha: '', monto: null }];
+    }
+    if (this.regenFrecuencia !== 'personalizado' && !this.regenPlazo) {
+      this.regenPlazo = this.mesesPorFrecuencia[this.regenFrecuencia] || 12;
+    }
+    this.programarRegen();
+  }
+
+  agregarCuotaRegen(): void {
+    if (this.regenCuotas.length >= 60) return;
+    this.regenCuotas = [...this.regenCuotas, { fecha: '', monto: null }];
+    this.programarRegen();
+  }
+
+  quitarCuotaRegen(i: number): void {
+    this.regenCuotas = this.regenCuotas.filter((_, k) => k !== i);
+    this.programarRegen();
+  }
+
+  private sumarMesesIso(iso: string, n: number, finMes: boolean): string {
+    const [y, mo, d] = iso.split('-').map(Number);
+    const f = finMes
+      ? new Date(y, mo - 1 + n + 1, 0)
+      : new Date(y, mo - 1 + n, Math.min(d, new Date(y, mo + n, 0).getDate()));
+    return `${f.getFullYear()}-${String(f.getMonth() + 1).padStart(2, '0')}-${String(f.getDate()).padStart(2, '0')}`;
+  }
+
+  generarCuotasRegen(): void {
+    const n = Math.min(this.regenGenN ?? 0, 60);
+    const cada = this.regenGenCada ?? 1;
+    if (n <= 0 || cada <= 0) return;
+    const t = new Date();
+    const hoy = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
+    const base = this.regenFechaBase || hoy;
+    this.regenCuotas = Array.from({ length: n }, (_, i) => ({
+      fecha: this.sumarMesesIso(base, cada * (i + 1), this.regenGenFinMes),
+      monto: null,
+    }));
+    this.programarRegen();
+  }
+
+  guardarRegen(): void {
+    const ct = this.regenContrato;
+    if (!ct || !this.regenVigente || this.regenMotivo.trim().length < 5) return;
+    if (!confirm('Se reemplazará el cronograma de este contrato. Lo ya pagado se conserva como crédito. ¿Continuar?')) return;
+    this.regenGuardando.set(true);
+    this.regenError.set(null);
+    this.contratoService
+      .regenerarCronograma(ct.id, { ...this.regenBase(), motivo: this.regenMotivo.trim(), solo_simular: false })
+      .subscribe({
+        next: () => {
+          this.regenGuardando.set(false);
+          this.toastService.exito('Cronograma regenerado');
+          this.cerrarRegenerar();
+          this.cargarContratos(true);
+          this.cargarCronograma(ct.id);
+        },
+        error: (err) => {
+          this.regenGuardando.set(false);
+          const d = err?.error?.detail;
+          this.regenError.set(typeof d === 'string' ? d : 'No se pudo regenerar el cronograma');
+        },
+      });
+  }
 
   // ---- Amortizar capital (solo contratos con interés) ----
   modalAmortAbierto = signal(false);
@@ -1772,105 +2076,5 @@ export class ContratosListComponent implements OnInit, OnDestroy {
   }
 
   
-  // ---- Regenerar cronograma (cuando se registró mal el número de cuotas o el interés) ----
-  get puedeRegenerarCronograma(): boolean {
-    return this.auth.puede('aprobar_autorizacion');
-  }
 
-  modalRegenAbierto = signal(false);
-  regenProcesando = signal(false);
-  regenError = signal<string | null>(null);
-  regenResultado = signal<RegenerarCronogramaResultado | null>(null);
-  regenIdContrato: number | null = null;
-  regenNumeroCuotas = 1;
-  regenFrecuencia = 'mensual';
-  regenTieneInteres = false;
-  regenTem: number | null = null;
-  regenTea: number | null = null;
-  regenFechaAbono = '';
-  regenMotivo = '';
-  private regenClave = '';
-
-  private regenPayload(soloSimular: boolean) {
-    return {
-      motivo: (this.regenMotivo ?? '').trim(),
-      numero_cuotas: Number(this.regenNumeroCuotas),
-      frecuencia_cuota: this.regenFrecuencia,
-      tiene_interes: this.regenTieneInteres,
-      tem: this.regenTieneInteres ? this.regenTem : null,
-      tea: this.regenTieneInteres ? this.regenTea : null,
-      fecha_abono: this.regenFechaAbono || null,
-      solo_simular: soloSimular,
-    };
-  }
-
-  /** La vista previa en pantalla corresponde a lo que está escrito ahora */
-  get regenVigente(): boolean {
-    return !!this.regenResultado() && this.regenClave === JSON.stringify(this.regenPayload(true));
-  }
-
-  abrirRegenerar(ct: Contrato): void {
-    this.regenIdContrato = ct.id;
-    this.regenNumeroCuotas = ct.numero_cuotas || 1;
-    this.regenFrecuencia = ct.frecuencia_cuota === 'anual' ? 'anual' : 'mensual';
-    this.regenTieneInteres = !!ct.tiene_interes;
-    this.regenTem = (ct as any).tem != null ? Number((ct as any).tem) : null;
-    this.regenTea = ct.tea != null ? Number(ct.tea) : null;
-    this.regenFechaAbono = '';
-    this.regenMotivo = '';
-    this.regenResultado.set(null);
-    this.regenClave = '';
-    this.regenError.set(null);
-    this.modalRegenAbierto.set(true);
-  }
-
-  cerrarRegenerar(): void {
-    this.modalRegenAbierto.set(false);
-  }
-
-  simularRegen(): void {
-    if (!this.regenIdContrato) return;
-    this.regenError.set(null);
-    this.regenResultado.set(null);
-    if (!this.regenMotivo.trim()) {
-      this.regenError.set('Escribe el motivo de la regeneración');
-      return;
-    }
-    this.regenProcesando.set(true);
-    const clave = JSON.stringify(this.regenPayload(true));
-    this.contratoService.regenerarCronograma(this.regenIdContrato, this.regenPayload(true)).subscribe({
-      next: (r) => {
-        this.regenProcesando.set(false);
-        this.regenResultado.set(r);
-        this.regenClave = clave;
-      },
-      error: (err) => {
-        this.regenProcesando.set(false);
-        this.regenError.set(err?.error?.detail ?? 'No se pudo simular el cronograma');
-      },
-    });
-  }
-
-  guardarRegen(): void {
-    if (!this.regenIdContrato || !this.regenVigente) {
-      this.regenError.set('Simula el cronograma antes de guardar');
-      return;
-    }
-    if (!confirm('¿Regenerar el cronograma? Lo ya pagado se conserva como crédito y no se tocan pagos ni comprobantes.')) return;
-    const id = this.regenIdContrato;
-    this.regenProcesando.set(true);
-    this.contratoService.regenerarCronograma(id, this.regenPayload(false)).subscribe({
-      next: () => {
-        this.regenProcesando.set(false);
-        this.modalRegenAbierto.set(false);
-        this.toastService.exito('Cronograma regenerado');
-        this.cargarContratos(true);
-        this.cargarCronograma(id);
-      },
-      error: (err) => {
-        this.regenProcesando.set(false);
-        this.regenError.set(err?.error?.detail ?? 'No se pudo regenerar el cronograma');
-      },
-    });
-  }
 }

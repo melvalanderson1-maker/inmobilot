@@ -657,6 +657,15 @@ class PagoUpdate(BaseModel):
     comprobante_url: Optional[str] = None
     observacion: Optional[str] = None
 
+class RehacerPagoIn(BaseModel):
+    motivo: str = Field(min_length=5, max_length=200)
+    monto: Optional[Decimal] = Field(default=None, gt=0)
+    fecha_pago: Optional[date] = None
+    metodo_pago: Optional[str] = Field(default=None, max_length=40)
+    numero_operacion: Optional[str] = Field(default=None, max_length=60)
+    voucher_url: Optional[str] = None
+
+
 class DocFacturaIn(BaseModel):
     tipo: Optional[str] = None  # boleta | factura | recibo | nota_credito
     numero: str

@@ -5,7 +5,7 @@ from pydantic import BaseModel
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy import String, cast, func, or_
+from sqlalchemy import String, and_, cast, func, or_
 from sqlalchemy.orm import Session, aliased, joinedload, selectinload
 
 from app.core.busqueda import ilike_u, ramas_estado, ramas_numericas
@@ -1268,6 +1268,8 @@ async def revertir_ejecucion_devolucion(
 
 
 
+
+
 @router.post("/{id_separacion}/corregir-voucher")
 async def corregir_voucher_separacion(
     id_separacion: int,
@@ -1275,10 +1277,10 @@ async def corregir_voucher_separacion(
     usuario: m.Usuario = Depends(require_permiso("validar_voucher")),
     db: Session = Depends(get_db),
 ):
-    """Caja corrige el voucher de una separación ya validada. No toca importe, estado ni lote."""
+    """Caja corrige el voucher de una separación. No toca importe, estado ni lote."""
     sep = svc.cargar_separacion(db, id_separacion, usuario)
-    if sep.estado in (E.rechazada, E.anulada):
-        raise _conflicto("Una separación rechazada se corrige con 'reenviar'; una anulada ya no se modifica")
+    if sep.estado == E.rechazada:
+        raise _conflicto("Una separación rechazada se corrige reemplazando el voucher y reenviándola")
     nuevo: dict = {}
     if payload.metodo_pago is not None and payload.metodo_pago.strip():
         nuevo["medio_pago"] = payload.metodo_pago.strip()
@@ -1298,3 +1300,34 @@ async def corregir_voucher_separacion(
         setattr(sep, k, v)
     db.commit()
     return {"ok": True}
+
+
+@router.get("/{id_separacion}/voucher-modificado")
+def voucher_modificado_separacion(
+    id_separacion: int,
+    usuario: m.Usuario = Depends(require_permiso("ver_separaciones")),
+    db: Session = Depends(get_db),
+):
+    """Último cambio del voucher de la separación (quién, cuándo y por qué), o null si nunca se modificó."""
+    sep = svc.cargar_separacion(db, id_separacion, usuario)
+    fila = (
+        db.query(m.Auditoria, m.Usuario.nombre)
+        .join(m.Usuario, m.Usuario.id == m.Auditoria.id_usuario)
+        .filter(
+            m.Auditoria.entidad == "separacion",
+            m.Auditoria.id_entidad == sep.id,
+            or_(
+                m.Auditoria.accion == "corregir_voucher",
+                and_(
+                    m.Auditoria.accion == "editar",
+                    or_(m.Auditoria.cambios.has_key("voucher_url"), m.Auditoria.cambios.has_key("voucher_numero")),
+                ),
+            ),
+        )
+        .order_by(m.Auditoria.created_at.desc(), m.Auditoria.id.desc())
+        .first()
+    )
+    if not fila:
+        return None
+    a, nombre = fila
+    return {"por": nombre, "fecha": a.created_at, "motivo": (a.cambios or {}).get("motivo")}

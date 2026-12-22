@@ -3,9 +3,7 @@ from dateutil.relativedelta import relativedelta
 from decimal import Decimal, ROUND_HALF_UP
 from fastapi import APIRouter, Depends, HTTPException, status
 from typing import Optional
-
 from pydantic import BaseModel
-
 from sqlalchemy import String, case, cast, exists, func, literal, null, or_
 from sqlalchemy.orm import Session, aliased, joinedload, selectinload
 
@@ -18,6 +16,7 @@ from app.models import models as m
 from app.schemas import schemas as s
 from app.sockets import notificar_cambio_estado_lote, notificar_nuevo_contrato, notificar_pago_registrado, notificar_pago
 from app.services import auditoria as aud
+from app.services import reglas_venta as reglas
 
 router = APIRouter(prefix="/contratos", tags=["contratos"])
 
@@ -557,16 +556,15 @@ def ver_cronograma(
 
 
 
+
 class RegenerarCronogramaIn(BaseModel):
-    motivo: str
-    numero_cuotas: int
+    motivo: Optional[str] = None
     frecuencia_cuota: str = "mensual"
-    tiene_interes: bool = False
-    tem: Optional[Decimal] = None
+    plazo_meses: Optional[int] = None
     tea: Optional[Decimal] = None
-    tcea: Optional[Decimal] = None
-    fecha_abono: Optional[date] = None
-    solo_simular: bool = True  # por seguridad, por defecto NO guarda
+    fecha_base: Optional[date] = None
+    cuotas_personalizadas: Optional[list[s.CuotaPersonalizadaIn]] = None
+    solo_simular: bool = True
 
 
 @router.post("/{id_contrato}/regenerar-cronograma")
@@ -576,105 +574,231 @@ async def regenerar_cronograma(
     usuario: m.Usuario = Depends(require_permiso("aprobar_autorizacion")),
     db: Session = Depends(get_db),
 ):
-    """Rehace el cronograma conservando lo ya pagado como crédito a las primeras cuotas.
-    No toca pagos, comprobantes ni separación. Con solo_simular=true no guarda nada."""
+    """Reprograma el saldo pendiente con las mismas reglas del formulario de ventas
+    (mensual, bimestral, trimestral, semestral, anual, único y personalizado).
+    Lo ya pagado se conserva como crédito y se aplica a las primeras cuotas nuevas."""
     contrato = _cargar_contrato_pago(db, id_contrato, usuario)
+
     if contrato.estado != m.EstadoContratoEnum.vigente:
         raise HTTPException(status_code=409, detail="Solo se puede regenerar el cronograma de un contrato vigente")
+    if contrato.forma_pago == m.FormaPagoEnum.contado:
+        raise HTTPException(status_code=409, detail="Un contrato al contado tiene una sola cuota de saldo; no se reprograma")
+    saldo = Decimal(str(contrato.saldo_financiado or 0))
+    if saldo <= 0:
+        raise HTTPException(status_code=409, detail="El contrato no tiene saldo financiado")
+
     motivo = (payload.motivo or "").strip()
-    if not motivo:
-        raise HTTPException(status_code=422, detail="Indica el motivo de la regeneración")
-    if payload.numero_cuotas <= 0:
-        raise HTTPException(status_code=422, detail="El número de cuotas debe ser mayor a cero")
-    if payload.frecuencia_cuota not in ("mensual", "anual"):
-        raise HTTPException(status_code=422, detail="La frecuencia debe ser mensual o anual")
-    if payload.tiene_interes and not payload.tem:
-        raise HTTPException(status_code=422, detail="Con interés debes indicar la TEM")
+    if not payload.solo_simular and len(motivo) < 5:
+        raise HTTPException(status_code=422, detail="Indica el motivo (mínimo 5 caracteres)")
 
     pagos = db.query(m.Pago).filter(m.Pago.id_contrato == contrato.id).all()
-    if any(p.estado in ("pendiente_caja", "pendiente_facturacion")
-           and p.tipo in ("cuota", "cuotas", "amortizacion", "cancelacion") for p in pagos):
-        raise HTTPException(status_code=409, detail="Hay pagos en Caja o Facturación. Resuélvelos antes de regenerar")
-    if any(p.estado == "validado" and p.tipo in ("amortizacion", "cancelacion") for p in pagos):
-        raise HTTPException(status_code=409, detail="Hay abonos a capital aplicados; este cronograma no se puede regenerar automáticamente")
+    for p in pagos:
+        if p.tipo in ("amortizacion", "cancelacion") and p.estado in ("pendiente_caja", "pendiente_facturacion", "validado"):
+            raise HTTPException(status_code=409, detail="El contrato tiene amortizaciones o cancelaciones; no se puede regenerar el cronograma")
+        if p.tipo in ("cuota", "cuotas") and p.estado in ("pendiente_caja", "pendiente_facturacion"):
+            raise HTTPException(status_code=409, detail=f"Hay un pago de cuota pendiente (#{p.id}). Resuélvelo en Caja/Facturación antes de regenerar")
 
+    frecuencia = payload.frecuencia_cuota
+    if frecuencia not in reglas.FRECUENCIAS:
+        raise HTTPException(status_code=422, detail="Frecuencia no válida")
+
+    fecha_base = payload.fecha_base or contrato.fecha_abono or contrato.fecha_contrato
+    cuotas_pers = None
+    if frecuencia == "personalizado":
+        cuotas_pers = [{"fecha": c.fecha, "monto": c.monto} for c in (payload.cuotas_personalizadas or [])]
+
+    dc = {
+        "inicial_monto": max(Decimal(str(contrato.inicial_abonado or 0)), Decimal("0.01")),
+        "fecha_deposito": fecha_base,
+        "frecuencia_cuota": frecuencia,
+        "cuotas_personalizadas": cuotas_pers,
+    }
+    if frecuencia != "personalizado":
+        if not payload.plazo_meses:
+            raise HTTPException(status_code=422, detail="Indica el plazo en meses")
+        dc["plazo_meses"] = payload.plazo_meses
+
+    reglas.validar_estructura(contrato.forma_pago, contrato.precio_total, dc)
+    plazo = reglas.plazo_meses_de(dc)
+    tea_ind = payload.tea if payload.tea is not None else contrato.tea
+    tea = reglas.tea_aplicable(plazo, tea_ind)
+    filas = reglas.construir_cronograma(saldo, frecuencia, plazo, tea, fecha_base, cuotas_pers)
+    if not filas:
+        raise HTTPException(status_code=422, detail="Con esos datos no se genera ninguna cuota")
+
+    # ---- crédito ya pagado (lo que aplicó el cronograma anterior) ----
     viejas = (
         db.query(m.CronogramaPago)
         .filter(m.CronogramaPago.id_contrato == contrato.id)
-        .order_by(m.CronogramaPago.numero_cuota)
+        .order_by(m.CronogramaPago.numero_cuota.asc())
         .all()
     )
-    credito = sum((q.monto_pagado or Decimal("0") for q in viejas), Decimal("0"))
-    fechas_pago = [p.fecha_pago for p in pagos if p.estado == "validado" and p.tipo in ("cuota", "cuotas") and p.fecha_pago]
-    fecha_ult_pago = max(fechas_pago) if fechas_pago else date.today()
-    antes = {
-        "numero_cuotas": contrato.numero_cuotas, "frecuencia": contrato.frecuencia_cuota,
-        "tiene_interes": contrato.tiene_interes, "tem": str(contrato.tem) if contrato.tem is not None else None,
-        "fecha_abono": str(contrato.fecha_abono) if contrato.fecha_abono else None,
-        "total_cuotas": len(viejas), "monto_pagado": str(credito),
-    }
-
-    contrato.numero_cuotas = payload.numero_cuotas
-    contrato.frecuencia_cuota = payload.frecuencia_cuota
-    contrato.tiene_interes = payload.tiene_interes
-    contrato.tem = payload.tem if payload.tiene_interes else None
-    contrato.tea = payload.tea if payload.tiene_interes else None
-    contrato.tcea = payload.tcea if payload.tiene_interes else None
-    if payload.fecha_abono:
-        contrato.fecha_abono = payload.fecha_abono
-
-    # Los pagos dejan de apuntar a cuotas viejas (el dinero y los comprobantes no se tocan)
-    for p in pagos:
-        if p.id_cuota:
-            p.id_cuota = None
-    db.flush()
-    for q in viejas:
-        db.delete(q)
-    db.flush()
-
-    nuevas = _generar_cronograma(contrato)
-    restante = credito
-    for q in nuevas:
-        q.id_contrato = contrato.id
-        if q.requiere_pago and restante > 0:
-            aplicar = min(restante, q.monto_cuota)
-            q.monto_pagado = aplicar
-            restante -= aplicar
-            if aplicar >= q.monto_cuota:
-                q.estado = m.EstadoCuotaEnum.pagada
-                q.fecha_pago_real = fecha_ult_pago
-            else:
-                q.estado = m.EstadoCuotaEnum.parcial
-        db.add(q)
-
-    if restante > 0:
-        db.rollback()
+    credito = sum((Decimal(str(q.monto_pagado or 0)) for q in viejas), Decimal("0"))
+    if credito > 0 and (tea > 0 or contrato.tiene_interes):
         raise HTTPException(
             status_code=409,
-            detail=f"Lo ya pagado (S/ {credito:,.2f}) supera el nuevo cronograma. Ajusta las cuotas o el interés",
+            detail="Hay cuotas pagadas y el cronograma tiene interés: no se puede reprogramar automáticamente. Usa amortización o desistimiento.",
+        )
+    fecha_real = date.today()
+    ult = [p.fecha_pago for p in pagos if p.tipo in ("cuota", "cuotas") and p.estado == "validado"]
+    if ult:
+        fecha_real = max(ult)
+
+    nuevas, restante, n_pago = [], credito, 0
+    for f in filas:
+        monto = Decimal(str(f["monto"]))
+        req = f.get("requiere_pago", True)
+        pagado, est = Decimal("0"), m.EstadoCuotaEnum.pendiente
+        if req and restante > 0 and monto > 0:
+            if restante >= monto:
+                pagado, est = monto, m.EstadoCuotaEnum.pagada
+            else:
+                pagado, est = restante, m.EstadoCuotaEnum.parcial
+            restante -= pagado
+        if req:
+            n_pago += 1
+        nuevas.append({"f": f, "pagado": pagado, "estado": est, "numero_pago": n_pago if req else None})
+    if restante > 0:
+        raise HTTPException(
+            status_code=409,
+            detail=f"Lo ya pagado (S/ {credito:,.2f}) supera el nuevo cronograma. Reduce el plazo o ajusta las cuotas.",
         )
 
-    resumen = [
-        {
-            "numero_pago": i, "fecha": str(q.fecha_pago_programada), "monto_cuota": str(q.monto_cuota),
-            "monto_pagado": str(q.monto_pagado or 0), "estado": q.estado.value if q.estado else "pendiente",
-        }
-        for i, q in enumerate((x for x in nuevas if x.requiere_pago), start=1)
-    ]
+    n_cuotas = sum(1 for f in filas if f.get("requiere_pago", True))
+    interes_total = getattr(filas, "interes_exacto", None)
+    if interes_total is None:
+        interes_total = sum((Decimal(str(f["interes"])) for f in filas), Decimal("0"))
 
+    resultado = {
+        "guardado": False,
+        "credito_aplicado": str(credito),
+        "frecuencia_cuota": frecuencia,
+        "plazo_meses": plazo,
+        "numero_cuotas": n_cuotas,
+        "tea": str(tea),
+        "interes_total": str(Decimal(str(interes_total)).quantize(Q2)),
+        "monto_financiar": str(saldo),
+        "cuotas": [
+            {
+                "numero_pago": x["numero_pago"],
+                "fecha": x["f"]["fecha"].isoformat(),
+                "monto_cuota": str(x["f"]["monto"]),
+                "amortizacion": str(x["f"]["amortizacion"]),
+                "interes": str(x["f"]["interes"]),
+                "monto_pagado": str(x["pagado"]),
+                "estado": x["estado"].value,
+            }
+            for x in nuevas if x["f"].get("requiere_pago", True)
+        ],
+    }
     if payload.solo_simular:
-        db.rollback()
-        return {"guardado": False, "credito_aplicado": str(credito), "cuotas": resumen}
+        return resultado
 
-    aud.registrar(
-        db, usuario, "contrato", contrato.id, "regenerar_cronograma",
-        {"motivo": motivo, "antes": antes, "credito_aplicado": str(credito),
-         "despues": {"numero_cuotas": payload.numero_cuotas, "frecuencia": payload.frecuencia_cuota,
-                     "tiene_interes": payload.tiene_interes, "tem": str(payload.tem) if payload.tem else None}},
+    # ---------------------------- guardar ----------------------------
+    antes = {
+        "frecuencia_cuota": contrato.frecuencia_cuota,
+        "numero_cuotas": contrato.numero_cuotas,
+        "tea": str(contrato.tea) if contrato.tea is not None else None,
+        "cuotas": [
+            {"n": q.numero_cuota, "fecha": q.fecha_pago_programada.isoformat(), "monto": str(q.monto_cuota)}
+            for q in viejas if q.requiere_pago
+        ],
+    }
+
+    for p in pagos:
+        if p.id_cuota is not None:
+            p.id_cuota = None
+    db.flush()
+    db.query(m.CronogramaPago).filter(m.CronogramaPago.id_contrato == contrato.id).delete(synchronize_session=False)
+    db.flush()
+
+    for x in nuevas:
+        f = x["f"]
+        db.add(m.CronogramaPago(
+            id_contrato=contrato.id,
+            numero_cuota=f["numero"],
+            fecha_pago_programada=f["fecha"],
+            capital=f["capital"],
+            amortizacion=f["amortizacion"],
+            interes_mensual=f["interes"],
+            interes_acumulado=f["acumulado"],
+            monto_cuota=f["monto"],
+            requiere_pago=f.get("requiere_pago", True),
+            estado=x["estado"],
+            monto_pagado=x["pagado"],
+            fecha_pago_real=fecha_real if x["pagado"] > 0 else None,
+        ))
+
+    tem = None
+    if tea > 0:
+        tem = Decimal(str(((1 + float(tea) / 100) ** (1 / 12) - 1) * 100)).quantize(Decimal("0.001"))
+    contrato.frecuencia_cuota = "custom" if frecuencia == "personalizado" else frecuencia
+    contrato.numero_cuotas = n_cuotas
+    contrato.tiene_interes = tea > 0
+    contrato.tea = tea if tea > 0 else None
+    contrato.tem = tem
+    contrato.fecha_inicio_interes = fecha_base if tea > 0 else None
+    if payload.fecha_base:
+        contrato.fecha_abono = payload.fecha_base
+
+    venta = contrato.venta
+    if venta is not None:
+        dcv = dict(venta.datos_credito or {})
+        dcv["frecuencia_cuota"] = frecuencia
+        dcv["tea_financiamiento"] = str(tea) if tea > 0 else None
+        if frecuencia == "personalizado":
+            dcv.pop("plazo_meses", None)
+            dcv["cuotas_personalizadas"] = [
+                {"fecha": c["fecha"].isoformat(), "monto": str(c["monto"]) if c["monto"] is not None else None}
+                for c in cuotas_pers
+            ]
+        else:
+            dcv["plazo_meses"] = plazo
+            dcv["cuotas_personalizadas"] = None
+        if payload.fecha_base:
+            dcv["fecha_deposito"] = payload.fecha_base.isoformat()
+        venta.datos_credito = dcv
+
+    aud.registrar(db, usuario, "contrato", contrato.id, "regenerar_cronograma", {
+        "motivo": motivo,
+        "antes": antes,
+        "despues": {
+            "frecuencia_cuota": contrato.frecuencia_cuota,
+            "numero_cuotas": n_cuotas,
+            "plazo_meses": plazo,
+            "tea": str(tea),
+            "cuotas": [
+                {"n": c["numero_pago"], "fecha": c["fecha"], "monto": c["monto_cuota"]}
+                for c in resultado["cuotas"]
+            ],
+        },
+        "credito_aplicado": str(credito),
+    })
+
+    destinatarios = sep_svc.unicos(
+        sep_svc.usuarios_por_roles(db, usuario.id_empresa, contrato.id_proyecto, ["cobranza", "facturacion", "caja", "admin"]),
+        excluir_id=usuario.id,
+    )
+    notifs = sep_svc.crear_notificaciones(
+        db, usuario.id_empresa, destinatarios,
+        "cronograma_regenerado",
+        f"Cronograma reprogramado: {contrato.numero_contrato}",
+        f"{usuario.nombre} regeneró el cronograma ({n_cuotas} cuotas, {resultado['frecuencia_cuota']}). Motivo: {motivo}",
+        {"id_contrato": contrato.id, "id_proyecto": contrato.id_proyecto},
     )
     db.commit()
+
+    await notificar_pago(
+        "contrato:cronograma_regenerado",
+        {"id_contrato": contrato.id, "numero_contrato": contrato.numero_contrato},
+        contrato.id_proyecto,
+        sep_svc.notificaciones_a_dict(notifs),
+        contrato.id_empresa,
+    )
     await notificar_pago_registrado(contrato.id, contrato.id_proyecto, contrato.id_empresa)
-    return {"guardado": True, "credito_aplicado": str(credito), "cuotas": resumen}
+
+    resultado["guardado"] = True
+    return resultado
 
 
 @router.get("/{id_contrato}/pagos", response_model=list[s.PagoOut])

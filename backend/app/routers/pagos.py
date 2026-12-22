@@ -1344,6 +1344,121 @@ async def corregir_voucher_devolucion(
     return {"ok": True}
 
 
+@router.post("/{id_pago}/rehacer", response_model=s.PagoOut)
+async def rehacer_pago(
+    id_pago: int,
+    payload: s.RehacerPagoIn,
+    usuario: m.Usuario = Depends(require_permiso("aprobar_autorizacion")),
+    db: Session = Depends(get_db),
+):
+    """Un pago ya validado tiene monto o fecha mal: se anula y nace uno nuevo que vuelve a Caja y Facturación."""
+    pago = _cargar_pago(db, id_pago, usuario)
+    contrato = pago.contrato
+    if pago.estado != "validado":
+        raise _conflicto("Solo se rehace un pago ya validado. Si sigue en Caja o Facturación, edítalo desde Contratos")
+    if pago.tipo in ("amortizacion", "cancelacion"):
+        raise _conflicto("Las amortizaciones y cancelaciones de crédito no se rehacen automáticamente")
+    if contrato.estado == m.EstadoContratoEnum.anulado:
+        raise _conflicto("El contrato está anulado")
+    if contrato.estado == m.EstadoContratoEnum.cancelado and contrato.forma_pago != m.FormaPagoEnum.contado:
+        raise _conflicto("El crédito ya está cancelado; este pago no se puede rehacer automáticamente")
+    venta = db.query(m.Venta).filter(m.Venta.id_contrato == contrato.id).first()
+    if venta and venta.estado == m.EstadoVentaEnum.anulada:
+        raise _conflicto("La venta está anulada")
+    if db.query(m.DevolucionVenta.id).filter(m.DevolucionVenta.id_pago == pago.id).first():
+        raise _conflicto("Este pago ya tiene una devolución registrada")
+    if pago.tipo in ("cuota", "cuotas") and db.query(m.Auditoria.id).filter(
+        m.Auditoria.entidad == "contrato", m.Auditoria.id_entidad == contrato.id,
+        m.Auditoria.accion == "regenerar_cronograma",
+    ).first():
+        raise _conflicto("El cronograma de este contrato fue regenerado; este pago de cuota no se puede rehacer automáticamente")
+
+    monto = payload.monto if payload.monto is not None else pago.monto
+    fecha = payload.fecha_pago or pago.fecha_pago
+    metodo = (payload.metodo_pago or "").strip() or pago.metodo_pago
+    operacion = (payload.numero_operacion or "").strip() or pago.numero_operacion
+    voucher = payload.voucher_url or pago.comprobante_url
+    if (monto, fecha, metodo, operacion, voucher) == (pago.monto, pago.fecha_pago, pago.metodo_pago, pago.numero_operacion, pago.comprobante_url):
+        raise HTTPException(status_code=422, detail="No hay cambios: indica el monto, la fecha, el voucher o el N° de operación correctos")
+    motivo = payload.motivo.strip()
+
+    # 1) El dinero de las cuotas vuelve al cronograma (del final hacia el principio del rango)
+    if pago.tipo in ("cuota", "cuotas") and pago.cuota_desde:
+        cuotas = (
+            db.query(m.CronogramaPago)
+            .filter(
+                m.CronogramaPago.id_contrato == contrato.id,
+                m.CronogramaPago.requiere_pago.is_(True),
+                m.CronogramaPago.numero_cuota >= pago.cuota_desde,
+                m.CronogramaPago.numero_cuota <= (pago.cuota_hasta or pago.cuota_desde),
+            )
+            .order_by(m.CronogramaPago.numero_cuota.desc())
+            .all()
+        )
+        restante = pago.monto
+        for q in cuotas:
+            if restante <= 0:
+                break
+            pagado = q.monto_pagado or Decimal("0")
+            quitar = min(restante, pagado)
+            if quitar <= 0:
+                continue
+            q.monto_pagado = pagado - quitar
+            restante -= quitar
+            if q.monto_pagado <= 0:
+                q.estado = m.EstadoCuotaEnum.pendiente
+                q.fecha_pago_real = None
+            else:
+                q.estado = m.EstadoCuotaEnum.parcial
+                q.fecha_pago_real = None
+        if restante > 0:
+            db.rollback()
+            raise _conflicto("Las cuotas no tienen registrado todo el monto de este pago; revisa el cronograma antes de rehacerlo")
+
+    # 2) Un contado anulado deja el contrato vigente hasta que el nuevo pago se valide
+    if contrato.estado == m.EstadoContratoEnum.cancelado and contrato.forma_pago == m.FormaPagoEnum.contado:
+        contrato.estado = m.EstadoContratoEnum.vigente
+
+    # 3) Pago nuevo, de vuelta a Caja
+    ref = f"{pago.factura_tipo or 'comprobante'} {pago.factura_numero}" if pago.factura_numero else "sin comprobante"
+    nuevo = m.Pago(
+        id_cuota=pago.id_cuota, id_contrato=contrato.id, monto=monto, fecha_pago=fecha,
+        metodo_pago=metodo, numero_operacion=operacion, comprobante_url=voucher,
+        registrado_por=pago.registrado_por, estado="pendiente_caja", tipo=pago.tipo,
+        cuota_desde=pago.cuota_desde, cuota_hasta=pago.cuota_hasta, modalidad=pago.modalidad,
+        observacion=f"Reemplaza al pago #{pago.id} ({ref}). Motivo: {motivo}"[:300],
+    )
+    db.add(nuevo)
+    db.flush()
+
+    # 4) El pago viejo queda como historial, con su boleta a la vista
+    pago.estado = "anulado"
+    pago.observacion = f"Anulado y rehecho en el pago #{nuevo.id}. {ref}: pedir nota de crédito. Motivo: {motivo}"[:300]
+
+    aud.registrar(
+        db, usuario, "pago", pago.id, "rehacer_pago",
+        {
+            "id_contrato": contrato.id, "motivo": motivo, "id_pago_nuevo": nuevo.id, "comprobante_anterior": ref,
+            "monto": {"antes": str(pago.monto), "despues": str(monto)},
+            "fecha_pago": {"antes": str(pago.fecha_pago), "despues": str(fecha)},
+            "numero_operacion": {"antes": pago.numero_operacion, "despues": operacion},
+            "voucher_cambiado": voucher != pago.comprobante_url,
+        },
+    )
+    notifs = _avisar_correccion(
+        db, usuario, contrato.id_empresa, contrato.id_proyecto,
+        ["facturacion", "caja", "cobranza", "admin"], [nuevo.registrador if hasattr(nuevo, "registrador") else None],
+        "pago_rehecho",
+        f"Pago rehecho: {_concepto(nuevo)}",
+        f"{usuario.nombre} anuló el pago #{pago.id} del contrato {contrato.numero_contrato} (S/ {pago.monto:,.2f}, {ref}) "
+        f"y creó el pago #{nuevo.id} por S/ {monto:,.2f}. Motivo: {motivo}. "
+        f"Pasa por Caja y Facturación; el comprobante anterior requiere nota de crédito.",
+        {"id_pago": nuevo.id, "id_contrato": contrato.id, "id_proyecto": contrato.id_proyecto, "estado": "pendiente_caja"},
+    )
+    db.commit()
+    await _emitir(nuevo, contrato, notifs)
+    return nuevo
+
 
 @router.post("/{id_pago}/revertir-validacion", response_model=s.PagoOut)
 async def revertir_validacion_caja(

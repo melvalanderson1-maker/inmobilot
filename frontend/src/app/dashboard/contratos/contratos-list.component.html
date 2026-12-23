@@ -385,10 +385,6 @@
                 <button type="button" class="btn-secundario-sm" (click)="abrirRegenerar(ct)" [disabled]="procesandoCobranza()"
                         title="Cambia frecuencia, plazo o fechas conservando lo ya pagado">Regenerar cronograma</button>
               }
-              @if (ct.estado === 'vigente' && puedeRegenerarCronograma) {
-                <button type="button" class="btn-secundario-sm" (click)="abrirRegenerar(ct)" [disabled]="procesandoCobranza()"
-                        title="Cambia el número de cuotas o el interés conservando lo ya pagado">Regenerar cronograma</button>
-              }
               @if ((cronogramaPorContrato()[ct.id]?.length ?? 0) > 0 && resumen(ct).saldoPendiente <= 0) {
                 <button type="button" class="btn-secundario-sm btn-peligro" (click)="cancelarContrato(ct)" [disabled]="procesandoCobranza()"
                         title="El cliente ya pagó todo: cierra el contrato">Cerrar contrato (saldo en 0)</button>

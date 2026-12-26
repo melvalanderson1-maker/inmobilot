@@ -1,8 +1,9 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
+from app.core.archivos_acceso import poner_cookie_archivos, quitar_cookie_archivos
 from app.core.security import verify_password, create_access_token
 from app.deps import get_current_user, get_usuario_modulos_claves
 from app.core.permisos import acciones_efectivas
@@ -78,8 +79,16 @@ def login_json(payload: s.LoginRequest, db: Session = Depends(get_db)):
     return _build_token_response(db, usuario)
 
 
+@router.delete("/sesion-archivos")
+def cerrar_sesion_archivos(response: Response):
+    """Borra la cookie de archivos al cerrar sesión. No exige token a propósito (también sirve con la sesión vencida)."""
+    quitar_cookie_archivos(response)
+    return {"ok": True}
+
+
 @router.get("/me", response_model=s.UsuarioMeOut)
-def me(usuario: m.Usuario = Depends(get_current_user), db: Session = Depends(get_db)):
+def me(response: Response, usuario: m.Usuario = Depends(get_current_user), db: Session = Depends(get_db)):
+    poner_cookie_archivos(response, usuario.id)  # permite abrir comprobantes y documentos en otra pestaña
     claves_modulos = get_usuario_modulos_claves(db, usuario)
     modulos = db.query(m.Modulo).filter(m.Modulo.clave.in_(claves_modulos)).all()
     ids_proyecto = [

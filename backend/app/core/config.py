@@ -11,6 +11,9 @@ class Settings(BaseSettings):
     SECRET_KEY: str = "CHANGE_ME_SUPER_SECRET"
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 12  # 12 horas
+    # Cookie de archivos privados. "lax" sirve si el frontend y la API son subdominios del mismo dominio
+    # (ej. gruselva.tenants.gruecolimp.com y api-gruselva.tenants.gruecolimp.com). Usa "none" solo si son dominios distintos.
+    COOKIE_SAMESITE: str = "lax"
 
     CORS_ORIGINS: str = "http://localhost:4200"
 

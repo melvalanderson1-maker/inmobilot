@@ -49,6 +49,10 @@ export class AuthService {
   }
 
   logout(): void {
+    // Borra la cookie de archivos (si falla, no pasa nada: igual vence sola)
+    this.http
+      .delete(`${this.cfg.apiUrl()}/auth/sesion-archivos`, { withCredentials: true })
+      .subscribe({ error: () => {} });
     localStorage.removeItem(TOKEN_KEY);
     localStorage.removeItem(USER_KEY);
     this.tokenSignal.set(null);
@@ -65,7 +69,8 @@ export class AuthService {
 
   /** Vuelve a pedir módulos y acciones (por si el administrador cambió los permisos). */
   refrescar(): void {
-    this.http.get<UsuarioMe>(`${this.cfg.apiUrl()}/auth/me`).subscribe({
+    // withCredentials: permite que el navegador guarde la cookie de archivos que entrega /auth/me
+    this.http.get<UsuarioMe>(`${this.cfg.apiUrl()}/auth/me`, { withCredentials: true }).subscribe({
       next: (u) => {
         localStorage.setItem(USER_KEY, JSON.stringify(u));
         this.usuarioSignal.set(u);

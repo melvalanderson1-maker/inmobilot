@@ -5,6 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from app.core.config import settings
+from app.core.archivos_acceso import autorizado, es_publica
 from app.sockets import socket_app
 
 
@@ -30,7 +31,7 @@ app.add_middleware(
 
 
 class CabecerasArchivosMiddleware:
-    """Todo lo servido desde /static no puede ser reinterpretado ni ejecutar nada en tu dominio."""
+    """/static: exige sesión salvo las carpetas públicas, y evita que el archivo ejecute algo en tu dominio."""
 
     def __init__(self, app):
         self.app = app
@@ -39,14 +40,32 @@ class CabecerasArchivosMiddleware:
         if scope["type"] != "http" or not scope["path"].startswith("/static/"):
             await self.app(scope, receive, send)
             return
+
+        privado = not es_publica(scope["path"])
+        if privado and scope.get("method") != "OPTIONS" and not await autorizado(scope):
+            cuerpo = b'{"detail":"Inicia sesion para ver este archivo"}'
+            await send({
+                "type": "http.response.start",
+                "status": 401,
+                "headers": [
+                    (b"content-type", b"application/json"),
+                    (b"content-length", str(len(cuerpo)).encode()),
+                    (b"cache-control", b"no-store"),
+                    (b"x-content-type-options", b"nosniff"),
+                ],
+            })
+            await send({"type": "http.response.body", "body": cuerpo})
+            return
+
         es_pdf = scope["path"].lower().endswith(".pdf")
 
         async def send_con_cabeceras(message):
             if message["type"] == "http.response.start":
                 cabeceras = list(message.get("headers", []))
                 cabeceras.append((b"x-content-type-options", b"nosniff"))
-                if scope["path"].startswith(("/static/comprobantes/", "/static/documentos_lote/")):
-                    cabeceras.append((b"cache-control", b"private, max-age=31536000, immutable"))
+                if privado:
+                    # privado + revalidar: cada apertura vuelve a comprobar la sesión (ETag evita re-descargar)
+                    cabeceras.append((b"cache-control", b"private, no-cache"))
                 if not es_pdf:  # el visor de PDF de Chrome no funciona con sandbox
                     cabeceras.append(
                         (b"content-security-policy", b"default-src 'none'; style-src 'unsafe-inline'; sandbox")

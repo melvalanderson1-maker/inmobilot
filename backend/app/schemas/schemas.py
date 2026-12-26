@@ -408,6 +408,7 @@ class ClienteHistorialSeparacionOut(ORMBase):
 
 class ClienteDetalleOut(ClienteOut):
     separaciones: list[ClienteHistorialSeparacionOut] = []
+    es_editable: bool = True
 
 
 # ------------------------------------------------------------ CONTRATOS ---

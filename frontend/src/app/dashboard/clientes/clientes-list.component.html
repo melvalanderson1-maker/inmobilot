@@ -33,20 +33,51 @@
       />
     </label>
     <select class="filtro-select" aria-label="Tipo de cliente" [(ngModel)]="filtroTipo" (ngModelChange)="cargar()">
-      <option value="todos">Todos</option>
+      <option value="todos">Todos los tipos</option>
       <option value="natural">Persona natural</option>
       <option value="juridica">Persona jurídica</option>
     </select>
-    @if (!esEjecutivo) {
-      <select class="filtro-select" aria-label="Registrado por" [(ngModel)]="filtroCreador" (ngModelChange)="cargar()">
-        <option value="">Todos los ejecutivos</option>
-        <option value="mios">Los que registré yo</option>
-        @for (u of creadores(); track u.id) {
-          <option [value]="u.id">{{ u.nombre }}</option>
-        }
-      </select>
-    }
+    <select class="filtro-select" aria-label="Estado" [(ngModel)]="filtroActivo" (ngModelChange)="cargar()">
+      <option value="">Activos e inactivos</option>
+      <option value="true">Solo activos</option>
+      <option value="false">Solo inactivos</option>
+    </select>
+    <select class="filtro-select" aria-label="Ordenar" [(ngModel)]="orden" (ngModelChange)="cargar()">
+      <option value="recientes">Más recientes</option>
+      <option value="antiguos">Más antiguos</option>
+      <option value="nombre">Por apellido (A-Z)</option>
+    </select>
+    <label class="filtro-fecha">Registrado desde
+      <input type="date" [(ngModel)]="fechaDesde" (ngModelChange)="cargar()" />
+    </label>
+    <label class="filtro-fecha">hasta
+      <input type="date" [(ngModel)]="fechaHasta" (ngModelChange)="cargar()" />
+    </label>
     <button class="btn-secundario" (click)="cargar()">Buscar</button>
+    @if (hayFiltros) {
+      <button class="btn-secundario" (click)="limpiarFiltros()">Limpiar filtros</button>
+    }
+  </div>
+
+  <!-- BOTONES POR EJECUTIVO -->
+  <div class="chips-fila" role="group" aria-label="Clientes por ejecutivo">
+    <button type="button" class="chip-filtro" [class.activo]="filtroEjecutivo === ''" (click)="elegirEjecutivo('')">
+      Todos <span class="chip-n">{{ resumen()?.total ?? '…' }}</span>
+    </button>
+    @for (e of resumen()?.por_ejecutivo ?? []; track e.id) {
+      <button type="button" class="chip-filtro" [class.activo]="filtroEjecutivo === '' + e.id" (click)="elegirEjecutivo('' + e.id)">
+        {{ e.nombre }} <span class="chip-n">{{ e.total }}</span>
+      </button>
+    }
+  </div>
+
+  <!-- BOTONES POR SITUACIÓN -->
+  <div class="chips-fila" role="group" aria-label="Clientes por situación">
+    @for (st of situaciones; track st.v) {
+      <button type="button" class="chip-filtro chip-sit" [class.activo]="filtroSituacion === st.v" (click)="elegirSituacion(st.v)">
+        {{ st.t }} <span class="chip-n">{{ contarSituacion(st.v) }}</span>
+      </button>
+    }
   </div>
 
   @if (cargando()) {
@@ -68,8 +99,9 @@
             <th>Nombre / Razón social</th>
             <th>Documento</th>
             <th>Teléfono</th>
-            @if (!esEjecutivo) { <th>Registrado por</th> }
+            <th>Registrado por</th>
             <th>Tipo</th>
+            <th>Situación</th>
             <th>Estado</th>
             <th class="th-flecha"></th>
           </tr>
@@ -85,8 +117,9 @@
               </td>
               <td class="num">{{ c.tipo_persona === 'juridica' ? c.ruc : c.numero_documento }}</td>
               <td>{{ c.telefono || '—' }}</td>
-              @if (!esEjecutivo) { <td>{{ c.creado_por_nombre || '—' }}</td> }
+              <td>{{ c.creado_por_nombre || '—' }}</td>
               <td><span class="chip chip-tipo">{{ c.tipo_persona === 'juridica' ? 'Jurídica' : 'Natural' }}</span></td>
+              <td><span class="sit" [ngClass]="'sit-' + c.situacion">{{ etiquetaSituacion(c.situacion) }}</span></td>
               <td><span class="chip" [class.chip-activo]="c.activo" [class.chip-inactivo]="!c.activo">{{ c.activo ? 'Activo' : 'Inactivo' }}</span></td>
               <td class="td-flecha" aria-hidden="true">
                 <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6" /></svg>
@@ -109,9 +142,8 @@
             </div>
             <p class="cliente-card-doc">{{ c.tipo_persona === 'juridica' ? ('RUC ' + c.ruc) : c.numero_documento }}</p>
             <p class="cliente-card-doc">{{ c.telefono || 'Sin teléfono' }}</p>
-            @if (!esEjecutivo) {
-              <p class="cliente-card-doc">Registrado por: {{ c.creado_por_nombre || '—' }}</p>
-            }
+            <p class="cliente-card-doc"><span class="sit" [ngClass]="'sit-' + c.situacion">{{ etiquetaSituacion(c.situacion) }}</span></p>
+            <p class="cliente-card-doc">Registrado por: {{ c.creado_por_nombre || '—' }}</p>
           </div>
         </div>
       }

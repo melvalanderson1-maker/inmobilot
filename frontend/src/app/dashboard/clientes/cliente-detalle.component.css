@@ -327,3 +327,74 @@
   font: inherit;
 }
 .rea-actions { display: flex; justify-content: flex-end; gap: 8px; }
+
+
+
+/* ---- Botones de filtro (ejecutivo y situación) ---- */
+.chips-fila {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 10px 0 4px;
+}
+.chip-filtro {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text-2);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s var(--ease), border-color 0.15s var(--ease);
+}
+.chip-filtro:hover { background: var(--row-hover); }
+.chip-filtro.activo {
+  background: var(--brand-soft);
+  border-color: var(--brand);
+  color: var(--brand-text);
+}
+.chip-n {
+  min-width: 24px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--strip);
+  color: var(--text-2);
+  font-size: 0.85em;
+  text-align: center;
+}
+.chip-sit { padding: 6px 12px; font-size: 0.92em; }
+.filtro-fecha {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-3);
+  font-size: 0.9em;
+}
+.filtro-fecha input {
+  padding: 8px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+
+/* ---- Insignia de situación ---- */
+.sit {
+  display: inline-block;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 0.82em;
+  font-weight: 600;
+  background: var(--strip);
+  color: var(--text-3);
+}
+.sit-con_deuda { background: var(--bad-bg); color: var(--bad); }
+.sit-cancelado { background: var(--ok-bg); color: var(--ok); }
+.sit-pagando { background: var(--brand-soft); color: var(--brand-text); }
+.sit-separacion_vigente { background: #fff4d6; color: #8a5a00; }
+.sit-con_compra { background: var(--surface-2); color: var(--text-2); }

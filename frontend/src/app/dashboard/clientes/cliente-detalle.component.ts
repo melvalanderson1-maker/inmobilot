@@ -24,7 +24,10 @@ export class ClienteDetalleComponent implements OnInit {
   registrandoConyuge = signal(false);
 
   /** true = se pueden cambiar los DNI desde el detalle. Poner en false al terminar la carga de datos. */
-  readonly permitirEditarArchivos = true;
+  /** Solo el dueño del cliente (o admin/gerencia) puede subir o cambiar archivos */
+  get permitirEditarArchivos(): boolean {
+    return this.cliente()?.es_editable !== false;
+  }
   reemplazandoDni = signal<string | null>(null);
 
   // ---- Reasignar cliente (solo admin y gerencia) ----

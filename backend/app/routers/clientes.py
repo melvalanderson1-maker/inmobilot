@@ -1,8 +1,9 @@
+from datetime import date
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
-from sqlalchemy import exists, or_
+from sqlalchemy import and_, exists, func, or_, select
 from sqlalchemy.orm import Session, joinedload, selectinload
 
 from app.core.database import get_db
@@ -111,7 +112,7 @@ def _coincidencia(db: Session, usuario: m.Usuario, c: m.Cliente) -> dict:
         "id": c.id,
         "nombre": nombre,
         "tipo_documento": c.tipo_documento,
-        "numero_documento": c.numero_documento if puede_ver else None,
+        "numero_documento": c.numero_documento,
         "registrado_por": c.registrador.nombre if c.registrador else None,
         "activo": c.activo,
         "puede_ver": puede_ver,
@@ -155,30 +156,72 @@ def verificar_duplicado(
 
     return {"por_documento": por_documento, "por_nombre": por_nombre}
 
-@router.get("/paginado")
-def listar_clientes_paginado(
-    busqueda: Optional[str] = None,
-    tipo_persona: Optional[str] = None,
-    activo: Optional[bool] = None,
-    id_usuario: Optional[int] = None,
-    solo_mios: bool = False,
-    pagina: int = 1,
-    por_pagina: int = 20,
-    usuario: m.Usuario = Depends(require_permiso("ver_clientes")),
-    db: Session = Depends(get_db),
-):
-    query = db.query(m.Cliente).filter(m.Cliente.id_empresa == usuario.id_empresa)
+VENTA_NULA = [m.EstadoVentaEnum.cancelada, m.EstadoVentaEnum.anulada]
+SEP_ACTIVA = [
+    m.EstadoSeparacionEnum.vigente,
+    m.EstadoSeparacionEnum.pendiente_caja,
+    m.EstadoSeparacionEnum.pendiente_facturacion,
+]
+SITUACIONES = ("cancelado", "con_deuda", "pagando", "separacion_vigente", "con_compra", "sin_operaciones")
 
-    if _solo_propios(usuario):
-        query = query.filter(_condicion_suyo(usuario))
-    elif solo_mios:
-        query = query.filter(m.Cliente.id_usuario_registro == usuario.id)
-    elif id_usuario:
-        query = query.filter(m.Cliente.id_usuario_registro == id_usuario)
+
+def _venta_valida(*extra):
+    """El cliente es comprador de una venta que no está cancelada ni anulada (+ condiciones extra)."""
+    return exists().where(
+        m.VentaCliente.id_cliente == m.Cliente.id,
+        m.Venta.id == m.VentaCliente.id_venta,
+        m.Venta.estado.notin_(VENTA_NULA),
+        *extra,
+    )
+
+
+def _cond_situacion(situacion: str):
+    hoy = date.today()
+    vigentes = [m.EstadoContratoEnum.vigente, m.EstadoContratoEnum.moroso]
+    if situacion == "cancelado":  # ya pagó todo (los desistimientos no cuentan)
+        return or_(
+            _venta_valida(m.Venta.estado == m.EstadoVentaEnum.finalizada),
+            _venta_valida(m.Contrato.id == m.Venta.id_contrato, m.Contrato.estado == m.EstadoContratoEnum.cancelado),
+        )
+    if situacion == "pagando":
+        return _venta_valida(m.Contrato.id == m.Venta.id_contrato, m.Contrato.estado.in_(vigentes))
+    if situacion == "con_deuda":
+        return _venta_valida(
+            m.Contrato.id == m.Venta.id_contrato,
+            m.Contrato.estado.in_(vigentes),
+            m.CronogramaPago.id_contrato == m.Contrato.id,
+            m.CronogramaPago.requiere_pago.is_(True),
+            m.CronogramaPago.estado.in_([m.EstadoCuotaEnum.pendiente, m.EstadoCuotaEnum.parcial, m.EstadoCuotaEnum.vencida]),
+            m.CronogramaPago.fecha_pago_programada < hoy,
+        )
+    if situacion == "separacion_vigente":
+        return exists().where(m.Separacion.id_cliente == m.Cliente.id, m.Separacion.estado.in_(SEP_ACTIVA))
+    if situacion == "con_compra":
+        return _venta_valida()
+    if situacion == "sin_operaciones":
+        return and_(~_venta_valida(), ~_cond_situacion("separacion_vigente"))
+    raise HTTPException(status_code=422, detail="Situación no válida")
+
+
+def _condicion_de(id_usuario: int):
+    """Cliente de un ejecutivo = lo registró él o tiene una separación con él."""
+    return or_(
+        m.Cliente.id_usuario_registro == id_usuario,
+        exists().where(m.Separacion.id_cliente == m.Cliente.id, m.Separacion.id_ejecutivo == id_usuario),
+    )
+
+
+def _aplicar_filtros(query, busqueda, tipo_persona, activo, situacion, fecha_desde, fecha_hasta):
     if tipo_persona:
         query = query.filter(m.Cliente.tipo_persona == tipo_persona)
     if activo is not None:
         query = query.filter(m.Cliente.activo == activo)
+    if situacion:
+        query = query.filter(_cond_situacion(situacion))
+    if fecha_desde:
+        query = query.filter(func.date(m.Cliente.created_at) >= fecha_desde)
+    if fecha_hasta:
+        query = query.filter(func.date(m.Cliente.created_at) <= fecha_hasta)
     if busqueda:
         for palabra in busqueda.strip().split():
             texto = f"%{palabra}%"
@@ -193,23 +236,141 @@ def listar_clientes_paginado(
                     ilike_u(m.Cliente.representante_legal, palabra),
                 )
             )
+    return query
+
+
+def _situacion_por_cliente(db: Session, ids: list[int]) -> dict[int, str]:
+    """Una insignia por cliente, en orden de importancia."""
+    if not ids:
+        return {}
+    filas = (
+        db.query(
+            m.Cliente.id,
+            _cond_situacion("con_deuda").label("deuda"),
+            _cond_situacion("cancelado").label("cancelado"),
+            _cond_situacion("pagando").label("pagando"),
+            _cond_situacion("separacion_vigente").label("sep"),
+            _cond_situacion("con_compra").label("compra"),
+        )
+        .filter(m.Cliente.id.in_(ids))
+        .all()
+    )
+    out = {}
+    for f in filas:
+        if f.deuda:
+            out[f.id] = "con_deuda"
+        elif f.cancelado:
+            out[f.id] = "cancelado"
+        elif f.pagando:
+            out[f.id] = "pagando"
+        elif f.sep:
+            out[f.id] = "separacion_vigente"
+        elif f.compra:
+            out[f.id] = "con_compra"
+        else:
+            out[f.id] = "sin_operaciones"
+    return out
+
+
+@router.get("/paginado")
+def listar_clientes_paginado(
+    busqueda: Optional[str] = None,
+    tipo_persona: Optional[str] = None,
+    activo: Optional[bool] = None,
+    id_usuario: Optional[int] = None,
+    solo_mios: bool = False,
+    situacion: Optional[str] = None,
+    fecha_desde: Optional[date] = None,
+    fecha_hasta: Optional[date] = None,
+    orden: str = "recientes",
+    pagina: int = 1,
+    por_pagina: int = 20,
+    usuario: m.Usuario = Depends(require_permiso("ver_clientes")),
+    db: Session = Depends(get_db),
+):
+    query = db.query(m.Cliente).filter(m.Cliente.id_empresa == usuario.id_empresa)
+    # Todos ven todos los clientes; el ejecutivo es solo un filtro
+    if solo_mios:
+        query = query.filter(_condicion_de(usuario.id))
+    elif id_usuario:
+        query = query.filter(_condicion_de(id_usuario))
+    query = _aplicar_filtros(query, busqueda, tipo_persona, activo, situacion, fecha_desde, fecha_hasta)
 
     total = query.count()
     por_pagina = max(1, min(por_pagina, 100))
     paginas = max(1, -(-total // por_pagina))
     pagina = min(max(1, pagina), paginas)
+
+    if orden == "antiguos":
+        orden_sql = (m.Cliente.created_at.asc(), m.Cliente.id.asc())
+    elif orden == "nombre":
+        orden_sql = (func.lower(m.Cliente.apellidos), func.lower(m.Cliente.nombres), m.Cliente.id.asc())
+    else:
+        orden_sql = (m.Cliente.created_at.desc(), m.Cliente.id.desc())
+
     filas = (
         query.options(joinedload(m.Cliente.conyuge), joinedload(m.Cliente.registrador))
-        .order_by(m.Cliente.created_at.desc(), m.Cliente.id.desc())
+        .order_by(*orden_sql)
         .offset((pagina - 1) * por_pagina)
         .limit(por_pagina)
         .all()
     )
+    sit = _situacion_por_cliente(db, [c.id for c in filas])
+    items = []
+    for c in filas:
+        d = s.ClienteOut.model_validate(c).model_dump(mode="json")
+        d["situacion"] = sit.get(c.id)
+        items.append(d)
+    return {"items": items, "total": total, "pagina": pagina, "por_pagina": por_pagina}
+
+
+@router.get("/resumen")
+def resumen_clientes(
+    busqueda: Optional[str] = None,
+    tipo_persona: Optional[str] = None,
+    activo: Optional[bool] = None,
+    id_usuario: Optional[int] = None,
+    situacion: Optional[str] = None,
+    fecha_desde: Optional[date] = None,
+    fecha_hasta: Optional[date] = None,
+    usuario: m.Usuario = Depends(require_permiso("ver_clientes")),
+    db: Session = Depends(get_db),
+):
+    """Contadores de los botones: por ejecutivo (respeta los demás filtros) y por situación (respeta el ejecutivo)."""
+    base = db.query(m.Cliente).filter(m.Cliente.id_empresa == usuario.id_empresa)
+
+    # --- por ejecutivo: todos los filtros menos el ejecutivo ---
+    q_ej = _aplicar_filtros(base, busqueda, tipo_persona, activo, situacion, fecha_desde, fecha_hasta)
+    total = q_ej.count()
+    ids_sel = select(q_ej.with_entities(m.Cliente.id).subquery().c.id)
+    a = db.query(m.Cliente.id_usuario_registro.label("u"), m.Cliente.id.label("c")).filter(
+        m.Cliente.id.in_(ids_sel), m.Cliente.id_usuario_registro.isnot(None)
+    )
+    b = db.query(m.Separacion.id_ejecutivo.label("u"), m.Separacion.id_cliente.label("c")).filter(
+        m.Separacion.id_cliente.in_(ids_sel), m.Separacion.id_ejecutivo.isnot(None)
+    )
+    pares = a.union(b).subquery()
+    filas = (
+        db.query(m.Usuario.id, m.Usuario.nombre, func.count().label("n"))
+        .select_from(pares)
+        .join(m.Usuario, m.Usuario.id == pares.c.u)
+        .group_by(m.Usuario.id, m.Usuario.nombre)
+        .order_by(func.count().desc(), m.Usuario.nombre)
+        .all()
+    )
+
+    # --- por situación: todos los filtros menos la situación, con el ejecutivo elegido ---
+    q_sit = _aplicar_filtros(base, busqueda, tipo_persona, activo, None, fecha_desde, fecha_hasta)
+    if id_usuario:
+        q_sit = q_sit.filter(_condicion_de(id_usuario))
+    situaciones = {"todos": q_sit.count()}
+    for clave in SITUACIONES:
+        situaciones[clave] = q_sit.filter(_cond_situacion(clave)).count()
+
     return {
-        "items": [s.ClienteOut.model_validate(c).model_dump(mode="json") for c in filas],
         "total": total,
-        "pagina": pagina,
-        "por_pagina": por_pagina,
+        "por_ejecutivo": [{"id": i, "nombre": n, "total": c} for i, n, c in filas],
+        "situaciones": situaciones,
     }
 
 
@@ -309,7 +470,7 @@ def obtener_cliente(
     )
     if not cliente:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Cliente no encontrado")
-    _exigir_suyo(db, usuario, cliente.id)
+    es_editable = (not _solo_propios(usuario)) or _es_suyo(db, usuario, cliente.id)
 
     ids_proyectos = get_ids_proyectos_usuario(db, usuario)
     query_sep = (
@@ -322,6 +483,7 @@ def obtener_cliente(
     separaciones = query_sep.order_by(m.Separacion.created_at.desc()).all()
 
     data = s.ClienteDetalleOut.model_validate(cliente)
+    data.es_editable = es_editable
     data.separaciones = [
         s.ClienteHistorialSeparacionOut(
             id=sep.id,

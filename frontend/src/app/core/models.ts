@@ -465,6 +465,7 @@ export type EstadoSeparacion =
 export interface Cliente {
   id_usuario_registro?: number | null;
   creado_por_nombre?: string | null;
+  situacion?: string | null;
   id: number;
   tipo_persona: TipoPersona;
   tipo_documento: string;
@@ -502,6 +503,7 @@ export interface ClienteHistorialSeparacion {
 
 export interface ClienteDetalle extends Cliente {
   separaciones: ClienteHistorialSeparacion[];
+  es_editable?: boolean;
 }
 
 export interface ComprobanteCreate {

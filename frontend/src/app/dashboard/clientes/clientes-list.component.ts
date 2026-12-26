@@ -13,6 +13,7 @@ interface ResumenClientes {
   total: number;
   por_ejecutivo: { id: number; nombre: string; total: number }[];
   situaciones: Record<string, number>;
+  tipos: Record<string, number>;
 }
 
 @Component({
@@ -184,6 +185,15 @@ export class ClientesListComponent implements OnInit, OnDestroy {
 
   contarSituacion(v: string): number | string {
     return this.resumen()?.situaciones?.[v || 'todos'] ?? '…';
+  }
+
+  elegirTipo(v: 'todos' | 'natural' | 'juridica'): void {
+    this.filtroTipo = v;
+    this.cargar();
+  }
+
+  contarTipo(v: string): number | string {
+    return this.resumen()?.tipos?.[v] ?? '…';
   }
 
   etiquetaSituacion(v: string | null | undefined): string {

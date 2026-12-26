@@ -367,10 +367,21 @@ def resumen_clientes(
     for clave in SITUACIONES:
         situaciones[clave] = q_sit.filter(_cond_situacion(clave)).count()
 
+    # --- por tipo de persona: todos los filtros menos el tipo, con el ejecutivo elegido ---
+    q_tipo = _aplicar_filtros(base, busqueda, None, activo, situacion, fecha_desde, fecha_hasta)
+    if id_usuario:
+        q_tipo = q_tipo.filter(_condicion_de(id_usuario))
+    tipos = {
+        "todos": q_tipo.count(),
+        "natural": q_tipo.filter(m.Cliente.tipo_persona == "natural").count(),
+        "juridica": q_tipo.filter(m.Cliente.tipo_persona == "juridica").count(),
+    }
+
     return {
         "total": total,
         "por_ejecutivo": [{"id": i, "nombre": n, "total": c} for i, n, c in filas],
         "situaciones": situaciones,
+        "tipos": tipos,
     }
 
 

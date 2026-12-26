@@ -18,66 +18,90 @@
     </button>
   </div>
 
-  <!-- FILTROS -->
-  <div class="filtros-bar">
-    <label class="buscador">
-      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><line x1="21" y1="21" x2="16.65" y2="16.65" /></svg>
-      <input
-        type="text"
-        class="filtro-busqueda"
-        placeholder="Buscar por nombre, documento, razón social o teléfono..."
-        aria-label="Buscar clientes"
-        [(ngModel)]="busqueda"
-        (keyup.enter)="cargar()"
-        (ngModelChange)="alEscribir()"
-      />
-    </label>
-    <select class="filtro-select" aria-label="Tipo de cliente" [(ngModel)]="filtroTipo" (ngModelChange)="cargar()">
-      <option value="todos">Todos los tipos</option>
-      <option value="natural">Persona natural</option>
-      <option value="juridica">Persona jurídica</option>
-    </select>
-    <select class="filtro-select" aria-label="Estado" [(ngModel)]="filtroActivo" (ngModelChange)="cargar()">
-      <option value="">Activos e inactivos</option>
-      <option value="true">Solo activos</option>
-      <option value="false">Solo inactivos</option>
-    </select>
-    <select class="filtro-select" aria-label="Ordenar" [(ngModel)]="orden" (ngModelChange)="cargar()">
-      <option value="recientes">Más recientes</option>
-      <option value="antiguos">Más antiguos</option>
-      <option value="nombre">Por apellido (A-Z)</option>
-    </select>
-    <label class="filtro-fecha">Registrado desde
-      <input type="date" [(ngModel)]="fechaDesde" (ngModelChange)="cargar()" />
-    </label>
-    <label class="filtro-fecha">hasta
-      <input type="date" [(ngModel)]="fechaHasta" (ngModelChange)="cargar()" />
-    </label>
-    <button class="btn-secundario" (click)="cargar()">Buscar</button>
-    @if (hayFiltros) {
-      <button class="btn-secundario" (click)="limpiarFiltros()">Limpiar filtros</button>
-    }
-  </div>
+  <!-- ============ BARRA DE FILTROS ============ -->
+  <section class="fx-card">
+    <div class="fx-fila">
+      <div class="fx-buscador">
+        <svg class="fx-buscador-ico" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m21 21-4.3-4.3" /></svg>
+        <input
+          type="text"
+          autocomplete="off"
+          spellcheck="false"
+          placeholder="Buscar por nombre, DNI, razón social, RUC o teléfono…"
+          aria-label="Buscar clientes"
+          [(ngModel)]="busqueda"
+          (ngModelChange)="alEscribir()"
+          (keyup.enter)="cargar()"
+          (keydown.escape)="busqueda = ''; cargar()"
+        />
+      </div>
+      <div class="fx-campo">
+        <label for="fxEstado">Estado</label>
+        <select id="fxEstado" [(ngModel)]="filtroActivo" (ngModelChange)="cargar()">
+          <option value="">Todos</option>
+          <option value="true">Activos</option>
+          <option value="false">Inactivos</option>
+        </select>
+      </div>
+      <div class="fx-campo">
+        <label for="fxOrden">Orden</label>
+        <select id="fxOrden" [(ngModel)]="orden" (ngModelChange)="cargar()">
+          <option value="recientes">Más recientes</option>
+          <option value="antiguos">Más antiguos</option>
+          <option value="nombre">Apellido (A-Z)</option>
+        </select>
+      </div>
+    </div>
 
-  <!-- BOTONES POR EJECUTIVO -->
-  <div class="chips-fila" role="group" aria-label="Clientes por ejecutivo">
-    <button type="button" class="chip-filtro" [class.activo]="filtroEjecutivo === ''" (click)="elegirEjecutivo('')">
-      Todos <span class="chip-n">{{ resumen()?.total ?? '…' }}</span>
+    <div class="fx-fila fx-fila-meta">
+      <span class="fx-contador" aria-live="polite">{{ total() }} {{ total() === 1 ? 'cliente' : 'clientes' }}</span>
+      <div class="fx-campo">
+        <label for="fxDesde">Registrado desde</label>
+        <input id="fxDesde" type="date" [(ngModel)]="fechaDesde" (ngModelChange)="cargar()" />
+      </div>
+      <div class="fx-campo">
+        <label for="fxHasta">hasta</label>
+        <input id="fxHasta" type="date" [(ngModel)]="fechaHasta" (ngModelChange)="cargar()" />
+      </div>
+      @if (hayFiltros) {
+        <button type="button" class="fx-link" (click)="limpiarFiltros()">Limpiar filtros</button>
+      }
+    </div>
+
+    <div class="fx-chips" role="group" aria-label="Filtrar por situación">
+      @for (st of situaciones; track st.v) {
+        <button type="button" class="fx-chip" [class.activo]="filtroSituacion === st.v" (click)="elegirSituacion(st.v)">
+          {{ st.t }} <strong>{{ contarSituacion(st.v) }}</strong>
+        </button>
+      }
+    </div>
+
+    <div class="fx-chips" role="group" aria-label="Clientes por ejecutivo de ventas">
+      <button type="button" class="fx-chip fx-ejec" [class.activo]="filtroEjecutivo === ''" (click)="elegirEjecutivo('')">
+        Todos los ejecutivos
+      </button>
+      @for (e of resumen()?.por_ejecutivo ?? []; track e.id) {
+        <button type="button" class="fx-chip fx-ejec" [class.activo]="filtroEjecutivo === '' + e.id" (click)="elegirEjecutivo('' + e.id)">
+          {{ e.nombre }} <strong>{{ e.total }}</strong>
+        </button>
+      }
+    </div>
+  </section>
+
+  <!-- ============ TARJETAS (tipo de persona) ============ -->
+  <div class="fx-kpis">
+    <button type="button" class="fx-kpi" [class.activo]="filtroTipo === 'todos'" (click)="elegirTipo('todos')">
+      <span class="fx-kpi-label">Todos los clientes</span>
+      <span class="fx-kpi-valor">{{ contarTipo('todos') }}</span>
     </button>
-    @for (e of resumen()?.por_ejecutivo ?? []; track e.id) {
-      <button type="button" class="chip-filtro" [class.activo]="filtroEjecutivo === '' + e.id" (click)="elegirEjecutivo('' + e.id)">
-        {{ e.nombre }} <span class="chip-n">{{ e.total }}</span>
-      </button>
-    }
-  </div>
-
-  <!-- BOTONES POR SITUACIÓN -->
-  <div class="chips-fila" role="group" aria-label="Clientes por situación">
-    @for (st of situaciones; track st.v) {
-      <button type="button" class="chip-filtro chip-sit" [class.activo]="filtroSituacion === st.v" (click)="elegirSituacion(st.v)">
-        {{ st.t }} <span class="chip-n">{{ contarSituacion(st.v) }}</span>
-      </button>
-    }
+    <button type="button" class="fx-kpi fx-kpi-nat" [class.activo]="filtroTipo === 'natural'" (click)="elegirTipo('natural')">
+      <span class="fx-kpi-label">Personas naturales</span>
+      <span class="fx-kpi-valor">{{ contarTipo('natural') }}</span>
+    </button>
+    <button type="button" class="fx-kpi fx-kpi-jur" [class.activo]="filtroTipo === 'juridica'" (click)="elegirTipo('juridica')">
+      <span class="fx-kpi-label">Personas jurídicas</span>
+      <span class="fx-kpi-valor">{{ contarTipo('juridica') }}</span>
+    </button>
   </div>
 
   @if (cargando()) {

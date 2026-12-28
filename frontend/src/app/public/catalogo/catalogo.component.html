@@ -637,15 +637,19 @@
           @if (lote.sunarp_url) {
             <div class="detalle-columna detalle-columna-doc">
               <h4 class="detalle-doc-titulo">Partida registral</h4>
-              <div class="detalle-doc-visor">
-                <iframe [src]="urlDocumentoSeguro(lote)" title="Partida registral del lote" loading="lazy"></iframe>
-              </div>
-              <a class="detalle-sunarp" [href]="lote.sunarp_url" target="_blank" rel="noopener">
+
+              @if (visorPdfDisponible) {
+                <div class="detalle-doc-visor">
+                  <iframe [src]="urlDocumentoSeguro(lote)" title="Partida registral del lote"></iframe>
+                </div>
+              }
+
+              <a class="detalle-sunarp" [href]="urlDocumento(lote)" target="_blank" rel="noopener">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
                   <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/>
                   <path d="M14 2v6h6"/>
                 </svg>
-                Abrir PDF en una pestaña nueva
+                {{ visorPdfDisponible ? 'Abrir PDF en una pestaña nueva' : 'Ver partida registral (PDF)' }}
               </a>
             </div>
           }

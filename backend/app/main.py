@@ -3,8 +3,11 @@ import os
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
+from starlette.concurrency import run_in_threadpool
 
 from app.core.config import settings
+from app.core.database import get_db
+from app.models import models as m
 from app.core.archivos_acceso import autorizado, es_publica
 from app.sockets import socket_app
 
@@ -30,6 +33,29 @@ app.add_middleware(
 )
 
 
+def es_partida_publica(path: str) -> bool:
+    """True solo si el archivo es la partida de un lote visible en el catálogo."""
+    gen = get_db()
+    db = next(gen)
+    try:
+        fila = (
+            db.query(m.Lote.id)
+            .join(m.Proyecto, m.Proyecto.id == m.Lote.id_proyecto)
+            .join(m.Empresa, m.Empresa.id == m.Proyecto.id_empresa)
+            .filter(
+                m.Lote.sunarp_url.endswith(path, autoescape=True),
+                m.Lote.activo.is_(True),
+                m.Lote.estado != m.EstadoLoteEnum.bloqueado,
+                m.Proyecto.activo.is_(True),
+                m.Empresa.activo.is_(True),
+            )
+            .first()
+        )
+        return fila is not None
+    finally:
+        gen.close()
+
+
 class CabecerasArchivosMiddleware:
     """/static: exige sesión salvo las carpetas públicas, y evita que el archivo ejecute algo en tu dominio."""
 
@@ -42,6 +68,9 @@ class CabecerasArchivosMiddleware:
             return
 
         privado = not es_publica(scope["path"])
+        if privado and scope.get("method") in ("GET", "HEAD"):
+            if await run_in_threadpool(es_partida_publica, scope["path"]):
+                privado = False
         if privado and scope.get("method") != "OPTIONS" and not await autorizado(scope):
             cuerpo = b'{"detail":"Inicia sesion para ver este archivo"}'
             await send({

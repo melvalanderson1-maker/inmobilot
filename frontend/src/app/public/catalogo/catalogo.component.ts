@@ -186,22 +186,22 @@ export class CatalogoComponent implements OnInit, OnDestroy {
     let resultado = estado === 'todos' ? this.lotes() : this.lotes().filter((l) => l.estado === estado);
 
     if (min !== null) {
-      resultado = resultado.filter((l) => !l.precio_total_contado || l.precio_total_contado >= min);
+      resultado = resultado.filter((l) => !l.precio_total_base || l.precio_total_base >= min);
     }
     if (max !== null) {
-      resultado = resultado.filter((l) => !l.precio_total_contado || l.precio_total_contado <= max);
+      resultado = resultado.filter((l) => !l.precio_total_base || l.precio_total_base <= max);
     }
 
     if (orden === 'menor') {
       resultado = [...resultado].sort(
-        (a, b) => (a.precio_total_contado ?? Infinity) - (b.precio_total_contado ?? Infinity)
+        (a, b) => (a.precio_total_base ?? Infinity) - (b.precio_total_base ?? Infinity)
       );
     } else if (orden === 'mayor') {
       resultado = [...resultado].sort(
-        (a, b) => (b.precio_total_contado ?? -Infinity) - (a.precio_total_contado ?? -Infinity)
+        (a, b) => (b.precio_total_base ?? -Infinity) - (a.precio_total_base ?? -Infinity)
       );
     }
-
+    
     return resultado;
   });
 
@@ -479,18 +479,23 @@ irALote(lote: LotePublico): void {
 
   private cacheDocPublico: { original: string | null; segura: SafeResourceUrl | null } = { original: null, segura: null };
 
+  // false en navegadores que no muestran PDF dentro de la página (ej. Chrome en Android)
+  readonly visorPdfDisponible = navigator.pdfViewerEnabled !== false;
+
+  urlDocumento(lote: LotePublico | null): string | null {
+    const url = lote?.sunarp_url;
+    return url ? this.componerUrlMarca(url) : null;
+  }
+
   urlDocumentoSeguro(lote: LotePublico | null): SafeResourceUrl | null {
-    const url = lote?.sunarp_url ?? null;
+    const url = this.urlDocumento(lote);
     if (!url) return null;
 
-    // Cacheamos la URL segura para no regenerarla en cada ciclo de detección
-    // de cambios de Angular — regenerarla en cada render era lo que hacía
-    // parpadear el iframe (el navegador lo interpretaba como una recarga).
+    // Se cachea para que el iframe no parpadee en cada ciclo de Angular
     if (this.cacheDocPublico.original !== url) {
-      const urlVisor = `https://docs.google.com/viewer?url=${encodeURIComponent(url)}&embedded=true`;
       this.cacheDocPublico = {
         original: url,
-        segura: this.sanitizer.bypassSecurityTrustResourceUrl(urlVisor),
+        segura: this.sanitizer.bypassSecurityTrustResourceUrl(url),
       };
     }
     return this.cacheDocPublico.segura;
@@ -607,30 +612,12 @@ irALote(lote: LotePublico): void {
     return areas.length ? Math.min(...areas) : null;
   }
 
-  imagenPrincipal(lote: LotePublico): string | null {
-    if (!lote.imagenes || lote.imagenes.length === 0) {
-      return null;
-    }
-
-    const url = lote.imagenes[0].url;
-
-    // Si ya viene como URL completa, la usamos directamente
-    if (url.startsWith('http://') || url.startsWith('https://')) {
-      return url;
-    }
-
-    // En desarrollo, las imágenes están en FastAPI
-    return `http://localhost:8000${url}`;
-  }
 
 
 
-    imagenesUrls(lote: LotePublico): string[] {
-    if (!lote.imagenes || lote.imagenes.length === 0) return [];
-    return lote.imagenes.map((img) => {
-      if (img.url.startsWith('http://') || img.url.startsWith('https://')) return img.url;
-      return `http://localhost:8000${img.url}`;
-    });
+
+  imagenesUrls(lote: LotePublico): string[] {
+    return (lote.imagenes ?? []).map((img) => this.componerUrlMarca(img.url));
   }
 
   indiceActual(lote: LotePublico): number {

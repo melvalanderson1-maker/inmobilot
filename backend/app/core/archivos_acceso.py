@@ -10,10 +10,10 @@ from app.models import models as m
 COOKIE_ARCHIVOS = "inmobilot_archivos"
 
 # Carpetas dentro de /static que se ven sin iniciar sesión (logo, hero, catálogo público de lotes)
-CARPETAS_PUBLICAS = {"lotes", "marca", "branding", "hero", "logos", "mascota", "mapas"}
+CARPETAS_PUBLICAS = {"lotes", "documentos_lote", "marca", "branding", "hero", "logos", "mascota", "mapas"}
 
 
-def es_publica(ruta: str) -> bool:
+def es_publica(ruta: str) -> bool:  
     partes = ruta.split("/")  # ['', 'static', 'carpeta', 'archivo']
     if ".." in partes or len(partes) < 4:
         return False

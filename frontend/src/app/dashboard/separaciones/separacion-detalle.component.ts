@@ -210,6 +210,12 @@ export class SeparacionDetalleComponent implements OnInit, OnDestroy {
   }
 
   volver(): void {
+    // Si vienes de la lista de clientes, vuelves a ella con sus filtros
+    const destino = this.route.snapshot.queryParamMap.get('volverA');
+    if (destino && destino.startsWith('/dashboard/')) {
+      this.router.navigateByUrl(destino);
+      return;
+    }
     this.router.navigate(['/dashboard/separaciones']);
   }
 

@@ -162,6 +162,13 @@ SEP_ACTIVA = [
     m.EstadoSeparacionEnum.pendiente_caja,
     m.EstadoSeparacionEnum.pendiente_facturacion,
 ]
+# Separaciones que no cuentan en el contador del cliente
+SEP_NULA = [
+    m.EstadoSeparacionEnum.rechazada,
+    m.EstadoSeparacionEnum.anulada,
+    m.EstadoSeparacionEnum.vencida,
+    m.EstadoSeparacionEnum.devuelta,
+]
 SITUACIONES = ("cancelado", "con_deuda", "pagando", "separacion_vigente", "con_compra", "sin_operaciones")
 
 
@@ -193,14 +200,35 @@ def _contrato_pagado():
     )
 
 
-def _cond_situacion(situacion: str):
+def _fecha_cancelacion():
+    """Fecha en que se completó el pago del contrato: último pago validado (o la fecha del contrato)."""
+    ultimo = (
+        select(func.max(m.Pago.fecha_pago))
+        .where(m.Pago.id_contrato == m.Contrato.id, m.Pago.estado == "validado")
+        .correlate(m.Contrato)
+        .scalar_subquery()
+    )
+    return func.coalesce(ultimo, m.Contrato.fecha_contrato)
+
+
+def _extra_cancelacion(c_desde, c_hasta):
+    extra = []
+    if c_desde:
+        extra.append(_fecha_cancelacion() >= c_desde)
+    if c_hasta:
+        extra.append(_fecha_cancelacion() <= c_hasta)
+    return extra
+
+
+def _cond_situacion(situacion: str, c_desde=None, c_hasta=None):
     hoy = date.today()
     vigentes = [m.EstadoContratoEnum.vigente, m.EstadoContratoEnum.moroso]
     if situacion == "cancelado":  # ya pagó todo (los desistimientos no cuentan)
-        return or_(
-            _venta_valida(m.Venta.estado == m.EstadoVentaEnum.finalizada),
-            _venta_valida(m.Contrato.id == m.Venta.id_contrato, _contrato_pagado()),
-        )
+        extra = _extra_cancelacion(c_desde, c_hasta)
+        pagado = _venta_valida(m.Contrato.id == m.Venta.id_contrato, _contrato_pagado(), *extra)
+        if extra:
+            return pagado
+        return or_(_venta_valida(m.Venta.estado == m.EstadoVentaEnum.finalizada), pagado)
     if situacion == "pagando":
         return _venta_valida(
             m.Contrato.id == m.Venta.id_contrato,
@@ -225,6 +253,23 @@ def _cond_situacion(situacion: str):
     raise HTTPException(status_code=422, detail="Situación no válida")
 
 
+def _ultima_cancelacion_cliente():
+    """Fecha de la cancelación más reciente del cliente (para ordenar)."""
+    return (
+        select(func.max(_fecha_cancelacion()))
+        .select_from(m.VentaCliente)
+        .join(m.Venta, m.Venta.id == m.VentaCliente.id_venta)
+        .join(m.Contrato, m.Contrato.id == m.Venta.id_contrato)
+        .where(
+            m.VentaCliente.id_cliente == m.Cliente.id,
+            m.Venta.estado.notin_(VENTA_NULA),
+            _contrato_pagado(),
+        )
+        .correlate(m.Cliente)
+        .scalar_subquery()
+    )
+
+
 def _condicion_de(id_usuario: int):
     """Cliente de un ejecutivo = lo registró él o tiene una separación con él."""
     return or_(
@@ -233,13 +278,15 @@ def _condicion_de(id_usuario: int):
     )
 
 
-def _aplicar_filtros(query, busqueda, tipo_persona, activo, situacion, fecha_desde, fecha_hasta):
+def _aplicar_filtros(query, busqueda, tipo_persona, activo, situacion, fecha_desde, fecha_hasta, c_desde=None, c_hasta=None):
     if tipo_persona:
         query = query.filter(m.Cliente.tipo_persona == tipo_persona)
     if activo is not None:
         query = query.filter(m.Cliente.activo == activo)
     if situacion:
-        query = query.filter(_cond_situacion(situacion))
+        query = query.filter(_cond_situacion(situacion, c_desde, c_hasta))
+    elif c_desde or c_hasta:
+        query = query.filter(_cond_situacion("cancelado", c_desde, c_hasta))
     if fecha_desde:
         query = query.filter(func.date(m.Cliente.created_at) >= fecha_desde)
     if fecha_hasta:
@@ -294,6 +341,129 @@ def _situacion_por_cliente(db: Session, ids: list[int]) -> dict[int, str]:
     return out
 
 
+def _operaciones_por_cliente(db: Session, usuario: m.Usuario, ids: list[int]) -> dict[int, dict]:
+    """Ventas y separaciones de cada cliente de la página, con contadores, cancelaciones y si el usuario puede abrirlas."""
+    out = {
+        i: {"ventas": [], "separaciones": [], "n_ventas": 0, "n_separaciones": 0, "n_cancelados": 0, "ultima_cancelacion": None}
+        for i in ids
+    }
+    if not ids:
+        return out
+    ids_proy = get_ids_proyectos_usuario(db, usuario)
+    solo_propios = _solo_propios(usuario)
+    vigentes = (m.EstadoContratoEnum.vigente, m.EstadoContratoEnum.moroso)
+
+    filas_v = (
+        db.query(
+            m.VentaCliente.id_cliente,
+            m.Venta.id,
+            m.Venta.estado,
+            m.Venta.created_at,
+            m.Venta.id_contrato,
+            m.Venta.id_proyecto,
+            m.Lote.codigo.label("lote"),
+            m.Contrato.estado.label("est_contrato"),
+            m.Contrato.numero_contrato,
+            m.Contrato.fecha_contrato,
+        )
+        .join(m.Venta, m.Venta.id == m.VentaCliente.id_venta)
+        .join(m.Lote, m.Lote.id == m.Venta.id_lote)
+        .outerjoin(m.Contrato, m.Contrato.id == m.Venta.id_contrato)
+        .filter(m.VentaCliente.id_cliente.in_(ids))
+        .order_by(m.Venta.created_at.desc(), m.Venta.id.desc())
+        .all()
+    )
+    ids_ct = [f.id_contrato for f in filas_v if f.id_contrato]
+    cuotas, ult_pago = {}, {}
+    if ids_ct:
+        for r in (
+            db.query(
+                m.CronogramaPago.id_contrato,
+                func.count().label("total"),
+                func.count().filter(m.CronogramaPago.estado != m.EstadoCuotaEnum.pagada).label("pend"),
+            )
+            .filter(m.CronogramaPago.id_contrato.in_(ids_ct), m.CronogramaPago.requiere_pago.is_(True))
+            .group_by(m.CronogramaPago.id_contrato)
+            .all()
+        ):
+            cuotas[r.id_contrato] = (r.total, r.pend)
+        for r in (
+            db.query(m.Pago.id_contrato, func.max(m.Pago.fecha_pago).label("ult"))
+            .filter(m.Pago.id_contrato.in_(ids_ct), m.Pago.estado == "validado")
+            .group_by(m.Pago.id_contrato)
+            .all()
+        ):
+            ult_pago[r.id_contrato] = r.ult
+
+    for f in filas_v:
+        nula = f.estado in VENTA_NULA
+        pagado = False
+        if not nula:
+            total, pend = cuotas.get(f.id_contrato, (0, 0))
+            pagado = (
+                f.estado == m.EstadoVentaEnum.finalizada
+                or f.est_contrato == m.EstadoContratoEnum.cancelado
+                or (f.est_contrato in vigentes and total > 0 and pend == 0)
+            )
+        fecha_c = (ult_pago.get(f.id_contrato) or f.fecha_contrato) if pagado else None
+        o = out[f.id_cliente]
+        o["ventas"].append({
+            "tipo": "venta",
+            "id": f.id,
+            "codigo": f.numero_contrato or f"V-{f.id:06d}",
+            "lote": f.lote,
+            "estado": f.estado.value,
+            "fecha": f.created_at.date().isoformat() if f.created_at else None,
+            "id_contrato": f.id_contrato,
+            "cancelado": pagado,
+            "fecha_cancelacion": fecha_c.isoformat() if fecha_c else None,
+            "nula": nula,
+            "puede_abrir": ids_proy is None or f.id_proyecto in ids_proy,
+        })
+        if not nula:
+            o["n_ventas"] += 1
+        if pagado:
+            o["n_cancelados"] += 1
+            if fecha_c and (o["ultima_cancelacion"] is None or fecha_c.isoformat() > o["ultima_cancelacion"]):
+                o["ultima_cancelacion"] = fecha_c.isoformat()
+
+    filas_s = (
+        db.query(
+            m.Separacion.id_cliente,
+            m.Separacion.id,
+            m.Separacion.estado,
+            m.Separacion.fecha_inicio,
+            m.Separacion.id_ejecutivo,
+            m.Separacion.id_proyecto,
+            m.Lote.codigo.label("lote"),
+        )
+        .join(m.Lote, m.Lote.id == m.Separacion.id_lote)
+        .filter(m.Separacion.id_cliente.in_(ids))
+        .order_by(m.Separacion.fecha_inicio.desc(), m.Separacion.id.desc())
+        .all()
+    )
+    for f in filas_s:
+        nula = f.estado in SEP_NULA
+        o = out[f.id_cliente]
+        ajena = solo_propios and f.id_ejecutivo != usuario.id
+        o["separaciones"].append({
+            "tipo": "separacion",
+            "id": f.id,
+            "codigo": f"Sep. {f.id}",
+            "lote": f.lote,
+            "estado": f.estado.value,
+            "fecha": f.fecha_inicio.isoformat() if f.fecha_inicio else None,
+            "id_contrato": None,
+            "cancelado": False,
+            "fecha_cancelacion": None,
+            "nula": nula,
+            "puede_abrir": (not ajena) and (ids_proy is None or f.id_proyecto in ids_proy),
+        })
+        if not nula:
+            o["n_separaciones"] += 1
+    return out
+
+
 @router.get("/paginado")
 def listar_clientes_paginado(
     busqueda: Optional[str] = None,
@@ -304,6 +474,8 @@ def listar_clientes_paginado(
     situacion: Optional[str] = None,
     fecha_desde: Optional[date] = None,
     fecha_hasta: Optional[date] = None,
+    cancel_desde: Optional[date] = None,
+    cancel_hasta: Optional[date] = None,
     orden: str = "recientes",
     pagina: int = 1,
     por_pagina: int = 20,
@@ -316,7 +488,7 @@ def listar_clientes_paginado(
         query = query.filter(_condicion_de(usuario.id))
     elif id_usuario:
         query = query.filter(_condicion_de(id_usuario))
-    query = _aplicar_filtros(query, busqueda, tipo_persona, activo, situacion, fecha_desde, fecha_hasta)
+    query = _aplicar_filtros(query, busqueda, tipo_persona, activo, situacion, fecha_desde, fecha_hasta, cancel_desde, cancel_hasta)
 
     total = query.count()
     por_pagina = max(1, min(por_pagina, 100))
@@ -327,6 +499,8 @@ def listar_clientes_paginado(
         orden_sql = (m.Cliente.created_at.asc(), m.Cliente.id.asc())
     elif orden == "nombre":
         orden_sql = (func.lower(m.Cliente.apellidos), func.lower(m.Cliente.nombres), m.Cliente.id.asc())
+    elif orden == "cancelacion":
+        orden_sql = (_ultima_cancelacion_cliente().desc().nulls_last(), m.Cliente.id.desc())
     else:
         orden_sql = (m.Cliente.created_at.desc(), m.Cliente.id.desc())
 
@@ -337,11 +511,14 @@ def listar_clientes_paginado(
         .limit(por_pagina)
         .all()
     )
-    sit = _situacion_por_cliente(db, [c.id for c in filas])
+    ids = [c.id for c in filas]
+    sit = _situacion_por_cliente(db, ids)
+    ops = _operaciones_por_cliente(db, usuario, ids)
     items = []
     for c in filas:
         d = s.ClienteOut.model_validate(c).model_dump(mode="json")
         d["situacion"] = sit.get(c.id)
+        d.update(ops[c.id])
         items.append(d)
     return {"items": items, "total": total, "pagina": pagina, "por_pagina": por_pagina}
 
@@ -355,6 +532,8 @@ def resumen_clientes(
     situacion: Optional[str] = None,
     fecha_desde: Optional[date] = None,
     fecha_hasta: Optional[date] = None,
+    cancel_desde: Optional[date] = None,
+    cancel_hasta: Optional[date] = None,
     usuario: m.Usuario = Depends(require_permiso("ver_clientes")),
     db: Session = Depends(get_db),
 ):
@@ -362,7 +541,7 @@ def resumen_clientes(
     base = db.query(m.Cliente).filter(m.Cliente.id_empresa == usuario.id_empresa)
 
     # --- por ejecutivo: todos los filtros menos el ejecutivo ---
-    q_ej = _aplicar_filtros(base, busqueda, tipo_persona, activo, situacion, fecha_desde, fecha_hasta)
+    q_ej = _aplicar_filtros(base, busqueda, tipo_persona, activo, situacion, fecha_desde, fecha_hasta, cancel_desde, cancel_hasta)
     total = q_ej.count()
     ids_sel = select(q_ej.with_entities(m.Cliente.id).subquery().c.id)
     a = db.query(m.Cliente.id_usuario_registro.label("u"), m.Cliente.id.label("c")).filter(
@@ -387,10 +566,16 @@ def resumen_clientes(
         q_sit = q_sit.filter(_condicion_de(id_usuario))
     situaciones = {"todos": q_sit.count()}
     for clave in SITUACIONES:
-        situaciones[clave] = q_sit.filter(_cond_situacion(clave)).count()
+        situaciones[clave] = q_sit.filter(_cond_situacion(clave, cancel_desde, cancel_hasta)).count()
 
-    # Lotes (no personas) con contrato pagado: es lo que se cuenta en la hoja de control
+    # Lotes (no personas) con contrato pagado, dentro del rango de fechas si lo hay
     ids_cli = select(q_sit.with_entities(m.Cliente.id).subquery().c.id)
+    extra = _extra_cancelacion(cancel_desde, cancel_hasta)
+    cond_pagado = (
+        and_(_contrato_pagado(), *extra)
+        if extra
+        else or_(m.Venta.estado == m.EstadoVentaEnum.finalizada, _contrato_pagado())
+    )
     lotes_cancelados = (
         db.query(func.count(func.distinct(m.Venta.id)))
         .select_from(m.Venta)
@@ -399,13 +584,13 @@ def resumen_clientes(
         .filter(
             m.VentaCliente.id_cliente.in_(ids_cli),
             m.Venta.estado.notin_(VENTA_NULA),
-            or_(m.Venta.estado == m.EstadoVentaEnum.finalizada, _contrato_pagado()),
+            cond_pagado,
         )
         .scalar()
     ) or 0
 
     # --- por tipo de persona: todos los filtros menos el tipo, con el ejecutivo elegido ---
-    q_tipo = _aplicar_filtros(base, busqueda, None, activo, situacion, fecha_desde, fecha_hasta)
+    q_tipo = _aplicar_filtros(base, busqueda, None, activo, situacion, fecha_desde, fecha_hasta, cancel_desde, cancel_hasta)
     if id_usuario:
         q_tipo = q_tipo.filter(_condicion_de(id_usuario))
     tipos = {

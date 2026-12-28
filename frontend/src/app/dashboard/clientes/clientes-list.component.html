@@ -49,6 +49,7 @@
           <option value="recientes">Más recientes</option>
           <option value="antiguos">Más antiguos</option>
           <option value="nombre">Apellido (A-Z)</option>
+          <option value="cancelacion">Cancelación más reciente</option>
         </select>
       </div>
     </div>
@@ -80,6 +81,27 @@
         </button>
       }
     </div>
+
+    @if (filtroSituacion === 'cancelado') {
+      <div class="fx-fila fx-fila-cancel">
+        <span class="fx-etiqueta">Fecha de cancelación</span>
+        <div class="fx-campo">
+          <label for="fxCDesde">desde</label>
+          <input id="fxCDesde" type="date" [(ngModel)]="cancelDesde" (ngModelChange)="cargar()" />
+        </div>
+        <div class="fx-campo">
+          <label for="fxCHasta">hasta</label>
+          <input id="fxCHasta" type="date" [(ngModel)]="cancelHasta" (ngModelChange)="cargar()" />
+        </div>
+        <div class="fx-chips fx-presets">
+          <button type="button" class="fx-chip" (click)="rangoCancelacion('ultimos30')">Últimos 30 días</button>
+          <button type="button" class="fx-chip" (click)="rangoCancelacion('mes')">Este mes</button>
+          <button type="button" class="fx-chip" (click)="rangoCancelacion('mes_pasado')">Mes pasado</button>
+          <button type="button" class="fx-chip" (click)="rangoCancelacion('anio')">Este año</button>
+          <button type="button" class="fx-chip" (click)="rangoCancelacion('todo')">Todas las fechas</button>
+        </div>
+      </div>
+    }
 
     <div class="fx-chips" role="group" aria-label="Clientes por ejecutivo de ventas">
       <button type="button" class="fx-chip fx-ejec" [class.activo]="filtroEjecutivo === ''" (click)="elegirEjecutivo('')">
@@ -116,10 +138,26 @@
       <div class="vacio-ico">
         <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M23 21v-2a4 4 0 0 0-3-3.87" /><path d="M16 3.13a4 4 0 0 1 0 7.75" /></svg>
       </div>
-      <p>No se encontraron clientes.</p>
-      <button class="btn-primary" (click)="irANuevo()">Crear el primero</button>
+      <p>No se encontraron clientes con estos filtros.</p>
+      @if (hayFiltros) {
+        <button class="btn-secundario" (click)="limpiarFiltros()">Limpiar filtros</button>
+      } @else {
+        <button class="btn-primary" (click)="irANuevo()">Crear el primero</button>
+      }
     </div>
   } @else {
+    <!-- Contenido de una operación (se reutiliza en el botón directo y en el menú) -->
+    <ng-template #contenidoOp let-op>
+      <span class="acc-cod">{{ op.codigo }}</span>
+      <span class="acc-lote">Lote {{ op.lote }}</span>
+      <span class="acc-est">{{ estadoOp(op.estado) }}</span>
+      @if (op.cancelado) {
+        <span class="acc-ok">Canceló {{ fmtFecha(op.fecha_cancelacion) }}</span>
+      } @else {
+        <span class="acc-fecha">{{ fmtFecha(op.fecha) }}</span>
+      }
+    </ng-template>
+
     <!-- TABLA (escritorio) -->
     <div class="tabla-card tabla-card-scroll vista-tabla" [style.opacity]="refrescando() ? 0.55 : 1" [style.transition]="'opacity .15s'">
       <table class="tabla-clientes">
@@ -131,7 +169,9 @@
             <th>Registrado por</th>
             <th>Tipo</th>
             <th>Situación</th>
-            <th>Estado</th>
+            <th>Operaciones</th>
+            <th>Cancelación</th>
+            <th>Acciones</th>
             <th class="th-flecha"></th>
           </tr>
         </thead>
@@ -149,7 +189,32 @@
               <td>{{ c.creado_por_nombre || '—' }}</td>
               <td><span class="chip chip-tipo">{{ c.tipo_persona === 'juridica' ? 'Jurídica' : 'Natural' }}</span></td>
               <td><span class="sit" [ngClass]="'sit-' + c.situacion">{{ etiquetaSituacion(c.situacion) }}</span></td>
-              <td><span class="chip" [class.chip-activo]="c.activo" [class.chip-inactivo]="!c.activo">{{ c.activo ? 'Activo' : 'Inactivo' }}</span></td>
+              <td>
+                <div class="ops">
+                  <span class="op-pill" [class.vacio]="!c.n_ventas" title="Ventas">Ventas <strong>{{ c.n_ventas ?? 0 }}</strong></span>
+                  <span class="op-pill" [class.vacio]="!c.n_separaciones" title="Separaciones">Sep. <strong>{{ c.n_separaciones ?? 0 }}</strong></span>
+                  @if (c.n_cancelados) {
+                    <span class="op-pill op-ok" title="Lotes cancelados">Cancel. <strong>{{ c.n_cancelados }}</strong></span>
+                  }
+                </div>
+              </td>
+              <td class="num" [title]="tituloCancelaciones(c)">
+                @if (c.ultima_cancelacion) {
+                  {{ fmtFecha(c.ultima_cancelacion) }}
+                  @if ((c.n_cancelados ?? 0) > 1) { <small class="muted">· {{ c.n_cancelados }} lotes</small> }
+                } @else { <span class="muted">—</span> }
+              </td>
+              <td class="td-acc" (click)="$event.stopPropagation()">
+                @if (c.principales.length === 1 && puedeAbrir(c.principales[0])) {
+                  <a class="btn-acc" [routerLink]="rutaOp(c.principales[0])" [queryParams]="paramsVolver()"
+                     [title]="'Ctrl + clic para abrir en otra pestaña'">{{ textoAccion(c.principales[0]) }}</a>
+                } @else if (c.grupos.length) {
+                  <button type="button" class="btn-acc" (click)="abrirMenu(c, $event)" aria-haspopup="menu"
+                          [attr.aria-expanded]="menu()?.c?.id === c.id">Ver operaciones ▾</button>
+                } @else {
+                  <span class="muted">—</span>
+                }
+              </td>
               <td class="td-flecha" aria-hidden="true">
                 <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6" /></svg>
               </td>
@@ -162,17 +227,36 @@
     <!-- TARJETAS (móvil) -->
     <div class="vista-cards" [style.opacity]="refrescando() ? 0.55 : 1" [style.transition]="'opacity .15s'">
       @for (c of clientes(); track c.id) {
-        <div class="cliente-card" (click)="irADetalle(c)">
-          <span class="avatar" aria-hidden="true">{{ nombreCompleto(c).charAt(0) }}</span>
-          <div class="cliente-card-info">
-            <div class="cliente-card-top">
-              <strong>{{ nombreCompleto(c) }}</strong>
-              <span class="chip chip-tipo">{{ c.tipo_persona === 'juridica' ? 'Jurídica' : 'Natural' }}</span>
+        <div class="cliente-card cliente-card-col" (click)="irADetalle(c)">
+          <div class="cliente-card-fila">
+            <span class="avatar" aria-hidden="true">{{ nombreCompleto(c).charAt(0) }}</span>
+            <div class="cliente-card-info">
+              <div class="cliente-card-top">
+                <strong>{{ nombreCompleto(c) }}</strong>
+                <span class="chip chip-tipo">{{ c.tipo_persona === 'juridica' ? 'Jurídica' : 'Natural' }}</span>
+              </div>
+              <p class="cliente-card-doc">{{ c.tipo_persona === 'juridica' ? ('RUC ' + c.ruc) : c.numero_documento }}</p>
+              <p class="cliente-card-doc">{{ c.telefono || 'Sin teléfono' }}</p>
+              <p class="cliente-card-doc">Registrado por: {{ c.creado_por_nombre || '—' }}</p>
+              <p class="cliente-card-doc"><span class="sit" [ngClass]="'sit-' + c.situacion">{{ etiquetaSituacion(c.situacion) }}</span></p>
             </div>
-            <p class="cliente-card-doc">{{ c.tipo_persona === 'juridica' ? ('RUC ' + c.ruc) : c.numero_documento }}</p>
-            <p class="cliente-card-doc">{{ c.telefono || 'Sin teléfono' }}</p>
-            <p class="cliente-card-doc"><span class="sit" [ngClass]="'sit-' + c.situacion">{{ etiquetaSituacion(c.situacion) }}</span></p>
-            <p class="cliente-card-doc">Registrado por: {{ c.creado_por_nombre || '—' }}</p>
+          </div>
+          <div class="ops">
+            <span class="op-pill" [class.vacio]="!c.n_ventas">Ventas <strong>{{ c.n_ventas ?? 0 }}</strong></span>
+            <span class="op-pill" [class.vacio]="!c.n_separaciones">Sep. <strong>{{ c.n_separaciones ?? 0 }}</strong></span>
+            @if (c.n_cancelados) {
+              <span class="op-pill op-ok">Cancel. <strong>{{ c.n_cancelados }}</strong></span>
+            }
+            @if (c.ultima_cancelacion) {
+              <span class="muted">Canceló {{ fmtFecha(c.ultima_cancelacion) }}</span>
+            }
+          </div>
+          <div class="td-acc" (click)="$event.stopPropagation()">
+            @if (c.principales.length === 1 && puedeAbrir(c.principales[0])) {
+              <a class="btn-acc btn-acc-full" [routerLink]="rutaOp(c.principales[0])" [queryParams]="paramsVolver()">{{ textoAccion(c.principales[0]) }}</a>
+            } @else if (c.grupos.length) {
+              <button type="button" class="btn-acc btn-acc-full" (click)="abrirMenu(c, $event)" aria-haspopup="menu">Ver operaciones ▾</button>
+            }
           </div>
         </div>
       }
@@ -185,5 +269,33 @@
       (cambiarPagina)="irAPagina($event)"
       (cambiarTamano)="cambiarTamano($event)"
     />
+
+    <!-- MENÚ DE OPERACIONES (uno solo, flotante) -->
+    @if (menu(); as mn) {
+      <div class="acc-pop" role="menu" aria-label="Operaciones del cliente"
+           [style.top.px]="mn.top" [style.bottom.px]="mn.bottom" [style.left.px]="mn.left" [style.width.px]="mn.ancho"
+           (click)="$event.stopPropagation()">
+        <p class="acc-cab">{{ nombreCompleto(mn.c) }}</p>
+        @for (g of mn.c.grupos; track g.titulo) {
+          <p class="acc-tit">{{ g.titulo }}</p>
+          @for (op of g.items; track op.tipo + '-' + op.id) {
+            <div class="acc-fila" [class.muted-fila]="g.muted">
+              @if (puedeAbrir(op)) {
+                <a class="acc-item" role="menuitem" [routerLink]="rutaOp(op)" [queryParams]="paramsVolver()">
+                  <ng-container *ngTemplateOutlet="contenidoOp; context: { $implicit: op }" />
+                </a>
+              } @else {
+                <span class="acc-item deshab" title="No tienes acceso a este registro">
+                  <ng-container *ngTemplateOutlet="contenidoOp; context: { $implicit: op }" />
+                </span>
+              }
+              @if (op.tipo === 'venta' && op.id_contrato && auth.tieneModulo('contratos') && op.puede_abrir) {
+                <a class="acc-sub" [routerLink]="['/dashboard/contratos']" [queryParams]="{ abrir: op.id_contrato }" title="Cronograma y pagos">Cronograma</a>
+              }
+            </div>
+          }
+        }
+      </div>
+    }
   }
 </div>

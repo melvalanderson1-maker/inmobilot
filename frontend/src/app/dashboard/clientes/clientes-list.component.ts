@@ -14,6 +14,7 @@ interface ResumenClientes {
   por_ejecutivo: { id: number; nombre: string; total: number }[];
   situaciones: Record<string, number>;
   tipos: Record<string, number>;
+  lotes_cancelados?: number;
 }
 
 @Component({

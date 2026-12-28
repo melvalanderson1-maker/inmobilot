@@ -55,6 +55,11 @@
 
     <div class="fx-fila fx-fila-meta">
       <span class="fx-contador" aria-live="polite">{{ total() }} {{ total() === 1 ? 'cliente' : 'clientes' }}</span>
+      @if (filtroSituacion === 'cancelado' && resumen()) {
+        <span class="fx-contador" title="Lotes con contrato pagado en su totalidad (una persona puede tener varios)">
+          {{ resumen()!.lotes_cancelados ?? 0 }} lotes cancelados
+        </span>
+      }
       <div class="fx-campo">
         <label for="fxDesde">Registrado desde</label>
         <input id="fxDesde" type="date" [(ngModel)]="fechaDesde" (ngModelChange)="cargar()" />

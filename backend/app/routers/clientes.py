@@ -175,16 +175,38 @@ def _venta_valida(*extra):
     )
 
 
+def _contrato_pagado():
+    """Contrato pagado en su totalidad: cerrado (cancelado) o con todas sus cuotas pagadas aunque no lo hayan cerrado."""
+    cuota_a_pagar = and_(
+        m.CronogramaPago.id_contrato == m.Contrato.id,
+        m.CronogramaPago.requiere_pago.is_(True),
+    )
+    hay_cuotas = exists().where(cuota_a_pagar)
+    hay_pendientes = exists().where(cuota_a_pagar, m.CronogramaPago.estado != m.EstadoCuotaEnum.pagada)
+    return or_(
+        m.Contrato.estado == m.EstadoContratoEnum.cancelado,
+        and_(
+            m.Contrato.estado.in_([m.EstadoContratoEnum.vigente, m.EstadoContratoEnum.moroso]),
+            hay_cuotas,
+            ~hay_pendientes,
+        ),
+    )
+
+
 def _cond_situacion(situacion: str):
     hoy = date.today()
     vigentes = [m.EstadoContratoEnum.vigente, m.EstadoContratoEnum.moroso]
     if situacion == "cancelado":  # ya pagó todo (los desistimientos no cuentan)
         return or_(
             _venta_valida(m.Venta.estado == m.EstadoVentaEnum.finalizada),
-            _venta_valida(m.Contrato.id == m.Venta.id_contrato, m.Contrato.estado == m.EstadoContratoEnum.cancelado),
+            _venta_valida(m.Contrato.id == m.Venta.id_contrato, _contrato_pagado()),
         )
     if situacion == "pagando":
-        return _venta_valida(m.Contrato.id == m.Venta.id_contrato, m.Contrato.estado.in_(vigentes))
+        return _venta_valida(
+            m.Contrato.id == m.Venta.id_contrato,
+            m.Contrato.estado.in_(vigentes),
+            ~_contrato_pagado(),
+        )
     if situacion == "con_deuda":
         return _venta_valida(
             m.Contrato.id == m.Venta.id_contrato,
@@ -367,6 +389,21 @@ def resumen_clientes(
     for clave in SITUACIONES:
         situaciones[clave] = q_sit.filter(_cond_situacion(clave)).count()
 
+    # Lotes (no personas) con contrato pagado: es lo que se cuenta en la hoja de control
+    ids_cli = select(q_sit.with_entities(m.Cliente.id).subquery().c.id)
+    lotes_cancelados = (
+        db.query(func.count(func.distinct(m.Venta.id)))
+        .select_from(m.Venta)
+        .join(m.VentaCliente, m.VentaCliente.id_venta == m.Venta.id)
+        .join(m.Contrato, m.Contrato.id == m.Venta.id_contrato)
+        .filter(
+            m.VentaCliente.id_cliente.in_(ids_cli),
+            m.Venta.estado.notin_(VENTA_NULA),
+            or_(m.Venta.estado == m.EstadoVentaEnum.finalizada, _contrato_pagado()),
+        )
+        .scalar()
+    ) or 0
+
     # --- por tipo de persona: todos los filtros menos el tipo, con el ejecutivo elegido ---
     q_tipo = _aplicar_filtros(base, busqueda, None, activo, situacion, fecha_desde, fecha_hasta)
     if id_usuario:
@@ -382,8 +419,8 @@ def resumen_clientes(
         "por_ejecutivo": [{"id": i, "nombre": n, "total": c} for i, n, c in filas],
         "situaciones": situaciones,
         "tipos": tipos,
+        "lotes_cancelados": lotes_cancelados,
     }
-
 
 @router.get("/asignables")
 def listar_asignables(

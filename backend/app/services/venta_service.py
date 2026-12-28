@@ -96,15 +96,24 @@ def _grupo_a_letras(n: int) -> str:
             if u == 0:
                 partes.append(_DECENAS[d])
             elif d == 2:
-                partes.append("VEINTI" + _UNIDADES[u].lower().upper())
+                partes.append({2: "VEINTIDÓS", 3: "VEINTITRÉS", 6: "VEINTISÉIS"}.get(u, "VEINTI" + _UNIDADES[u]))
             else:
                 partes.append(_DECENAS[d] + " Y " + _UNIDADES[u])
     return " ".join(partes)
 
 
+def _apocopar(texto: str) -> str:
+    """Antes de MIL o MILLONES: VEINTIUNO -> VEINTIÚN, UNO -> UN."""
+    if texto.endswith("VEINTIUNO"):
+        return texto[:-len("VEINTIUNO")] + "VEINTIÚN"
+    if texto.endswith("UNO"):
+        return texto[:-1]
+    return texto
+
+
 def numero_a_letras(valor) -> str:
-    """Convierte la parte entera de un monto en soles a letras (mayúsculas)."""
-    entero = int(valor)
+    """Convierte la parte entera de un número a letras (mayúsculas)."""
+    entero = int(Decimal(str(valor)))
     if entero == 0:
         return "CERO"
     if entero == 1:
@@ -115,12 +124,18 @@ def numero_a_letras(valor) -> str:
 
     partes = []
     if millones:
-        partes.append(("UN MILLÓN" if millones == 1 else f"{_grupo_a_letras(millones)} MILLONES"))
+        partes.append("UN MILLÓN" if millones == 1 else f"{_apocopar(_grupo_a_letras(millones))} MILLONES")
     if miles:
-        partes.append("MIL" if miles == 1 else f"{_grupo_a_letras(miles)} MIL")
+        partes.append("MIL" if miles == 1 else f"{_apocopar(_grupo_a_letras(miles))} MIL")
     if unidades:
         partes.append(_grupo_a_letras(unidades))
-    return " ".join(partes) if partes else "CERO"
+    return " ".join(partes)
+
+
+def monto_a_letras(valor) -> str:
+    """68768.56 -> '... SESENTA Y OCHO CON 56/100'."""
+    importe = Decimal(str(valor)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    return f"{numero_a_letras(importe)} CON {int(importe % 1 * 100):02d}/100"
 
 
 def _lindero_texto(colindante: str | None, medida) -> str:
@@ -146,7 +161,7 @@ def _componer_pagos_detalle(pagos_previos: list[dict] | None) -> str:
         monto = pago["monto"]
         fecha = date.fromisoformat(pago["fecha"]) if isinstance(pago["fecha"], str) else pago["fecha"]
         frases.append(
-            f'LA SUMA DE S/{float(monto):,.2f} ({numero_a_letras(monto)} CON 00/100 SOLES) '
+            f'LA SUMA DE S/{float(monto):,.2f} ({monto_a_letras(monto)} SOLES) '
             f'DE FECHA {_fecha_texto(fecha)}'
         )
     return " Y ".join(frases)
@@ -451,7 +466,7 @@ def generar_documento_venta(db: Session, venta: m.Venta, firmante: str = "gerent
         "lote_manzana": lote.manzana_nombre or "",
         "lote_codigo": lote.codigo,
         "lote_area": f"{lote.area_m2}",
-        "lote_area_texto": numero_a_letras(lote.area_m2),
+        "lote_area_texto": monto_a_letras(lote.area_m2) if Decimal(str(lote.area_m2)) % 1 else numero_a_letras(lote.area_m2),
         "lote_perimetro": f"{lote.perimetro}" if lote.perimetro else "",
         "lote_partida": lote.partida_registral or "",
         "lote_frente": _lindero_texto(lote.frente_colindante, lote.frente_medida),
@@ -463,7 +478,7 @@ def generar_documento_venta(db: Session, venta: m.Venta, firmante: str = "gerent
         "proyecto_ubicacion": proyecto_ubicacion,
 
         "precio_total": f"{venta.precio_total:,.2f}",
-        "precio_total_texto": numero_a_letras(venta.precio_total),
+        "precio_total_texto": monto_a_letras(venta.precio_total),
 
         "fecha_firma_numerica": hoy.strftime("%d DE ") + MESES_ES[hoy.month] + hoy.strftime(" DE %Y"),
         "fecha_firma_dia_texto": numero_a_letras(hoy.day),
@@ -495,7 +510,7 @@ def generar_documento_venta(db: Session, venta: m.Venta, firmante: str = "gerent
             plazo_texto = f"{numero_a_letras(plazo_meses)} MESES"
         ctx.update({
             "inicial_monto": f"{float(dc['inicial_monto']):,.2f}",
-            "inicial_monto_texto": numero_a_letras(dc["inicial_monto"]),
+            "inicial_monto_texto": monto_a_letras(dc["inicial_monto"]),
             "fecha_deposito": _fecha_texto(fecha_deposito),
             "numero_operacion": dc.get("numero_operacion", ""),
             "plazo_texto": plazo_texto,

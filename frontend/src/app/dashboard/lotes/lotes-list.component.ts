@@ -303,11 +303,6 @@ export class LotesListComponent implements OnInit, OnDestroy {
   kpiSeparados = computed(() => this.lotes().filter((l) => l.estado === 'separado').length);
   kpiBloqueados = computed(() => this.lotes().filter((l) => l.estado === 'bloqueado').length);
   kpiVendidos = computed(() => this.lotes().filter((l) => l.estado === 'vendido').length);
-  private kpiSit = (s: string) =>
-    this.lotes().filter((l) => (this.opsMap().get(l.id)?.situacion ?? 'sin_operacion') === s).length;
-  kpiCancelados = computed(() => this.kpiSit('cancelado'));
-  kpiConDeuda = computed(() => this.kpiSit('con_deuda'));
-  kpiPagando = computed(() => this.kpiSit('pagando'));
   kpiValorInventario = computed(() =>
     this.lotes().reduce((acc, l) => acc + Number(l.precio_total_contado ?? l.precio_total_base ?? 0), 0)
   );

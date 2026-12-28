@@ -46,18 +46,6 @@
         <span class="kpi-label">Vendidos</span>
         <span class="kpi-valor">{{ kpiVendidos() }}</span>
       </div>
-      <button type="button" class="kpi-card kpi-click kpi-cancelado" [class.kpi-activo]="filtroSituacion() === 'cancelado'" (click)="filtroSituacion.set(filtroSituacion() === 'cancelado' ? 'todos' : 'cancelado')">
-        <span class="kpi-label">Cancelados (pagados)</span>
-        <span class="kpi-valor">{{ kpiCancelados() }}</span>
-      </button>
-      <button type="button" class="kpi-card kpi-click kpi-deuda" [class.kpi-activo]="filtroSituacion() === 'con_deuda'" (click)="filtroSituacion.set(filtroSituacion() === 'con_deuda' ? 'todos' : 'con_deuda')">
-        <span class="kpi-label">Con deuda</span>
-        <span class="kpi-valor">{{ kpiConDeuda() }}</span>
-      </button>
-      <button type="button" class="kpi-card kpi-click kpi-pagando" [class.kpi-activo]="filtroSituacion() === 'pagando'" (click)="filtroSituacion.set(filtroSituacion() === 'pagando' ? 'todos' : 'pagando')">
-        <span class="kpi-label">Pagando al día</span>
-        <span class="kpi-valor">{{ kpiPagando() }}</span>
-      </button>
       <div class="kpi-card kpi-inventario">
         <span class="kpi-label">Valor de inventario</span>
         <span class="kpi-valor">S/ {{ kpiValorInventario() | number:'1.0-0' }}</span>

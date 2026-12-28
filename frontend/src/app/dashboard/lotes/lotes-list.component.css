@@ -1737,3 +1737,67 @@ select:focus-visible {
   cursor: not-allowed;
   opacity: 0.85;
 }
+
+
+/* ===== Lotes: situación de pago, ejecutivos y operaciones ===== */
+.kpi-click { cursor: pointer; text-align: left; font: inherit; border: 1px solid transparent; transition: transform .15s, box-shadow .15s; }
+.kpi-click:hover { transform: translateY(-1px); box-shadow: 0 4px 14px rgba(15, 23, 42, .1); }
+.kpi-click.kpi-activo { border-color: #0f766e; box-shadow: 0 0 0 2px rgba(15, 118, 110, .25); }
+.kpi-cancelado .kpi-valor { color: #15803d; }
+.kpi-deuda .kpi-valor { color: #b91c1c; }
+.kpi-pagando .kpi-valor { color: #b45309; }
+
+.lx-card { background: #fff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 12px 14px; margin: 0 0 16px; display: flex; flex-direction: column; gap: 10px; }
+.lx-fila { display: flex; align-items: flex-start; gap: 12px; }
+.lx-etq { flex: 0 0 140px; padding-top: 7px; font-size: 12px; font-weight: 700; color: #64748b; text-transform: uppercase; letter-spacing: .04em; }
+.lx-chips { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
+.lx-chip { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 999px; border: 1px solid #cbd5e1; background: #f8fafc; color: #334155; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; transition: all .15s; }
+.lx-chip b { background: #e2e8f0; border-radius: 999px; padding: 1px 8px; font-size: 12px; }
+.lx-chip:hover { border-color: #94a3b8; }
+.lx-chip.activo { background: #15803d; border-color: #15803d; color: #fff; }
+.lx-chip.activo b { background: rgba(255, 255, 255, .25); color: #fff; }
+.lx-chip.lx-ejec.activo { background: #1e3a5f; border-color: #1e3a5f; }
+.lx-chip.lx-cero:not(.activo) { opacity: .5; }
+.lx-fechas { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.lx-fechas label { display: flex; align-items: center; gap: 6px; font-size: 13px; color: #475569; }
+.lx-fechas input { padding: 6px 8px; border: 1px solid #cbd5e1; border-radius: 8px; font: inherit; }
+.lx-limpiar { background: none; border: 0; color: #0f766e; font-weight: 600; cursor: pointer; text-decoration: underline; }
+
+.lx-info { display: flex; flex-direction: column; gap: 3px; align-items: flex-start; min-width: 150px; }
+.lx-pill { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; background: #e2e8f0; color: #475569; }
+.lx-pill.lx-sit-cancelado { background: #dcfce7; color: #166534; }
+.lx-pill.lx-sit-con_deuda { background: #fee2e2; color: #991b1b; }
+.lx-pill.lx-sit-pagando { background: #fef3c7; color: #92400e; }
+.lx-pill.lx-sit-en_tramite { background: #e0e7ff; color: #3730a3; }
+.lx-pill.lx-sit-separado { background: #dbeafe; color: #1e40af; }
+.lx-dueno { font-size: 12px; color: #334155; font-weight: 600; }
+.lx-fecha { font-size: 11.5px; color: #64748b; }
+.lx-nada { color: #94a3b8; }
+
+.lx-btn { display: inline-block; padding: 6px 12px; border-radius: 8px; border: 1px solid #0f766e; background: #fff; color: #0f766e; font-size: 12.5px; font-weight: 700; text-decoration: none; cursor: pointer; white-space: nowrap; }
+.lx-btn:hover { background: #0f766e; color: #fff; }
+.lx-btn.lx-off { border-color: #cbd5e1; color: #94a3b8; cursor: not-allowed; background: #f8fafc; }
+.lx-btn.lx-off:hover { background: #f8fafc; color: #94a3b8; }
+
+.lx-pop { position: fixed; z-index: 2000; width: 290px; max-height: 60vh; overflow: auto; background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; box-shadow: 0 12px 32px rgba(15, 23, 42, .22); padding: 8px; }
+.lx-pop-tit { font-weight: 800; padding: 4px 8px 8px; border-bottom: 1px solid #e2e8f0; color: #0f172a; }
+.lx-pop-grupo { margin: 8px 8px 4px; font-size: 11px; font-weight: 800; color: #64748b; text-transform: uppercase; letter-spacing: .05em; }
+.lx-pop-item { display: flex; flex-direction: column; gap: 4px; padding: 7px 8px; border-radius: 8px; font-size: 13px; }
+.lx-pop-item:hover { background: #f1f5f9; }
+.lx-pop-item small { color: #64748b; margin-left: 4px; }
+.lx-pop-item.lx-nula { opacity: .6; }
+.lx-pop-acc { display: flex; gap: 12px; }
+.lx-pop-acc a { color: #0f766e; font-weight: 700; text-decoration: none; }
+.lx-pop-acc a:hover { text-decoration: underline; }
+.lx-pop-acc em { color: #94a3b8; font-size: 12px; }
+
+.lx-card-info { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 0; border-bottom: 1px dashed #e2e8f0; margin-bottom: 8px; }
+
+@media (max-width: 900px) {
+  .lx-fila { flex-direction: column; gap: 6px; }
+  .lx-etq { flex: none; padding-top: 0; }
+}
+@media (max-width: 720px) {
+  .lx-chips { flex-wrap: nowrap; overflow-x: auto; width: 100%; padding-bottom: 4px; -webkit-overflow-scrolling: touch; }
+  .lx-pop { width: calc(100vw - 16px); left: 8px !important; }
+}

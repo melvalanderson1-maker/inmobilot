@@ -1,6 +1,7 @@
 import { CommonModule } from '@angular/common';
 import { Component, HostListener, OnDestroy, OnInit, computed, effect, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 
 import { ApiService } from '../../core/services/api.service';
@@ -13,13 +14,42 @@ import { LoaderService } from '../../core/services/loader.service';
 import { ConfirmModalService } from '../../core/services/confirm-modal.service';
 import { EstadoLote, Lote, Manzana, Proyecto } from '../../core/models';
 
+interface OpVenta {
+  id: number;
+  estado: string;
+  id_contrato: number | null;
+  pago: 'cancelado' | 'con_deuda' | 'pagando' | 'en_tramite' | 'nula';
+  cancelado: boolean;
+  fecha_cancelacion: string | null;
+  cuotas_pendientes: number;
+  nula: boolean;
+  puede_abrir: boolean;
+}
+interface OpSeparacion {
+  id: number;
+  estado: string;
+  fecha: string | null;
+  nula: boolean;
+  activa: boolean;
+  puede_abrir: boolean;
+}
+interface OpLote {
+  id_lote: number;
+  situacion: string;
+  ejecutivo_id: number | null;
+  ejecutivo_nombre: string | null;
+  ventas: OpVenta[];
+  separaciones: OpSeparacion[];
+}
+
 @Component({
   selector: 'app-lotes-list',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, RouterLink],
   templateUrl: './lotes-list.component.html',
   styleUrl: './lotes-list.component.css',
 })
+
 export class LotesListComponent implements OnInit, OnDestroy {
   proyectos = signal<Proyecto[]>([]);
   manzanas = signal<Manzana[]>([]);
@@ -87,6 +117,85 @@ export class LotesListComponent implements OnInit, OnDestroy {
   filtroBusqueda = signal('');
   filtroPrecioMin = signal<number | null>(null);
   filtroPrecioMax = signal<number | null>(null);
+  filtroEjecutivo = signal<'todos' | 'sin' | number>('todos');
+  filtroSituacion = signal<string>('todos');
+  filtroCancelDesde = signal('');
+  filtroCancelHasta = signal('');
+
+  operaciones = signal<OpLote[]>([]);
+  opsMap = computed(() => new Map(this.operaciones().map((o) => [o.id_lote, o] as [number, OpLote])));
+
+  readonly situaciones = [
+    { clave: 'todos', etq: 'Todos' },
+    { clave: 'cancelado', etq: 'Cancelados' },
+    { clave: 'con_deuda', etq: 'Con deuda' },
+    { clave: 'pagando', etq: 'Pagando' },
+    { clave: 'en_tramite', etq: 'En trámite' },
+    { clave: 'separado', etq: 'Separados' },
+    { clave: 'sin_operacion', etq: 'Sin operación' },
+  ];
+
+  opsDe(idLote: number): OpLote | null {
+    return this.opsMap().get(idLote) ?? null;
+  }
+
+  situacionDe(l: Lote): string {
+    return this.opsMap().get(l.id)?.situacion ?? 'sin_operacion';
+  }
+
+  etiquetaSituacion(clave: string): string {
+    return this.situaciones.find((s) => s.clave === clave)?.etq ?? clave;
+  }
+
+  codVenta(id: number): string {
+    return 'V-' + String(id).padStart(6, '0');
+  }
+
+  cargarOperaciones(): void {
+    if (!this.idProyectoSeleccionado) return;
+    this.api
+      .get<OpLote[]>(`/lotes/operaciones?id_proyecto=${this.idProyectoSeleccionado}`)
+      .subscribe({
+        next: (r) => this.operaciones.set(r ?? []),
+        error: () => this.operaciones.set([]),
+      });
+  }
+
+  // ---- Ir a la venta / separación (con "Volver" que conserva los filtros) ----
+  paramsVolver(): { volverA: string } {
+    return { volverA: this.router.url };
+  }
+
+  puedeIr(tipo: 'venta' | 'separacion', op: { puede_abrir: boolean }): boolean {
+    if (!op.puede_abrir) return false;
+    return this.auth.tieneModulo(tipo === 'venta' ? 'contratos' : 'separaciones');
+  }
+
+  totalOps(o: OpLote | null): number {
+    return o ? o.ventas.length + o.separaciones.length : 0;
+  }
+
+  menuOps = signal<{ lote: Lote; top: number; left: number } | null>(null);
+
+  abrirMenuOps(lote: Lote, ev: MouseEvent): void {
+    ev.stopPropagation();
+    if (this.menuOps()?.lote.id === lote.id) {
+      this.menuOps.set(null);
+      return;
+    }
+    const r = (ev.currentTarget as HTMLElement).getBoundingClientRect();
+    const ancho = 290;
+    const left = Math.max(8, Math.min(r.right - ancho, window.innerWidth - ancho - 8));
+    this.menuOps.set({ lote, top: r.bottom + 6, left });
+  }
+
+  @HostListener('document:click')
+  @HostListener('window:resize')
+  @HostListener('window:wheel')
+  @HostListener('window:touchmove')
+  cerrarMenuOps(): void {
+    if (this.menuOps()) this.menuOps.set(null);
+  }
 
   // El signo de grado (°) y el ordinal masculino (º) se ven casi idénticos
   // pero son caracteres distintos: los unificamos antes de comparar, para
@@ -95,11 +204,16 @@ export class LotesListComponent implements OnInit, OnDestroy {
     return valor.toLowerCase().replace(/[°º]/g, '°');
   }
 
-  lotesFiltrados = computed(() => {
+  private filtrar(omitir?: 'sit' | 'ej'): Lote[] {
     const estado = this.filtroEstado();
     const busqueda = this.normalizarTexto(this.filtroBusqueda().trim());
     const min = this.filtroPrecioMin();
     const max = this.filtroPrecioMax();
+    const ej = this.filtroEjecutivo();
+    const sit = this.filtroSituacion();
+    const cd = this.filtroCancelDesde();
+    const ch = this.filtroCancelHasta();
+    const mapa = this.opsMap();
 
     return this.lotes().filter((l) => {
       if (estado !== 'todos' && l.estado !== estado) return false;
@@ -112,8 +226,58 @@ export class LotesListComponent implements OnInit, OnDestroy {
       const precio = l.precio_total_contado ?? l.precio_total_base ?? 0;
       if (min !== null && precio < min) return false;
       if (max !== null && precio > max) return false;
+
+      const op = mapa.get(l.id);
+      if (omitir !== 'ej' && ej !== 'todos') {
+        if (ej === 'sin') {
+          if (op?.ejecutivo_id) return false;
+        } else if (op?.ejecutivo_id !== ej) {
+          return false;
+        }
+      }
+      if (omitir !== 'sit') {
+        if (sit !== 'todos' && (op?.situacion ?? 'sin_operacion') !== sit) return false;
+        if (sit === 'cancelado' && (cd || ch)) {
+          const f = op?.ventas.find((v) => v.cancelado)?.fecha_cancelacion;
+          if (!f) return false;
+          if (cd && f < cd) return false;
+          if (ch && f > ch) return false;
+        }
+      }
       return true;
     });
+  }
+
+  lotesFiltrados = computed(() => this.filtrar());
+
+  // Conteos de los chips: cada grupo cuenta respetando TODOS los demás filtros (combinables).
+  conteoSituacion = computed(() => {
+    const base = this.filtrar('sit');
+    const r: Record<string, number> = { todos: base.length };
+    for (const l of base) {
+      const s = this.opsMap().get(l.id)?.situacion ?? 'sin_operacion';
+      r[s] = (r[s] ?? 0) + 1;
+    }
+    return r;
+  });
+
+  ejecutivos = computed(() => {
+    const base = this.filtrar('ej');
+    const cuenta = new Map<number, number>();
+    let sin = 0;
+    for (const l of base) {
+      const id = this.opsMap().get(l.id)?.ejecutivo_id;
+      if (id) cuenta.set(id, (cuenta.get(id) ?? 0) + 1);
+      else sin++;
+    }
+    const nombres = new Map<number, string>();
+    for (const o of this.operaciones()) {
+      if (o.ejecutivo_id) nombres.set(o.ejecutivo_id, o.ejecutivo_nombre ?? `Usuario ${o.ejecutivo_id}`);
+    }
+    const lista = [...nombres.entries()]
+      .map(([id, nombre]) => ({ id, nombre, n: cuenta.get(id) ?? 0 }))
+      .sort((a, b) => b.n - a.n || a.nombre.localeCompare(b.nombre));
+    return { lista, sin, total: base.length };
   });
 
   // ---- Paginación (solo afecta la vista de tabla) ----
@@ -139,6 +303,11 @@ export class LotesListComponent implements OnInit, OnDestroy {
   kpiSeparados = computed(() => this.lotes().filter((l) => l.estado === 'separado').length);
   kpiBloqueados = computed(() => this.lotes().filter((l) => l.estado === 'bloqueado').length);
   kpiVendidos = computed(() => this.lotes().filter((l) => l.estado === 'vendido').length);
+  private kpiSit = (s: string) =>
+    this.lotes().filter((l) => (this.opsMap().get(l.id)?.situacion ?? 'sin_operacion') === s).length;
+  kpiCancelados = computed(() => this.kpiSit('cancelado'));
+  kpiConDeuda = computed(() => this.kpiSit('con_deuda'));
+  kpiPagando = computed(() => this.kpiSit('pagando'));
   kpiValorInventario = computed(() =>
     this.lotes().reduce((acc, l) => acc + Number(l.precio_total_contado ?? l.precio_total_base ?? 0), 0)
   );
@@ -148,6 +317,10 @@ export class LotesListComponent implements OnInit, OnDestroy {
     this.filtroBusqueda.set('');
     this.filtroPrecioMin.set(null);
     this.filtroPrecioMax.set(null);
+    this.filtroEjecutivo.set('todos');
+    this.filtroSituacion.set('todos');
+    this.filtroCancelDesde.set('');
+    this.filtroCancelHasta.set('');
     this.paginaActual.set(1);
   }
 
@@ -172,7 +345,9 @@ export class LotesListComponent implements OnInit, OnDestroy {
     private toastService: ToastService,
     private loader: LoaderService,
     private confirmModal: ConfirmModalService,
-    private sanitizer: DomSanitizer
+    private sanitizer: DomSanitizer,
+    private router: Router,
+    private route: ActivatedRoute
   ) {
     // Resetea a la página 1 cada vez que cambia cualquier filtro,
     // para no quedar "atrapado" en una página que ya no existe.
@@ -181,7 +356,30 @@ export class LotesListComponent implements OnInit, OnDestroy {
       this.filtroBusqueda();
       this.filtroPrecioMin();
       this.filtroPrecioMax();
+      this.filtroEjecutivo();
+      this.filtroSituacion();
+      this.filtroCancelDesde();
+      this.filtroCancelHasta();
       this.paginaActual.set(1);
+    });
+
+    // Guarda los filtros en la URL: al volver desde una venta/separación (o con
+    // el botón Atrás del navegador) la lista reaparece exactamente igual.
+    effect(() => {
+      this.lotes(); // re-ejecuta también cuando termina de cargar el proyecto
+      const ej = this.filtroEjecutivo();
+      const qp = {
+        proy: this.idProyectoSeleccionado ?? null,
+        q: this.filtroBusqueda() || null,
+        est: this.filtroEstado() !== 'todos' ? this.filtroEstado() : null,
+        ej: ej !== 'todos' ? String(ej) : null,
+        sit: this.filtroSituacion() !== 'todos' ? this.filtroSituacion() : null,
+        cd: this.filtroCancelDesde() || null,
+        ch: this.filtroCancelHasta() || null,
+        pmin: this.filtroPrecioMin(),
+        pmax: this.filtroPrecioMax(),
+      };
+      this.router.navigate([], { relativeTo: this.route, queryParams: qp, replaceUrl: true });
     });
 
     // NUEVO: bloquea el scroll del fondo mientras haya un modal abierto
@@ -254,10 +452,23 @@ export class LotesListComponent implements OnInit, OnDestroy {
   }
 
   ngOnInit(): void {
+    const qp = this.route.snapshot.queryParamMap;
+    this.filtroBusqueda.set(qp.get('q') ?? '');
+    if (qp.get('est')) this.filtroEstado.set(qp.get('est') as any);
+    const ejq = qp.get('ej');
+    if (ejq) this.filtroEjecutivo.set(ejq === 'sin' ? 'sin' : Number(ejq));
+    if (qp.get('sit')) this.filtroSituacion.set(qp.get('sit')!);
+    this.filtroCancelDesde.set(qp.get('cd') ?? '');
+    this.filtroCancelHasta.set(qp.get('ch') ?? '');
+    if (qp.get('pmin')) this.filtroPrecioMin.set(Number(qp.get('pmin')));
+    if (qp.get('pmax')) this.filtroPrecioMax.set(Number(qp.get('pmax')));
+    const proyUrl = Number(qp.get('proy')) || null;
+
     this.api.get<Proyecto[]>('/proyectos').subscribe((proyectos) => {
       this.proyectos.set(proyectos);
       if (proyectos.length > 0) {
-        this.idProyectoSeleccionado = proyectos[0].id;
+        this.idProyectoSeleccionado =
+          proyectos.find((p) => p.id === proyUrl)?.id ?? proyectos[0].id;
         this.cambiarProyecto();
       }
     });
@@ -326,6 +537,7 @@ export class LotesListComponent implements OnInit, OnDestroy {
   }
 
   cargarLotes(): void {
+    this.cargarOperaciones();
     // Solo mostramos "Cargando..." si es la primera carga (lista vacía).
     // En recargas por socket o cambios de estado, no ocultamos la tabla
     // para evitar el parpadeo.

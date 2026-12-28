@@ -46,6 +46,18 @@
         <span class="kpi-label">Vendidos</span>
         <span class="kpi-valor">{{ kpiVendidos() }}</span>
       </div>
+      <button type="button" class="kpi-card kpi-click kpi-cancelado" [class.kpi-activo]="filtroSituacion() === 'cancelado'" (click)="filtroSituacion.set(filtroSituacion() === 'cancelado' ? 'todos' : 'cancelado')">
+        <span class="kpi-label">Cancelados (pagados)</span>
+        <span class="kpi-valor">{{ kpiCancelados() }}</span>
+      </button>
+      <button type="button" class="kpi-card kpi-click kpi-deuda" [class.kpi-activo]="filtroSituacion() === 'con_deuda'" (click)="filtroSituacion.set(filtroSituacion() === 'con_deuda' ? 'todos' : 'con_deuda')">
+        <span class="kpi-label">Con deuda</span>
+        <span class="kpi-valor">{{ kpiConDeuda() }}</span>
+      </button>
+      <button type="button" class="kpi-card kpi-click kpi-pagando" [class.kpi-activo]="filtroSituacion() === 'pagando'" (click)="filtroSituacion.set(filtroSituacion() === 'pagando' ? 'todos' : 'pagando')">
+        <span class="kpi-label">Pagando al día</span>
+        <span class="kpi-valor">{{ kpiPagando() }}</span>
+      </button>
       <div class="kpi-card kpi-inventario">
         <span class="kpi-label">Valor de inventario</span>
         <span class="kpi-valor">S/ {{ kpiValorInventario() | number:'1.0-0' }}</span>
@@ -89,6 +101,51 @@
       />
       <button class="btn-secundario" (click)="limpiarFiltros()">Limpiar</button>
       <span class="filtros-contador">{{ lotesFiltrados().length }} de {{ lotes().length }} lotes</span>
+    </div>
+
+    <div class="lx-card">
+      <div class="lx-fila">
+        <span class="lx-etq">Situación de pago</span>
+        <div class="lx-chips">
+          @for (s of situaciones; track s.clave) {
+            <button type="button" class="lx-chip" [ngClass]="'lx-sit-' + s.clave" [class.activo]="filtroSituacion() === s.clave" (click)="filtroSituacion.set(s.clave)">
+              {{ s.etq }} <b>{{ conteoSituacion()[s.clave] ?? 0 }}</b>
+            </button>
+          }
+        </div>
+      </div>
+
+      @if (filtroSituacion() === 'cancelado') {
+        <div class="lx-fila">
+          <span class="lx-etq">Fecha de cancelación</span>
+          <div class="lx-fechas">
+            <label>Desde <input type="date" [ngModel]="filtroCancelDesde()" (ngModelChange)="filtroCancelDesde.set($event)" /></label>
+            <label>Hasta <input type="date" [ngModel]="filtroCancelHasta()" (ngModelChange)="filtroCancelHasta.set($event)" /></label>
+            @if (filtroCancelDesde() || filtroCancelHasta()) {
+              <button type="button" class="lx-limpiar" (click)="filtroCancelDesde.set(''); filtroCancelHasta.set('')">Quitar fechas</button>
+            }
+          </div>
+        </div>
+      }
+
+      @if (ejecutivos().lista.length > 0) {
+        <div class="lx-fila">
+          <span class="lx-etq">Ejecutivo</span>
+          <div class="lx-chips">
+            <button type="button" class="lx-chip lx-ejec" [class.activo]="filtroEjecutivo() === 'todos'" (click)="filtroEjecutivo.set('todos')">
+              Todos <b>{{ ejecutivos().total }}</b>
+            </button>
+            @for (e of ejecutivos().lista; track e.id) {
+              <button type="button" class="lx-chip lx-ejec" [class.activo]="filtroEjecutivo() === e.id" [class.lx-cero]="e.n === 0" (click)="filtroEjecutivo.set(e.id)">
+                {{ e.nombre }} <b>{{ e.n }}</b>
+              </button>
+            }
+            <button type="button" class="lx-chip lx-ejec" [class.activo]="filtroEjecutivo() === 'sin'" [class.lx-cero]="ejecutivos().sin === 0" (click)="filtroEjecutivo.set('sin')">
+              Sin ejecutivo <b>{{ ejecutivos().sin }}</b>
+            </button>
+          </div>
+        </div>
+      }
     </div>
   }
 
@@ -143,6 +200,8 @@
             <th colspan="4" class="grupo-financiado">Inversión financiado 2 años</th>
             <th colspan="2" class="grupo-contado">Inversión al contado</th>
             <th rowspan="2" class="celda-estado">Estado</th>
+            <th rowspan="2" class="celda-pago">Pago / Ejecutivo</th>
+            <th rowspan="2" class="celda-ops">Operaciones</th>
             <th rowspan="2" class="acciones"></th>
           </tr>
           <tr>
@@ -245,6 +304,12 @@
                   }
                 </div>
               </td>
+              <td class="celda-pago">
+                <ng-container *ngTemplateOutlet="infoPago; context: { lote: lote }"></ng-container>
+              </td>
+              <td class="celda-ops">
+                <ng-container *ngTemplateOutlet="accionOps; context: { lote: lote }"></ng-container>
+              </td>
               <td class="acciones">
                 <div class="acciones-wrap">
                   @if (puedeEditar) {
@@ -307,6 +372,11 @@
             <div class="lote-card-titulo">
               <h3>{{ lote.codigo }}</h3>
               <span>{{ lote.ubicacion_lote || 'Sin ubicación registrada' }}</span>
+            </div>
+
+            <div class="lx-card-info">
+              <ng-container *ngTemplateOutlet="infoPago; context: { lote: lote }"></ng-container>
+              <ng-container *ngTemplateOutlet="accionOps; context: { lote: lote }"></ng-container>
             </div>
 
             <div class="lote-card-datos">
@@ -774,3 +844,94 @@
     </div>
   }
 </div>
+
+
+
+<ng-template #infoPago let-lote="lote">
+  @if (opsDe(lote.id); as op) {
+    <div class="lx-info">
+      <span class="lx-pill" [ngClass]="'lx-sit-' + op.situacion">{{ etiquetaSituacion(op.situacion) }}</span>
+      @if (op.ejecutivo_nombre) {
+        <span class="lx-dueno" title="Ejecutivo responsable del lote">👤 {{ op.ejecutivo_nombre }}</span>
+      }
+      @for (v of op.ventas; track v.id) {
+        @if (v.cancelado && v.fecha_cancelacion) {
+          <span class="lx-fecha">Canceló: {{ v.fecha_cancelacion | date:'dd/MM/yyyy' }}</span>
+        } @else if (!v.nula && v.cuotas_pendientes > 0) {
+          <span class="lx-fecha">{{ v.cuotas_pendientes }} cuota(s) pendiente(s)</span>
+        }
+      }
+    </div>
+  } @else {
+    <span class="lx-pill lx-sit-sin_operacion">Sin operación</span>
+  }
+</ng-template>
+
+<ng-template #accionOps let-lote="lote">
+  @if (opsDe(lote.id); as op) {
+    @if (totalOps(op) === 0) {
+      <span class="lx-nada">—</span>
+    } @else if (totalOps(op) === 1) {
+      @if (op.ventas.length === 1) {
+        @if (puedeIr('venta', op.ventas[0])) {
+          <a class="lx-btn" [routerLink]="['/dashboard/contratos/venta', op.ventas[0].id]" [queryParams]="paramsVolver()">Ver venta</a>
+        } @else {
+          <span class="lx-btn lx-off" title="No tienes acceso a esta venta">Ver venta</span>
+        }
+      } @else {
+        @if (puedeIr('separacion', op.separaciones[0])) {
+          <a class="lx-btn" [routerLink]="['/dashboard/separaciones', op.separaciones[0].id]" [queryParams]="paramsVolver()">Ver separación</a>
+        } @else {
+          <span class="lx-btn lx-off" title="Solo ves tus propias separaciones">Ver separación</span>
+        }
+      }
+    } @else {
+      <button type="button" class="lx-btn" (click)="abrirMenuOps(lote, $event)">
+        Ver operaciones ({{ totalOps(op) }}) ▾
+      </button>
+    }
+  } @else {
+    <span class="lx-nada">—</span>
+  }
+</ng-template>
+
+@if (menuOps(); as mo) {
+  <div class="lx-pop" [style.top.px]="mo.top" [style.left.px]="mo.left" (click)="$event.stopPropagation()">
+    <div class="lx-pop-tit">Lote {{ mo.lote.codigo }}</div>
+    @if (opsDe(mo.lote.id); as op) {
+      @if (op.ventas.length > 0) {
+        <div class="lx-pop-grupo">Ventas y contratos</div>
+        @for (v of op.ventas; track v.id) {
+          <div class="lx-pop-item" [class.lx-nula]="v.nula">
+            <span>{{ codVenta(v.id) }} <small>{{ v.nula ? 'anulada' : v.estado }}</small></span>
+            <span class="lx-pop-acc">
+              @if (puedeIr('venta', v)) {
+                <a [routerLink]="['/dashboard/contratos/venta', v.id]" [queryParams]="paramsVolver()">Ver venta</a>
+                @if (v.id_contrato) {
+                  <a [routerLink]="['/dashboard/contratos']" [queryParams]="{ abrir: v.id_contrato }">Cronograma</a>
+                }
+              } @else {
+                <em>Sin acceso</em>
+              }
+            </span>
+          </div>
+        }
+      }
+      @if (op.separaciones.length > 0) {
+        <div class="lx-pop-grupo">Separaciones</div>
+        @for (sp of op.separaciones; track sp.id) {
+          <div class="lx-pop-item" [class.lx-nula]="sp.nula">
+            <span>#{{ sp.id }} <small>{{ sp.estado }}{{ sp.fecha ? ' · ' + (sp.fecha | date:'dd/MM/yy') : '' }}</small></span>
+            <span class="lx-pop-acc">
+              @if (puedeIr('separacion', sp)) {
+                <a [routerLink]="['/dashboard/separaciones', sp.id]" [queryParams]="paramsVolver()">Ver separación</a>
+              } @else {
+                <em>Sin acceso</em>
+              }
+            </span>
+          </div>
+        }
+      }
+    }
+  </div>
+}

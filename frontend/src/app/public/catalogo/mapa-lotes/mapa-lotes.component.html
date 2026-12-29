@@ -138,11 +138,7 @@
             </div>
           }
 
-          <dl class="ficha-datos">          @if (t.lote.estado !== 'vendido') {
-            <div class="globo-precio">
-              {{ t.lote.precio_total_base ? 'S/ ' + (t.lote.precio_total_base | number:'1.0-0') : 'Precio a consultar' }}
-            </div>
-          }
+          <dl class="ficha-datos">
             <div><dt>Área</dt><dd>{{ lote.area_m2 }} m²</dd></div>
             @if (lote.perimetro) { <div><dt>Perímetro</dt><dd>{{ lote.perimetro }} m</dd></div> }
             @if (lote.frontis) { <div><dt>Frontis</dt><dd>{{ lote.frontis }}</dd></div> }

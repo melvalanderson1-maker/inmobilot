@@ -97,7 +97,7 @@
         <div class="lx-chips">
           @for (s of situaciones; track s.clave) {
             <button type="button" class="lx-chip" [ngClass]="'lx-sit-' + s.clave" [class.activo]="filtroSituacion() === s.clave" (click)="filtroSituacion.set(s.clave)">
-              {{ s.etq }} <b>{{ conteoSituacion()[s.clave] ?? 0 }}</b>
+              {{ s.etq }} <b>{{ conteoSituacion()[s.clave] }}</b>
             </button>
           }
         </div>

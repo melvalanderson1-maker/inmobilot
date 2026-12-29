@@ -102,7 +102,8 @@
 
       @if (periodo() === 'rango' && !rangoHasta()) {
         <p class="pr-vacio">Elige la fecha «Hasta» para ver el resultado.</p>
-      } @else if (resumenPeriodo(); as r) {
+        } @else {
+          @if (resumenPeriodo(); as r) {
         <div class="pr-tiles">
           <div class="pr-tile">
             <span>Contratos que pagan {{ etiquetaPeriodo() }}</span>
@@ -120,6 +121,7 @@
           </button>
         </div>
       }
+    }
     }
   </section>
 

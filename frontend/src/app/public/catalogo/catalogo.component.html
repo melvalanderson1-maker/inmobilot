@@ -763,63 +763,18 @@
     </button>
   }
 
-  <!-- =========================================================
-       DRAWER LATERAL - MAQUETA INTERACTIVA
-  ========================================================== -->
   @if (mapaAbierto()) {
-    <div class="gv-lightbox-backdrop" (click)="cerrarMapa()">
-
-      <button class="gv-lightbox-cerrar" type="button" aria-label="Cerrar mapa" (click)="cerrarMapa()">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <path d="M6 6l12 12"/>
-          <path d="M18 6 6 18"/>
-        </svg>
-      </button>
-
-      <div
-        class="gv-lightbox-imagen"
-        [class.arrastrando]="arrastrandoMapa()"
-        (click)="$event.stopPropagation()"
-        (wheel)="onWheelMapa($event)"
-        (mousedown)="iniciarArrastreMapa($event)"
-        (mousemove)="moverMapa($event)"
-        (mouseup)="soltarMapa()"
-        (mouseleave)="soltarMapa()"
-        (touchstart)="onTouchStart($event)"
-        (touchmove)="onTouchMove($event)"
-        (touchend)="onTouchEnd($event)"
-        (touchcancel)="onTouchEnd($event)"
-      >
-        <div
-          class="gv-maqueta-imagen gv-lightbox-imagen-zoom"
-          [style.transform]="'scale(' + zoomMapa() + ') translate(' + panMapa().x + 'px,' + panMapa().y + 'px)'"
-        >
-          @if (urlMaqueta()) {
-            <img [src]="urlMaqueta()" [alt]="'Maqueta de ' + nombreProyecto()" />
-          }
-          @for (lote of lotesConCoordenadas(); track lote.id) {
-            <button
-              type="button"
-              class="gv-maqueta-punto"
-              [class.libre]="lote.estado === 'libre'"
-              [class.separado]="lote.estado === 'separado'"
-              [class.vendido]="lote.estado === 'vendido'"
-              [class.bloqueado]="lote.estado === 'bloqueado'"
-              [style.left.%]="posicionLote(lote).x"
-              [style.top.%]="posicionLote(lote).y"
-              (click)="irALote(lote)"
-              [attr.aria-label]="'Ver lote ' + lote.codigo"
-            ></button>
-          }
-        </div>
-
-        <div class="gv-lightbox-controles">
-          <button type="button" class="gv-lightbox-zoom-btn" (click)="zoomOut()">−</button>
-          <button type="button" class="gv-lightbox-zoom-btn" (click)="zoomIn()">+</button>
-        </div>
-      </div>
-
-    </div>
+    <app-mapa-lotes
+      [lotes]="lotesConCoordenadas()"
+      [imagenUrl]="urlMaqueta()"
+      [nombreProyecto]="nombreProyecto()"
+      [ubicacion]="ubicacionProyecto()"
+      [resolverImagenes]="imagenesDeLote"
+      (cerrar)="cerrarMapa()"
+      (meInteresa)="verLote($event)"
+      (verDetalle)="abrirDetalle($event)"
+      (verEnCatalogo)="irALote($event)"
+    />
   }
 
 </div>

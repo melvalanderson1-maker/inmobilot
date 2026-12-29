@@ -1,5 +1,6 @@
 import { CommonModule } from '@angular/common';
-import { Component, HostListener, OnDestroy, OnInit, computed, signal } from '@angular/core';
+// línea 2: se agrega ViewChild
+import { Component, HostListener, OnDestroy, OnInit, ViewChild, computed, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
 import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
@@ -7,15 +8,18 @@ import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import { ApiService } from '../../core/services/api.service';
 import { SocketService } from '../../core/services/socket.service';
 import { LotePublico, Proyecto } from '../../core/models';
+// debajo de la línea 11 (import de TenantService), agrega:
+import { MapaLotesComponent } from './mapa-lotes/mapa-lotes.component';
 
 import { TenantService } from '../../core/services/tenant.service';
 
 type FiltroEstado = 'todos' | 'libre' | 'separado' | 'vendido' | 'bloqueado';
 type OrdenPrecio = 'relevancia' | 'menor' | 'mayor';
 @Component({
+  
   selector: 'app-catalogo',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, MapaLotesComponent],
   templateUrl: './catalogo.component.html',
   styleUrl: './catalogo.component.css',
 })
@@ -59,8 +63,10 @@ export class CatalogoComponent implements OnInit, OnDestroy {
   // Resaltado del card al llegar desde la maqueta
   loteResaltado = signal<number | null>(null);
 
-  // Drawer lateral del mapa/maqueta
+  // Plano interactivo (el zoom y el arrastre viven en MapaLotesComponent)
   mapaAbierto = signal(false);
+  @ViewChild(MapaLotesComponent) mapa?: MapaLotesComponent;
+  readonly imagenesDeLote = (lote: LotePublico) => this.imagenesUrls(lote);
 
   abrirMapa(): void {
     this.mapaAbierto.set(true);
@@ -68,110 +74,13 @@ export class CatalogoComponent implements OnInit, OnDestroy {
 
   cerrarMapa(): void {
     this.mapaAbierto.set(false);
-    this.zoomMapa.set(1);
-    this.panMapa.set({ x: 0, y: 0 });
-  }
-
-  // Zoom / arrastre del mapa de la maqueta
-  zoomMapa = signal(1);
-  panMapa = signal<{ x: number; y: number }>({ x: 0, y: 0 });
-  arrastrandoMapa = signal(false);
-  private ultimoPuntero = { x: 0, y: 0 };
-  private ultimaDistanciaPinch = 0;
-
-  zoomIn(): void {
-    this.aplicarZoom(0.4);
-  }
-
-  zoomOut(): void {
-    this.aplicarZoom(-0.4);
-  }
-
-  onWheelMapa(evento: WheelEvent): void {
-    evento.preventDefault();
-    const delta = evento.deltaY > 0 ? -0.2 : 0.2;
-    this.aplicarZoom(delta);
-  }
-
-  // Centraliza todo cambio de zoom: si vuelve al mínimo (1),
-  // resetea el arrastre para mostrar el mapa completo sin bugs.
-  private aplicarZoom(delta: number): void {
-    const nuevoZoom = Math.min(Math.max(this.zoomMapa() + delta, 1), 4);
-    this.zoomMapa.set(nuevoZoom);
-    if (nuevoZoom <= 1) {
-      this.panMapa.set({ x: 0, y: 0 });
-    }
-  }
-
-  iniciarArrastreMapa(evento: MouseEvent): void {
-    if (this.zoomMapa() <= 1) return;
-    this.arrastrandoMapa.set(true);
-    this.ultimoPuntero = { x: evento.clientX, y: evento.clientY };
-  }
-
-  moverMapa(evento: MouseEvent): void {
-    if (!this.arrastrandoMapa()) return;
-    const dx = (evento.clientX - this.ultimoPuntero.x) / this.zoomMapa();
-    const dy = (evento.clientY - this.ultimoPuntero.y) / this.zoomMapa();
-    this.ultimoPuntero = { x: evento.clientX, y: evento.clientY };
-    this.panMapa.update((p) => ({ x: p.x + dx, y: p.y + dy }));
-  }
-
-  soltarMapa(): void {
-    this.arrastrandoMapa.set(false);
-  }
-
-  // ---- Soporte táctil (arrastre con 1 dedo, zoom con 2 dedos) ----
-
-  onTouchStart(evento: TouchEvent): void {
-    if (evento.touches.length === 1) {
-      if (this.zoomMapa() <= 1) return;
-      this.arrastrandoMapa.set(true);
-      this.ultimoPuntero = { x: evento.touches[0].clientX, y: evento.touches[0].clientY };
-    } else if (evento.touches.length === 2) {
-      this.arrastrandoMapa.set(false);
-      this.ultimaDistanciaPinch = this.distanciaEntreDedos(evento);
-    }
-  }
-
-  onTouchMove(evento: TouchEvent): void {
-    if (evento.touches.length === 1 && this.arrastrandoMapa()) {
-      evento.preventDefault();
-      const dx = (evento.touches[0].clientX - this.ultimoPuntero.x) / this.zoomMapa();
-      const dy = (evento.touches[0].clientY - this.ultimoPuntero.y) / this.zoomMapa();
-      this.ultimoPuntero = { x: evento.touches[0].clientX, y: evento.touches[0].clientY };
-      this.panMapa.update((p) => ({ x: p.x + dx, y: p.y + dy }));
-    } else if (evento.touches.length === 2) {
-      evento.preventDefault();
-      const distanciaActual = this.distanciaEntreDedos(evento);
-      if (this.ultimaDistanciaPinch > 0) {
-        const delta = (distanciaActual - this.ultimaDistanciaPinch) * 0.01;
-        this.aplicarZoom(delta);
-      }
-      this.ultimaDistanciaPinch = distanciaActual;
-    }
-  }
-
-  onTouchEnd(evento: TouchEvent): void {
-    if (evento.touches.length === 0) {
-      this.arrastrandoMapa.set(false);
-      this.ultimaDistanciaPinch = 0;
-    } else if (evento.touches.length === 1) {
-      this.ultimaDistanciaPinch = 0;
-      this.arrastrandoMapa.set(true);
-      this.ultimoPuntero = { x: evento.touches[0].clientX, y: evento.touches[0].clientY };
-    }
-  }
-
-  private distanciaEntreDedos(evento: TouchEvent): number {
-    const [t1, t2] = [evento.touches[0], evento.touches[1]];
-    return Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY);
   }
 
   urlMaqueta(): string | null {
     const url = this.tenant.config()?.mapa_url;
     return url ? this.componerUrlMarca(url) : null;
   }
+
   // Carrusel: índice de imagen actual por lote
   indiceImagenPorLote = signal<Record<number, number>>({});
   private intervaloCarrusel: ReturnType<typeof setInterval> | null = null;
@@ -330,16 +239,12 @@ irALote(lote: LotePublico): void {
 
   @HostListener('document:keydown.escape')
   onEscapePresionado(): void {
-    if (this.mapaAbierto()) {
-      this.cerrarMapa();
-      return;
-    }
     if (this.modalDetalleAbierto()) {
       this.cerrarDetalle();
-      return;
-    }
-    if (this.modalAbierto()) {
+    } else if (this.modalAbierto()) {
       this.cerrarModal();
+    } else if (this.mapaAbierto() && !this.mapa?.cerrarPanel()) {
+      this.cerrarMapa();
     }
   }
 

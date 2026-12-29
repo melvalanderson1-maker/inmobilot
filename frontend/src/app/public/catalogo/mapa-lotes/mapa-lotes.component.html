@@ -1,0 +1,156 @@
+<div class="mapa" role="dialog" aria-modal="true" [attr.aria-label]="'Plano de lotes de ' + nombreProyecto">
+
+  <header class="mapa-barra">
+    <div class="mapa-titulo">
+      <strong>Plano de lotes</strong>
+      <span>{{ nombreProyecto }}</span>
+    </div>
+
+    <div class="mapa-leyenda">
+      @for (e of estados; track e.valor) {
+        <button
+          type="button"
+          [class]="'leyenda ' + e.valor"
+          [class.activo]="filtro() === e.valor"
+          [attr.aria-pressed]="filtro() === e.valor"
+          (click)="alternarFiltro(e.valor)"
+        >
+          <i></i>{{ e.etiqueta }} <b>{{ contar(e.valor) }}</b>
+        </button>
+      }
+    </div>
+
+    <button type="button" class="mapa-cerrar" aria-label="Cerrar plano" (click)="cerrar.emit()">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 6l12 12M18 6 6 18"/></svg>
+    </button>
+  </header>
+
+  <div class="mapa-cuerpo">
+
+    <div
+      #visor
+      class="visor"
+      [class.arrastrando]="arrastrando()"
+      (wheel)="alGirarRueda($event)"
+      (pointerdown)="alPresionar($event)"
+      (dblclick)="alDobleClic($event)"
+    >
+      @if (imagenUrl) {
+        <div
+          class="lienzo"
+          [class.animado]="animado()"
+          [class.listo]="plano().w > 0"
+          [style.width.px]="plano().w || null"
+          [style.height.px]="plano().h || null"
+          [style.transform]="'translate(' + vista().x + 'px,' + vista().y + 'px) scale(' + vista().z + ')'"
+          [style.--inv]="1 / vista().z"
+        >
+          <img [src]="imagenUrl" [alt]="'Plano de ' + nombreProyecto" draggable="false" (load)="alCargarImagen($event)" />
+
+          @for (lote of visibles(); track lote.id) {
+            <button
+              type="button"
+              [class]="'bandera ' + lote.estado"
+              [class.seleccionada]="seleccionado()?.id === lote.id"
+              [style.left.%]="posicion(lote).x"
+              [style.top.%]="posicion(lote).y"
+              [attr.aria-label]="'Lote ' + lote.codigo + ', ' + etiquetaEstado(lote.estado)"
+              (click)="seleccionar(lote, $event)"
+              (dblclick)="$event.stopPropagation()"
+              (pointerenter)="mostrarTooltip(lote, $event)"
+              (pointerleave)="ocultarTooltip()"
+              (focus)="enfocarTeclado(lote, $event)"
+              (blur)="ocultarTooltip()"
+            >
+              <svg viewBox="0 0 24 32" aria-hidden="true">
+                <ellipse class="sombra" cx="5" cy="29" rx="4" ry="1.6"/>
+                <path class="tela" d="M5 3.5C9 1.5 12 5.500 16 5.500c2 0 3.600-.5 5-1.200V15c-1.400.7-3 1.200-5 1.200-4 0-7-4-11-2Z"/>
+                <path class="mastil" d="M5 2.500V29"/>
+              </svg>
+              @if (nivel() >= 2.2) {
+                <span class="bandera-codigo">{{ lote.codigo }}</span>
+              }
+            </button>
+          }
+        </div>
+      } @else {
+        <p class="mapa-vacio">El plano de este proyecto aún no está disponible.</p>
+      }
+
+      @if (tooltip(); as t) {
+        <div class="globo" [class.abajo]="t.abajo" [style.left.px]="t.x" [style.top.px]="t.y">
+          <div class="globo-cabecera">
+            <strong>Lote {{ t.lote.codigo }}</strong>
+            <span [class]="'estado ' + t.lote.estado">{{ etiquetaEstado(t.lote.estado) }}</span>
+          </div>
+          <div class="globo-dato">{{ t.lote.area_m2 }} m²</div>
+          <div class="globo-precio">
+            {{ t.lote.precio_total_base ? 'S/ ' + (t.lote.precio_total_base | number:'1.0-0') : 'Precio a consultar' }}
+          </div>
+        </div>
+      }
+
+      <div class="controles" data-control>
+        <button type="button" aria-label="Acercar" [disabled]="enMaximo()" (click)="zoomBoton(1.5)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
+        </button>
+        <span class="controles-nivel">{{ porcentaje() }}%</span>
+        <button type="button" aria-label="Alejar" [disabled]="enMinimo()" (click)="zoomBoton(1 / 1.5)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14"/></svg>
+        </button>
+        <button type="button" aria-label="Ver plano completo" title="Ver plano completo" (click)="ajustar()">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5"/></svg>
+        </button>
+      </div>
+    </div>
+
+    @if (seleccionado(); as lote) {
+      <aside class="ficha" aria-live="polite">
+        <button type="button" class="ficha-cerrar" aria-label="Cerrar ficha del lote" (click)="cerrarPanel()">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 6l12 12M18 6 6 18"/></svg>
+        </button>
+
+        @if (fotos(lote); as imagenes) {
+          <div class="ficha-foto">
+            @if (imagenes.length) {
+              <img [src]="imagenes[indiceFoto()] || imagenes[0]" [alt]="'Lote ' + lote.codigo" />
+              @if (imagenes.length > 1) {
+                <button type="button" class="flecha izq" aria-label="Foto anterior" (click)="moverFoto(-1, imagenes.length)">‹</button>
+                <button type="button" class="flecha der" aria-label="Foto siguiente" (click)="moverFoto(1, imagenes.length)">›</button>
+                <span class="ficha-contador">{{ indiceFoto() + 1 }} / {{ imagenes.length }}</span>
+              }
+            } @else {
+              <span class="ficha-sin-foto">Sin fotos</span>
+            }
+          </div>
+        }
+
+        <div class="ficha-info">
+          <span [class]="'estado ' + lote.estado">{{ etiquetaEstado(lote.estado) }}</span>
+          <h3>Lote {{ lote.codigo }}</h3>
+          <p class="ficha-ubicacion">{{ lote.ubicacion_lote || ubicacion }}</p>
+
+          <div class="ficha-precio">
+            {{ lote.precio_total_base ? 'S/ ' + (lote.precio_total_base | number:'1.0-0') : 'Precio a consultar' }}
+          </div>
+
+          <dl class="ficha-datos">
+            <div><dt>Área</dt><dd>{{ lote.area_m2 }} m²</dd></div>
+            @if (lote.perimetro) { <div><dt>Perímetro</dt><dd>{{ lote.perimetro }} m</dd></div> }
+            @if (lote.frontis) { <div><dt>Frontis</dt><dd>{{ lote.frontis }}</dd></div> }
+            @if (servicios(lote).length) { <div><dt>Servicios</dt><dd>{{ servicios(lote).join(', ') }}</dd></div> }
+          </dl>
+        </div>
+
+        <div class="ficha-acciones">
+          <button type="button" class="btn-principal" [disabled]="lote.estado !== 'libre'" (click)="meInteresa.emit(lote)">
+            {{ lote.estado === 'libre' ? 'Me interesa' : 'No disponible' }}
+          </button>
+          <button type="button" class="btn-secundario" (click)="verDetalle.emit(lote)">Ver detalle</button>
+          <button type="button" class="btn-enlace" (click)="verEnCatalogo.emit(lote)">Ir a este lote en el catálogo</button>
+        </div>
+      </aside>
+    }
+
+  </div>
+</div>

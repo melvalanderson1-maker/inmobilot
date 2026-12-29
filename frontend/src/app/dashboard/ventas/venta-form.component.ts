@@ -175,12 +175,14 @@ export class VentaFormComponent implements OnInit, OnDestroy {
   precios = computed(() => {
     const s = this.separacion();
     const l = s?.lote;
+    // En una venta directa la "separación" es virtual (id 0): no hay nada pactado
+    const directa = !s || s.id === 0;
     return {
       regular: this.positivo(l?.precio_total_base),
       contado: this.positivo(l?.precio_total_contado),
       financiado: this.positivo(l?.precio_total_financiado),
-      // precio final acordado en la separación; si no se definió, el contado de lista
-      pactado: this.positivo(s?.precio_descontado) ?? this.positivo(l?.precio_total_contado),
+      // solo existe si hay una separación real con precio acordado
+      pactado: directa ? null : this.positivo(s?.precio_descontado),
     };
   });
 
@@ -810,17 +812,17 @@ export class VentaFormComponent implements OnInit, OnDestroy {
   // ---- Precio ----
 
   /** Precio que el sistema propone: el precio final pactado en la separación (descontado) */
-  precioSugerido(): number | null {
+  precioSugerido(): number | null { 
     const p = this.precios();
-    return p.pactado ?? p.financiado ?? p.regular;
+    return p.pactado ?? p.contado ?? p.financiado ?? p.regular;
   }
 
   get origenSugerido(): string {
-    return this.precios().pactado !== null
-      ? 'el precio final acordado en la separación'
-      : 'el precio de lista del lote';
+    const p = this.precios();
+    if (p.pactado !== null) return 'el precio final acordado en la separación';
+    if (p.contado !== null) return 'el precio al contado de lista del lote';
+    return 'el precio de lista del lote';
   }
-
   seleccionarForma(forma: FormaPago): void {
     if (this.formaPago === forma) return;
     this.formaPago = forma;

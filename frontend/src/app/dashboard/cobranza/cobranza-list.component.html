@@ -65,6 +65,64 @@
     </div>
   </section>
 
+
+    <!-- ===================== ¿QUIÉN PAGA O CANCELA? ===================== -->
+  <section class="cb-card pr">
+    <div class="pr-cab">
+      <h2>¿A quiénes les toca pagar?</h2>
+      <p>Elige un periodo y la lista de abajo muestra solo los contratos con una cuota que vence en esas fechas.</p>
+    </div>
+
+    <div class="pr-chips" role="group" aria-label="Periodo de vencimiento">
+      @for (p of periodos; track p.clave) {
+        <button type="button" class="pr-chip" [class.is-on]="periodo() === p.clave" (click)="elegirPeriodo(p.clave)">
+          {{ p.etiqueta }}
+        </button>
+      }
+    </div>
+
+    @if (periodo() === 'rango') {
+      <div class="pr-fechas">
+        <label>Desde <input type="date" [ngModel]="rangoDesde()" (ngModelChange)="rangoDesde.set($event)" /></label>
+        <label>Hasta <input type="date" [ngModel]="rangoHasta()" (ngModelChange)="rangoHasta.set($event)" /></label>
+      </div>
+    }
+
+    @if (periodo() !== 'todos') {
+      <div class="pr-opciones">
+        <label class="pr-check">
+          <input type="checkbox" [ngModel]="soloCancelan()" (ngModelChange)="soloCancelan.set($event)" />
+          Solo los que <strong>cancelan el lote</strong> (su última cuota vence en este periodo)
+        </label>
+        <label class="pr-check">
+          <input type="checkbox" [ngModel]="incluirAtrasadas()" (ngModelChange)="incluirAtrasadas.set($event)" />
+          Incluir también cuotas <strong>atrasadas</strong> de antes
+        </label>
+      </div>
+
+      @if (periodo() === 'rango' && !rangoHasta()) {
+        <p class="pr-vacio">Elige la fecha «Hasta» para ver el resultado.</p>
+      } @else if (resumenPeriodo(); as r) {
+        <div class="pr-tiles">
+          <div class="pr-tile">
+            <span>Contratos que pagan {{ etiquetaPeriodo() }}</span>
+            <strong>{{ r.n_contratos }}</strong>
+          </div>
+          <div class="pr-tile pr-tile-monto">
+            <span>Monto a cobrar</span>
+            <strong>S/ {{ r.monto | number:'1.2-2' }}</strong>
+          </div>
+          <button type="button" class="pr-tile pr-tile-cancela" [class.is-on]="soloCancelan()"
+                  (click)="soloCancelan.set(!soloCancelan())" title="Ver solo los que terminan de pagar">
+            <span>Cancelan el lote {{ etiquetaPeriodo() }}</span>
+            <strong>{{ r.n_cancelan }}</strong>
+            <small>S/ {{ r.monto_cancelan | number:'1.2-2' }}</small>
+          </button>
+        </div>
+      }
+    }
+  </section>
+
   <!-- ===================== FILTROS + VISTA ===================== -->
   <section class="cb-filtros">
     <div class="cb-seg" role="tablist" aria-label="Filtrar contratos">
@@ -175,6 +233,12 @@
                 <small>S/ {{ f.proxima_monto | number:'1.2-2' }} · cuota {{ f.cuotas_pagadas + 1 }}/{{ f.cuotas_total }}</small>
               } @else {
                 <strong class="is-muted">—</strong>
+              }
+              @if (f.periodo_monto) {
+                <span class="cb-periodo" [class.is-cancela]="f.cancela_en_periodo">
+                  En el periodo: S/ {{ f.periodo_monto | number:'1.2-2' }}
+                  @if (f.cancela_en_periodo) { · <b>cancela el lote</b> }
+                </span>
               }
             </div>
 

@@ -804,6 +804,9 @@ export interface DatosCredito {
 // --------------------------------------------------------------- COBRANZA --
 
 export interface CobranzaFila {
+  periodo_monto?: number | null;
+  periodo_cuotas?: number;
+  cancela_en_periodo?: boolean;
   falta_cerrar?: boolean;
   id_contrato: number;
   numero_contrato: string;

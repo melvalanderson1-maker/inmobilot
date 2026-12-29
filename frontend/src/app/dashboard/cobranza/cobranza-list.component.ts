@@ -18,8 +18,19 @@ interface KpisCobranza {
   con_atraso: number;
   activos: number;
 }
+interface ResumenPeriodo {
+  n_contratos: number;
+  monto: number;
+  n_cancelan: number;
+  monto_cancelan: number;
+  desde: string | null;
+  hasta: string;
+  incluir_atrasadas: boolean;
+}
+type PeriodoCobranza = 'todos' | 'hoy' | 'semana' | 'este_mes' | 'prox_mes' | 'rango';
 interface RespuestaCobranza extends Pagina<CobranzaFila> {
   kpis: KpisCobranza;
+  periodo?: ResumenPeriodo | null;
 }
 
 const CLAVE_VISTA = 'cobranza_vista';
@@ -65,6 +76,79 @@ export class CobranzaListComponent implements OnInit, OnDestroy {
   kpiConAtraso = computed(() => Number(this.kpis().con_atraso));
   kpiActivos = computed(() => Number(this.kpis().activos));
 
+  // ---- ¿Quién paga o cancela en un periodo? ----
+  periodo = signal<PeriodoCobranza>('todos');
+  rangoDesde = signal('');
+  rangoHasta = signal('');
+  incluirAtrasadas = signal(false);
+  soloCancelan = signal(false);
+  resumenPeriodo = signal<ResumenPeriodo | null>(null);
+
+  readonly periodos: { clave: PeriodoCobranza; etiqueta: string }[] = [
+    { clave: 'todos', etiqueta: 'Sin filtro de fecha' },
+    { clave: 'hoy', etiqueta: 'Hoy' },
+    { clave: 'semana', etiqueta: 'Próximos 7 días' },
+    { clave: 'este_mes', etiqueta: 'Este mes' },
+    { clave: 'prox_mes', etiqueta: 'Próximo mes' },
+    { clave: 'rango', etiqueta: 'Elegir fechas' },
+  ];
+
+  private ymd(d: Date): string {
+    const p = (n: number) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+  }
+
+  fechasPeriodo(): { desde: string; hasta: string } | null {
+    const h = new Date();
+    const a = h.getFullYear();
+    const m = h.getMonth();
+    switch (this.periodo()) {
+      case 'hoy':
+        return { desde: this.ymd(h), hasta: this.ymd(h) };
+      case 'semana': {
+        const f = new Date(h);
+        f.setDate(f.getDate() + 6);
+        return { desde: this.ymd(h), hasta: this.ymd(f) };
+      }
+      case 'este_mes':
+        return { desde: this.ymd(new Date(a, m, 1)), hasta: this.ymd(new Date(a, m + 1, 0)) };
+      case 'prox_mes':
+        return { desde: this.ymd(new Date(a, m + 1, 1)), hasta: this.ymd(new Date(a, m + 2, 0)) };
+      case 'rango':
+        return this.rangoHasta() ? { desde: this.rangoDesde(), hasta: this.rangoHasta() } : null;
+      default:
+        return null;
+    }
+  }
+
+  private fmtDma(iso: string): string {
+    const [y, mo, d] = iso.split('-');
+    return `${d}/${mo}/${y}`;
+  }
+
+  etiquetaPeriodo(): string {
+    const f = this.fechasPeriodo();
+    if (!f) return '';
+    const p = this.periodo();
+    const meses = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+    if (p === 'este_mes' || p === 'prox_mes') {
+      const d = new Date(f.hasta + 'T00:00:00');
+      return `en ${meses[d.getMonth()]} ${d.getFullYear()}`;
+    }
+    if (p === 'hoy') return 'hoy';
+    if (p === 'semana') return 'en los próximos 7 días';
+    return f.desde ? `del ${this.fmtDma(f.desde)} al ${this.fmtDma(f.hasta)}` : `hasta el ${this.fmtDma(f.hasta)}`;
+  }
+
+  elegirPeriodo(p: PeriodoCobranza): void {
+    this.periodo.set(p);
+    if (p === 'todos') {
+      this.soloCancelan.set(false);
+      this.incluirAtrasadas.set(false);
+      this.resumenPeriodo.set(null);
+    }
+  }
+
   private req?: Subscription;
   private subSocket?: Subscription;
   private timer: any;
@@ -75,6 +159,11 @@ export class CobranzaListComponent implements OnInit, OnDestroy {
   private readonly recargarAlFiltrar = effect(() => {
     this.filtro();
     this.busqueda();
+    this.periodo();
+    this.rangoDesde();
+    this.rangoHasta();
+    this.incluirAtrasadas();
+    this.soloCancelan();
     untracked(() => {
       if (this.efectoInicial) {
         this.efectoInicial = false;
@@ -149,6 +238,13 @@ export class CobranzaListComponent implements OnInit, OnDestroy {
     };
     const q = this.busqueda().trim();
     if (q) params['q'] = q;
+    const fp = this.fechasPeriodo();
+    if (fp) {
+      params['vence_hasta'] = fp.hasta;
+      if (fp.desde) params['vence_desde'] = fp.desde;
+      if (this.incluirAtrasadas()) params['incluir_atrasadas'] = 'true';
+      if (this.soloCancelan()) params['solo_cancelan'] = 'true';
+    }
 
     this.req?.unsubscribe();
     this.req = this.api.get<RespuestaCobranza>('/cobranza/paginado', params).subscribe({
@@ -156,6 +252,7 @@ export class CobranzaListComponent implements OnInit, OnDestroy {
         this.filas.set(r.items);
         this.total.set(r.total);
         this.kpis.set(r.kpis);
+        this.resumenPeriodo.set(r.periodo ?? null);
         if (r.pagina !== this.pagina()) this.pagina.set(r.pagina);
         this.cargando.set(false);
         this.refrescando.set(false);

@@ -431,6 +431,13 @@
                   <span>Pactado en la separación</span><strong>S/ {{ v | number:'1.2-2' }}</strong>
                 </button>
               }
+              @if (precios().contado; as v) {
+                @if (v !== precios().pactado) {
+                  <button type="button" class="vf-chip" [class.is-on]="precioTotal === v" (click)="usarPrecio(v)">
+                    <span>Precio al contado</span><strong>S/ {{ v | number:'1.2-2' }}</strong>
+                  </button>
+                }
+              }
               @if (precios().financiado; as v) {
                 <button type="button" class="vf-chip" [class.is-on]="precioTotal === v" (click)="usarPrecio(v)">
                   <span>Precio financiado</span><strong>S/ {{ v | number:'1.2-2' }}</strong>

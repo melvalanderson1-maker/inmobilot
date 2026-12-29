@@ -1358,6 +1358,9 @@ class CobranzaFilaOut(BaseModel):
     proxima_monto: Optional[Decimal] = None
     dias_atraso: int = 0
     estado: str
+    periodo_monto: Optional[Decimal] = None
+    periodo_cuotas: int = 0
+    cancela_en_periodo: bool = False
     falta_cerrar: bool = False
 
 

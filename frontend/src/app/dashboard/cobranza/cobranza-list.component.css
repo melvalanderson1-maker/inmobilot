@@ -828,3 +828,39 @@ button.cb-kpi:active { transform: scale(0.98); }
   font-weight: 700;
   color: #b45309;
 }
+
+
+
+/* ===== ¿Quién paga o cancela? ===== */
+.pr { display: flex; flex-direction: column; gap: 12px; padding: 16px 18px; }
+.pr-cab h2 { margin: 0; font-size: 17px; }
+.pr-cab p { margin: 4px 0 0; font-size: 13px; color: #64748b; }
+.pr-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.pr-chip { padding: 8px 14px; border-radius: 999px; border: 1px solid #cbd5e1; background: #f8fafc; color: #334155; font-size: 13px; font-weight: 700; cursor: pointer; }
+.pr-chip:hover { border-color: #0f766e; color: #0f766e; }
+.pr-chip.is-on { background: #0f766e; border-color: #0f766e; color: #fff; }
+.pr-fechas { display: flex; flex-wrap: wrap; gap: 12px; }
+.pr-fechas label { display: flex; align-items: center; gap: 6px; font-size: 13px; color: #475569; font-weight: 600; }
+.pr-fechas input { padding: 7px 10px; border: 1px solid #cbd5e1; border-radius: 10px; font: inherit; }
+.pr-opciones { display: flex; flex-direction: column; gap: 6px; }
+.pr-check { display: flex; align-items: flex-start; gap: 8px; font-size: 13px; color: #475569; cursor: pointer; }
+.pr-check input { margin-top: 3px; }
+.pr-vacio { margin: 0; color: #64748b; font-size: 13px; }
+.pr-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.pr-tile { text-align: left; font: inherit; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 3px; }
+.pr-tile span { font-size: 12px; font-weight: 700; color: #64748b; }
+.pr-tile strong { font-size: 24px; color: #0f172a; }
+.pr-tile small { font-size: 12px; color: #64748b; }
+.pr-tile-monto { background: #ecfdf5; border-color: #a7f3d0; }
+.pr-tile-monto strong { color: #047857; }
+.pr-tile-cancela { cursor: pointer; background: #eff6ff; border-color: #bfdbfe; }
+.pr-tile-cancela strong { color: #1d4ed8; }
+.pr-tile-cancela.is-on { box-shadow: 0 0 0 3px rgba(29, 78, 216, .2); }
+.cb-periodo { display: block; margin-top: 4px; font-size: 11.5px; font-weight: 700; color: #475569; }
+.cb-periodo.is-cancela { color: #1d4ed8; }
+
+@media (max-width: 720px) {
+  .pr-tiles { grid-template-columns: 1fr; }
+  .pr-chips { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; }
+  .pr-chip { white-space: nowrap; }
+}

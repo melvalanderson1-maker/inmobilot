@@ -1,3 +1,4 @@
+from datetime import date
 from decimal import Decimal, ROUND_HALF_UP
 from typing import Optional
 
@@ -273,6 +274,10 @@ def _filas_cobranza(db: Session, contratos: list, hoy) -> list[s.CobranzaFilaOut
 def resumen_cobranza_paginado(
     id_proyecto: int,
     filtro: str = "todos",
+    vence_desde: Optional[date] = None,
+    vence_hasta: Optional[date] = None,
+    incluir_atrasadas: bool = False,
+    solo_cancelan: bool = False,
     q: Optional[str] = None,
     pagina: int = 1,
     por_pagina: int = 20,
@@ -315,6 +320,43 @@ def resumen_cobranza_paginado(
         .subquery()
     )
 
+    # ---- Periodo: contratos con alguna cuota pendiente que vence entre vence_desde y vence_hasta ----
+    rango = None
+    despues = None
+    if vence_hasta:
+        if vence_desde and vence_desde > vence_hasta:
+            raise HTTPException(status_code=422, detail="La fecha inicial no puede ser mayor a la final")
+        falta_c = C.monto_cuota - func.coalesce(C.monto_pagado, 0)
+        cond_rango = [
+            C.requiere_pago.is_(True),
+            C.estado != m.EstadoCuotaEnum.pagada,
+            C.fecha_pago_programada <= vence_hasta,
+        ]
+        if vence_desde and not incluir_atrasadas:
+            cond_rango.append(C.fecha_pago_programada >= vence_desde)
+        rango = (
+            db.query(
+                C.id_contrato.label("id_contrato"),
+                func.count(C.id).label("n"),
+                func.sum(falta_c).label("monto"),
+                func.min(C.fecha_pago_programada).label("primera"),
+            )
+            .filter(*cond_rango)
+            .group_by(C.id_contrato)
+            .subquery()
+        )
+        # Cuotas pendientes DESPUÉS del periodo: si no hay ninguna, el cliente cancela el lote en este periodo
+        despues = (
+            db.query(C.id_contrato.label("id_contrato"))
+            .filter(
+                C.requiere_pago.is_(True),
+                C.estado != m.EstadoCuotaEnum.pagada,
+                C.fecha_pago_programada > vence_hasta,
+            )
+            .group_by(C.id_contrato)
+            .subquery()
+        )
+
     condiciones = [
         m.Contrato.id_empresa == usuario.id_empresa,
         m.Contrato.id_proyecto == id_proyecto,
@@ -354,6 +396,31 @@ def resumen_cobranza_paginado(
         .one()
     )
 
+    periodo = None
+    if rango is not None:
+        p = (
+            db.query(
+                func.count(),
+                func.coalesce(func.sum(rango.c.monto), 0),
+                func.count(case((despues.c.id_contrato.is_(None), 1))),
+                func.coalesce(func.sum(case((despues.c.id_contrato.is_(None), rango.c.monto), else_=0)), 0),
+            )
+            .select_from(m.Contrato)
+            .join(rango, rango.c.id_contrato == m.Contrato.id)
+            .outerjoin(despues, despues.c.id_contrato == m.Contrato.id)
+            .filter(*condiciones, activo)
+            .one()
+        )
+        periodo = {
+            "n_contratos": p[0],
+            "monto": float(p[1] or 0),
+            "n_cancelan": p[2],
+            "monto_cancelan": float(p[3] or 0),
+            "desde": vence_desde,
+            "hasta": vence_hasta,
+            "incluir_atrasadas": incluir_atrasadas,
+        }
+
     # ---- lista filtrada ----
     lista = (
         db.query(m.Contrato.id)
@@ -368,6 +435,14 @@ def resumen_cobranza_paginado(
         lista = lista.filter(venc.c.n_venc.is_(None), activo)
     elif filtro == "cancelados":
         lista = lista.filter(pagado_total)
+    if rango is not None:
+        lista = (
+            lista.join(rango, rango.c.id_contrato == m.Contrato.id)
+            .outerjoin(despues, despues.c.id_contrato == m.Contrato.id)
+            .filter(activo)
+        )
+        if solo_cancelan:
+            lista = lista.filter(despues.c.id_contrato.is_(None))
     for palabra in (q or "").split():
         t = f"%{palabra}%"
         cliente_ok = exists().where(
@@ -387,12 +462,17 @@ def resumen_cobranza_paginado(
             or_(m.Contrato.numero_contrato.ilike(t), m.Lote.codigo.ilike(t), m.Usuario.nombre.ilike(t), cliente_ok)
         )
 
+    orden_sql = (
+        (rango.c.primera.asc(), m.Contrato.id.desc())
+        if rango is not None
+        else (venc.c.primera.asc().nullslast(), m.Contrato.id.desc())
+    )
     total = lista.count()
     paginas = max(1, -(-total // por_pagina))
     pagina = min(max(1, pagina), paginas)
     ids = [
         r[0]
-        for r in lista.order_by(venc.c.primera.asc().nullslast(), m.Contrato.id.desc())
+        for r in lista.order_by(*orden_sql)
         .offset((pagina - 1) * por_pagina)
         .limit(por_pagina)
         .all()
@@ -414,8 +494,27 @@ def resumen_cobranza_paginado(
         orden = {i: n for n, i in enumerate(ids)}
         contratos.sort(key=lambda c: orden[c.id])
 
+    items = _filas_cobranza(db, contratos, hoy)
+    if vence_hasta:
+        por_id = {c.id: c for c in contratos}
+        for f in items:
+            c = por_id.get(f.id_contrato)
+            if not c:
+                continue
+            pend = [q for q in c.cronograma if q.requiere_pago and q.estado != m.EstadoCuotaEnum.pagada]
+            en_rango = [
+                q for q in pend
+                if q.fecha_pago_programada <= vence_hasta
+                and (incluir_atrasadas or not vence_desde or q.fecha_pago_programada >= vence_desde)
+            ]
+            if en_rango:
+                f.periodo_monto = sum((q.monto_cuota - (q.monto_pagado or CERO) for q in en_rango), CERO)
+                f.periodo_cuotas = len(en_rango)
+                f.cancela_en_periodo = all(q.fecha_pago_programada <= vence_hasta for q in pend)
+
     return {
-        "items": _filas_cobranza(db, contratos, hoy),
+        "periodo": periodo,
+        "items": items,
         "total": total,
         "pagina": pagina,
         "por_pagina": por_pagina,

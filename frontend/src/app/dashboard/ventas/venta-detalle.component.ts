@@ -995,8 +995,11 @@ export class VentaDetalleComponent implements OnInit, OnDestroy {
       juez_de_paz: 'Juez de Paz',
       municipalidad: 'Municipalidad',
       archivo_central: 'Archivo Central',
+      oficina_mazamari: 'Oficina Mazamari',
+      oficina_huancayo: 'Oficina Huancayo',
       otro: 'Otro',
     };
+
     return mapa[u] ?? u;
   }
 

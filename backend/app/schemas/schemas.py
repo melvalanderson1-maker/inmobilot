@@ -465,8 +465,13 @@ class ContratoClienteOut(ORMBase):
 
 
 _ETIQ_UBICACION = {
-    "notaria": "Notaría", "juez_de_paz": "Juez de Paz", "municipalidad": "Municipalidad",
-    "archivo_central": "Archivo Central", "otro": "Otro",
+    "notaria": "Notaría",
+    "juez_de_paz": "Juez de Paz",
+    "municipalidad": "Municipalidad",
+    "archivo_central": "Archivo Central",
+    "oficina_mazamari": "Oficina Mazamari",
+    "oficina_huancayo": "Oficina Huancayo",
+    "otro": "Otro",
 }
 _ETIQ_TRAMITE = {"pendiente": "Pendiente", "en_proceso": "En proceso", "concretado": "Concretado"}
 

@@ -84,9 +84,11 @@
             <span [class]="'estado ' + t.lote.estado">{{ etiquetaEstado(t.lote.estado) }}</span>
           </div>
           <div class="globo-dato">{{ t.lote.area_m2 }} m²</div>
-          <div class="globo-precio">
-            {{ t.lote.precio_total_base ? 'S/ ' + (t.lote.precio_total_base | number:'1.0-0') : 'Precio a consultar' }}
-          </div>
+          @if (t.lote.estado !== 'vendido') {
+            <div class="globo-precio">
+              {{ t.lote.precio_total_base ? 'S/ ' + (t.lote.precio_total_base | number:'1.0-0') : 'Precio a consultar' }}
+            </div>
+          }
         </div>
       }
 
@@ -130,11 +132,17 @@
           <h3>Lote {{ lote.codigo }}</h3>
           <p class="ficha-ubicacion">{{ lote.ubicacion_lote || ubicacion }}</p>
 
-          <div class="ficha-precio">
-            {{ lote.precio_total_base ? 'S/ ' + (lote.precio_total_base | number:'1.0-0') : 'Precio a consultar' }}
-          </div>
+          @if (lote.estado !== 'vendido') {
+            <div class="ficha-precio">
+              {{ lote.precio_total_base ? 'S/ ' + (lote.precio_total_base | number:'1.0-0') : 'Precio a consultar' }}
+            </div>
+          }
 
-          <dl class="ficha-datos">
+          <dl class="ficha-datos">          @if (t.lote.estado !== 'vendido') {
+            <div class="globo-precio">
+              {{ t.lote.precio_total_base ? 'S/ ' + (t.lote.precio_total_base | number:'1.0-0') : 'Precio a consultar' }}
+            </div>
+          }
             <div><dt>Área</dt><dd>{{ lote.area_m2 }} m²</dd></div>
             @if (lote.perimetro) { <div><dt>Perímetro</dt><dd>{{ lote.perimetro }} m</dd></div> }
             @if (lote.frontis) { <div><dt>Frontis</dt><dd>{{ lote.frontis }}</dd></div> }

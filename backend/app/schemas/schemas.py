@@ -1358,6 +1358,7 @@ class CobranzaFilaOut(BaseModel):
     proxima_monto: Optional[Decimal] = None
     dias_atraso: int = 0
     estado: str
+    falta_cerrar: bool = False
 
 
 # ------------------------------------------------- EVALUACIÓN Y AUTORIZACIÓN --

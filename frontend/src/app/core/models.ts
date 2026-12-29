@@ -804,6 +804,7 @@ export interface DatosCredito {
 // --------------------------------------------------------------- COBRANZA --
 
 export interface CobranzaFila {
+  falta_cerrar?: boolean;
   id_contrato: number;
   numero_contrato: string;
   id_venta?: number;

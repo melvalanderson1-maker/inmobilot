@@ -35,7 +35,17 @@ def listar_lotes_publicos(empresa_slug: str, proyecto_slug: str, db: Session = D
         .order_by(m.Lote.orden.asc().nulls_last(), m.Lote.codigo.asc())
         .all()
     )
-    return lotes
+    # Los lotes vendidos no muestran ningún precio. Se trabaja sobre copias del esquema (no del modelo)
+    # para no modificar la base de datos.
+    salida = []
+    for lote in lotes:
+        item = s.LotePublicoOut.model_validate(lote)
+        if lote.estado == m.EstadoLoteEnum.vendido:
+            item.precio_total_base = None
+            item.precio_total_contado = None
+            item.precio_total_financiado = None
+        salida.append(item)
+    return salida
 
 
 @router.get("/proyectos/{empresa_slug}", response_model=list[s.ProyectoOut])

@@ -2,7 +2,7 @@ from decimal import Decimal, ROUND_HALF_UP
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import case, exists, func, or_
+from sqlalchemy import and_, case, exists, func, or_
 from sqlalchemy.orm import Session, joinedload, selectinload
 
 from app.core.database import get_db
@@ -66,6 +66,16 @@ def _conflicto(detalle: str) -> HTTPException:
     return HTTPException(status_code=status.HTTP_409_CONFLICT, detail=detalle)
 
 
+
+
+def _estado_visible(c: m.Contrato, cuotas: list, pendientes: list) -> str:
+    """Estado que se muestra en Cobranza: un contrato con todas sus cuotas pagadas figura como
+    cancelado aunque aún no se haya cerrado formalmente."""
+    if c.estado == m.EstadoContratoEnum.cancelado:
+        return "cancelado"
+    if c.estado in (m.EstadoContratoEnum.vigente, m.EstadoContratoEnum.moroso) and cuotas and not pendientes:
+        return "cancelado"
+    return c.estado.value
 # ---------------------------------------------------------------- resumen --
 
 @router.get("/resumen", response_model=list[s.CobranzaFilaOut])
@@ -166,7 +176,11 @@ def resumen_cobranza(
             proxima_fecha=proxima.fecha_pago_programada if proxima else None,
             proxima_monto=(proxima.monto_cuota - (proxima.monto_pagado or CERO)) if proxima else None,
             dias_atraso=(hoy - vencidas[0].fecha_pago_programada).days if vencidas else 0,
-            estado=c.estado.value,
+            estado=_estado_visible(c, cuotas, pendientes),
+            falta_cerrar=(
+                c.estado != m.EstadoContratoEnum.cancelado
+                and _estado_visible(c, cuotas, pendientes) == "cancelado"
+            ),
         ))
 
     filas.sort(key=lambda f: -f.dias_atraso)
@@ -246,7 +260,11 @@ def _filas_cobranza(db: Session, contratos: list, hoy) -> list[s.CobranzaFilaOut
             proxima_fecha=proxima.fecha_pago_programada if proxima else None,
             proxima_monto=(proxima.monto_cuota - (proxima.monto_pagado or CERO)) if proxima else None,
             dias_atraso=(hoy - vencidas[0].fecha_pago_programada).days if vencidas else 0,
-            estado=c.estado.value,
+            estado=_estado_visible(c, cuotas, pendientes),
+            falta_cerrar=(
+                c.estado != m.EstadoContratoEnum.cancelado
+                and _estado_visible(c, cuotas, pendientes) == "cancelado"
+            ),
         ))
     return filas
 
@@ -303,7 +321,18 @@ def resumen_cobranza_paginado(
         m.Contrato.estado != m.EstadoContratoEnum.anulado,
         or_(m.Contrato.forma_pago == m.FormaPagoEnum.credito, m.Contrato.saldo_financiado > 0),
     ]
-    activo = m.Contrato.estado != m.EstadoContratoEnum.cancelado
+    # Pagado del todo = cancelado, o con todas sus cuotas pagadas (aunque no se haya cerrado)
+    tiene_cuotas = exists().where(C.id_contrato == m.Contrato.id, C.requiere_pago.is_(True))
+    hay_pendientes = exists().where(
+        C.id_contrato == m.Contrato.id,
+        C.requiere_pago.is_(True),
+        C.estado != m.EstadoCuotaEnum.pagada,
+    )
+    pagado_total = or_(
+        m.Contrato.estado == m.EstadoContratoEnum.cancelado,
+        and_(tiene_cuotas, ~hay_pendientes),
+    )
+    activo = ~pagado_total
 
     # ---- KPIs de todo el proyecto ----
     saldo = func.greatest(
@@ -338,7 +367,7 @@ def resumen_cobranza_paginado(
     elif filtro == "al_dia":
         lista = lista.filter(venc.c.n_venc.is_(None), activo)
     elif filtro == "cancelados":
-        lista = lista.filter(m.Contrato.estado == m.EstadoContratoEnum.cancelado)
+        lista = lista.filter(pagado_total)
     for palabra in (q or "").split():
         t = f"%{palabra}%"
         cliente_ok = exists().where(

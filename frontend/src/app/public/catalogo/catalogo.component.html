@@ -248,16 +248,18 @@
                 </div>
               </div>
 
-              <div class="lote-bottom">
-                <div class="lote-precio">
-                  <span>Desde</span>
-                  @if (lote.precio_total_base) {
-                    <strong>S/ {{ lote.precio_total_base | number:'1.0-0' }}</strong>
-                  } @else {
-                    <strong class="consultar">A consultar</strong>
-                  }
+              @if (lote.estado !== 'vendido') {
+                <div class="lote-bottom">
+                  <div class="lote-precio">
+                    <span>Desde</span>
+                    @if (lote.precio_total_base) {
+                      <strong>S/ {{ lote.precio_total_base | number:'1.0-0' }}</strong>
+                    } @else {
+                      <strong class="consultar">A consultar</strong>
+                    }
+                  </div>
                 </div>
-              </div>
+              }
 
               <div class="lote-card-botones">
                 <button type="button" class="btn-ver-mas" (click)="abrirDetalle(lote)">
@@ -611,16 +613,18 @@
                 </div>
               }
 
-              <div class="detalle-precios">
-                <div class="precio-fila precio-destacado">
-                  <span>Desde</span>
-                  @if (lote.precio_total_base) {
-                    <strong>S/ {{ lote.precio_total_base | number:'1.0-0' }}</strong>
-                  } @else {
-                    <strong class="consultar">A consultar</strong>
-                  }
+              @if (lote.estado !== 'vendido') {
+                <div class="detalle-precios">
+                  <div class="precio-fila precio-destacado">
+                    <span>Desde</span>
+                    @if (lote.precio_total_base) {
+                      <strong>S/ {{ lote.precio_total_base | number:'1.0-0' }}</strong>
+                    } @else {
+                      <strong class="consultar">A consultar</strong>
+                    }
+                  </div>
                 </div>
-              </div>
+              }
 
               <button
                 class="btn-lote btn-detalle-cta"

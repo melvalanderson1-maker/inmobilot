@@ -185,6 +185,9 @@
                   <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg>
                   Cancelado
                 </span>
+                @if (f.falta_cerrar) {
+                  <small class="cb-falta-cerrar" title="Está pagado al 100%, pero aún no se cerró el contrato en el módulo Contratos">Falta cerrar el contrato</small>
+                }
               } @else if (f.cuotas_vencidas > 0) {
                 <span class="cb-pill is-late">
                   <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 2.5 20h19z"/><path d="M12 10v4M12 17h.01"/></svg>
@@ -275,7 +278,10 @@
             @if (f.estado === 'cancelado') {
               <div class="cb-box is-done" role="status">
                 <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg>
-                <div><strong>Contrato cancelado</strong><small>No hay cuotas pendientes</small></div>
+                <div>
+                  <strong>Contrato cancelado</strong>
+                  <small>{{ f.falta_cerrar ? 'Pagado al 100%. Falta cerrarlo en Contratos' : 'No hay cuotas pendientes' }}</small>
+                </div>
               </div>
             } @else {
               @if (f.cuotas_vencidas > 0) {

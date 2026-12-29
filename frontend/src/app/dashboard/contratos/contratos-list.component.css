@@ -3192,3 +3192,17 @@ textarea {
     transition-duration: 0.01ms !important;
   }
 }
+
+
+
+.btn-editar-fecha {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 24px; height: 24px; margin-left: 6px; padding: 0;
+  border: 1px solid transparent; border-radius: 6px; background: transparent;
+  color: #64748b; cursor: pointer; vertical-align: middle; opacity: .55;
+  transition: opacity .15s, background .15s, color .15s;
+}
+.btn-editar-fecha .ico { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.btn-editar-fecha:hover, .btn-editar-fecha:focus-visible { opacity: 1; background: #e6f4f1; color: #0f766e; }
+tr:hover .btn-editar-fecha, .h-fp:hover .btn-editar-fecha { opacity: 1; }
+@media (hover: none) { .btn-editar-fecha { opacity: 1; } }

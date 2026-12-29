@@ -1886,6 +1886,152 @@ export class ContratosListComponent implements OnInit, OnDestroy {
   }
 
 
+  // ---- Corregir fechas (vencimiento de cuota / fecha de pago) ----
+  modalFechaAbierto = signal(false);
+  fechaModo: 'cuota' | 'pago' = 'cuota';
+  fechaIdContrato: number | null = null;
+  fechaIdObjeto: number | null = null;
+  fechaTitulo = '';
+  fechaActual = '';
+  fechaNueva = '';
+  fechaMotivo = '';
+  guardandoFecha = signal(false);
+  errorFecha = signal<string | null>(null);
+
+  private abrirModalFecha(modo: 'cuota' | 'pago', idContrato: number, idObjeto: number, titulo: string, actual: string): void {
+    this.fechaModo = modo;
+    this.fechaIdContrato = idContrato;
+    this.fechaIdObjeto = idObjeto;
+    this.fechaTitulo = titulo;
+    this.fechaActual = String(actual ?? '').slice(0, 10);
+    this.fechaNueva = this.fechaActual;
+    this.fechaMotivo = '';
+    this.errorFecha.set(null);
+    this.modalFechaAbierto.set(true);
+  }
+
+  abrirCorregirFechaCuota(idContrato: number, c: CronogramaCuota): void {
+    this.abrirModalFecha('cuota', idContrato, c.id, `Vencimiento de la cuota ${c.numero_cuota}`, c.fecha_pago_programada);
+  }
+
+  abrirCorregirFechaPago(idContrato: number, pago: PagoHistorial): void {
+    this.abrirModalFecha('pago', idContrato, pago.id, `Fecha del pago de S/ ${Number(pago.monto).toFixed(2)}`, pago.fecha_pago);
+  }
+
+  cerrarFecha(): void {
+    this.modalFechaAbierto.set(false);
+  }
+
+  guardarFecha(): void {
+    if (!this.fechaIdContrato || !this.fechaIdObjeto) return;
+    if (!this.fechaNueva || this.fechaNueva === this.fechaActual) {
+      this.errorFecha.set('Elige una fecha distinta a la actual');
+      return;
+    }
+    if ((this.fechaMotivo ?? '').trim().length < 10) {
+      this.errorFecha.set('Escribe el motivo de la corrección (mínimo 10 caracteres)');
+      return;
+    }
+    const idContrato = this.fechaIdContrato;
+    const ruta =
+      this.fechaModo === 'cuota'
+        ? `/contratos/${idContrato}/cuotas/${this.fechaIdObjeto}/fecha`
+        : `/contratos/${idContrato}/pagos/${this.fechaIdObjeto}/fecha-pago`;
+    this.guardandoFecha.set(true);
+    this.errorFecha.set(null);
+    this.api
+      .post<{ mensaje: string }>(ruta, { nueva_fecha: this.fechaNueva, motivo: this.fechaMotivo.trim() })
+      .subscribe({
+        next: (r) => {
+          this.guardandoFecha.set(false);
+          this.modalFechaAbierto.set(false);
+          this.toastService.exito(r.mensaje);
+          this.cargarCronograma(idContrato);
+          this.cargarContratos(true);
+        },
+        error: (err) => {
+          this.guardandoFecha.set(false);
+          this.errorFecha.set(err?.error?.detail ?? 'No se pudo corregir la fecha');
+        },
+      });
+  }
+
+    // ---- Ajustar cuota (descuento por pronto pago) ----
+  modalAjusteAbierto = signal(false);
+  ajusteIdContrato: number | null = null;
+  ajusteIdCuota: number | null = null;
+  ajusteNuevoMonto: number | null = null;
+  ajusteMotivo = '';
+  guardandoAjuste = signal(false);
+  errorAjuste = signal<string | null>(null);
+
+  get puedeAjustarCuota(): boolean {
+    const rol = this.auth.usuario()?.rol?.clave;
+    return rol === 'admin' || rol === 'gerencia';
+  }
+
+  abrirAjusteCuota(idContrato: number): void {
+    const pend = this.pendientesDe(idContrato);
+    if (pend.length === 0) return;
+    this.ajusteIdContrato = idContrato;
+    this.ajusteIdCuota = pend[pend.length - 1].id; // por defecto la última (caso típico)
+    this.ajusteNuevoMonto = null;
+    this.ajusteMotivo = '';
+    this.errorAjuste.set(null);
+    this.modalAjusteAbierto.set(true);
+  }
+
+  cerrarAjusteCuota(): void {
+    this.modalAjusteAbierto.set(false);
+  }
+
+  get cuotaAjuste(): CronogramaCuota | null {
+    if (!this.ajusteIdContrato) return null;
+    return this.pendientesDe(this.ajusteIdContrato).find((c) => c.id === this.ajusteIdCuota) ?? null;
+  }
+
+  get descuentoAjuste(): number {
+    const c = this.cuotaAjuste;
+    if (!c || this.ajusteNuevoMonto == null) return 0;
+    return Math.round((Number(c.monto_cuota) - Number(this.ajusteNuevoMonto)) * 100) / 100;
+  }
+
+  guardarAjusteCuota(): void {
+    const c = this.cuotaAjuste;
+    if (!c || !this.ajusteIdContrato || this.ajusteNuevoMonto == null) return;
+    if ((this.ajusteMotivo ?? '').trim().length < 10) {
+      this.errorAjuste.set('Escribe el motivo del descuento (mínimo 10 caracteres)');
+      return;
+    }
+    if (this.descuentoAjuste <= 0) {
+      this.errorAjuste.set('El nuevo monto debe ser menor al monto actual de la cuota');
+      return;
+    }
+    const idContrato = this.ajusteIdContrato;
+    this.guardandoAjuste.set(true);
+    this.errorAjuste.set(null);
+    this.api
+      .post<{ mensaje: string }>(`/contratos/${idContrato}/ajustar-cuota`, {
+        id_cuota: c.id,
+        nuevo_monto: this.ajusteNuevoMonto,
+        motivo: this.ajusteMotivo.trim(),
+      })
+      .subscribe({
+        next: (r) => {
+          this.guardandoAjuste.set(false);
+          this.modalAjusteAbierto.set(false);
+          this.toastService.exito(r.mensaje);
+          this.cargarCronograma(idContrato);
+          this.cargarContratos(true);
+        },
+        error: (err) => {
+          this.guardandoAjuste.set(false);
+          this.errorAjuste.set(err?.error?.detail ?? 'No se pudo aplicar el descuento');
+        },
+      });
+  }
+
+
     // ---- Cancelar el crédito (cualquier frecuencia) ----
   modalCancelAbierto = signal(false);
   cotizandoCancel = signal(false);

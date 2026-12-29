@@ -2,6 +2,7 @@ from datetime import date
 from dateutil.relativedelta import relativedelta
 from decimal import Decimal, ROUND_HALF_UP
 from fastapi import APIRouter, Depends, HTTPException, status
+from pydantic import BaseModel
 from typing import Optional
 from pydantic import BaseModel
 from sqlalchemy import String, case, cast, exists, func, literal, null, or_
@@ -907,6 +908,298 @@ def cotizar_cancelacion(
     if contrato.estado in (m.EstadoContratoEnum.cancelado, m.EstadoContratoEnum.anulado):
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="El contrato ya está cerrado")
     return _cotizar_cancelacion(db, contrato, fecha_pago)
+
+
+
+class CorreccionFechaIn(BaseModel):
+    nueva_fecha: date
+    motivo: str
+
+
+def _contrato_para_correccion(db: Session, usuario: m.Usuario, id_contrato: int, motivo: str, nueva: date) -> m.Contrato:
+    if usuario.rol.clave not in ("admin", "gerencia"):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Solo administración o gerencia puede corregir fechas")
+    if len((motivo or "").strip()) < 10:
+        raise HTTPException(status_code=422, detail="Escribe el motivo de la corrección (mínimo 10 caracteres)")
+    if nueva.year < 2000 or nueva > date.today() + relativedelta(years=15):
+        raise HTTPException(status_code=422, detail="La fecha no es válida")
+    contrato = (
+        db.query(m.Contrato)
+        .filter(m.Contrato.id == id_contrato, m.Contrato.id_empresa == usuario.id_empresa)
+        .with_for_update()
+        .first()
+    )
+    if not contrato:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Contrato no encontrado")
+    _validar_acceso_proyecto(db, usuario, contrato.id_proyecto)
+    if contrato.estado == m.EstadoContratoEnum.anulado:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="El contrato está anulado")
+    return contrato
+
+
+@router.post("/{id_contrato}/cuotas/{id_cuota}/fecha")
+def corregir_fecha_cuota(
+    id_contrato: int,
+    id_cuota: int,
+    payload: CorreccionFechaIn,
+    usuario: m.Usuario = Depends(require_modulo("contratos")),
+    db: Session = Depends(get_db),
+):
+    """Corrige la fecha de vencimiento de UNA cuota (error de digitación). Auditado."""
+    motivo = (payload.motivo or "").strip()
+    contrato = _contrato_para_correccion(db, usuario, id_contrato, motivo, payload.nueva_fecha)
+    if contrato.tiene_interes:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Este contrato tiene interés: cambiar vencimientos alteraría el cálculo. Usa «Regenerar cronograma»",
+        )
+
+    cuota = (
+        db.query(m.CronogramaPago)
+        .filter(m.CronogramaPago.id == id_cuota, m.CronogramaPago.id_contrato == id_contrato)
+        .with_for_update()
+        .first()
+    )
+    if not cuota:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Cuota no encontrada")
+
+    nueva = payload.nueva_fecha
+    anterior = cuota.fecha_pago_programada
+    if nueva == anterior:
+        raise HTTPException(status_code=422, detail="La fecha nueva es igual a la actual")
+
+    prev = (
+        db.query(m.CronogramaPago)
+        .filter(m.CronogramaPago.id_contrato == id_contrato, m.CronogramaPago.numero_cuota < cuota.numero_cuota)
+        .order_by(m.CronogramaPago.numero_cuota.desc())
+        .first()
+    )
+    sig = (
+        db.query(m.CronogramaPago)
+        .filter(m.CronogramaPago.id_contrato == id_contrato, m.CronogramaPago.numero_cuota > cuota.numero_cuota)
+        .order_by(m.CronogramaPago.numero_cuota.asc())
+        .first()
+    )
+    if prev and nueva <= prev.fecha_pago_programada:
+        raise HTTPException(
+            status_code=422,
+            detail=f"La fecha debe ser posterior a la cuota {prev.numero_cuota} ({prev.fecha_pago_programada:%d/%m/%Y})",
+        )
+    if sig and nueva >= sig.fecha_pago_programada:
+        raise HTTPException(
+            status_code=422,
+            detail=f"La fecha debe ser anterior a la cuota {sig.numero_cuota} ({sig.fecha_pago_programada:%d/%m/%Y})",
+        )
+
+    cuota.fecha_pago_programada = nueva
+    # Si aún no se paga, el estado depende de la fecha (vencida o pendiente)
+    if cuota.estado in (m.EstadoCuotaEnum.pendiente, m.EstadoCuotaEnum.vencida):
+        cuota.estado = m.EstadoCuotaEnum.vencida if nueva < date.today() else m.EstadoCuotaEnum.pendiente
+
+    aud.registrar(
+        db, usuario, "contrato", contrato.id, "corregir_fecha_cuota",
+        {
+            "numero_contrato": contrato.numero_contrato,
+            "numero_cuota": cuota.numero_cuota,
+            "fecha_anterior": anterior.isoformat(),
+            "fecha_nueva": nueva.isoformat(),
+            "motivo": motivo,
+        },
+    )
+    db.commit()
+    return {"mensaje": f"Cuota {cuota.numero_cuota}: vencimiento {anterior:%d/%m/%Y} → {nueva:%d/%m/%Y}"}
+
+
+@router.post("/{id_contrato}/pagos/{id_pago}/fecha-pago")
+def corregir_fecha_pago(
+    id_contrato: int,
+    id_pago: int,
+    payload: CorreccionFechaIn,
+    usuario: m.Usuario = Depends(require_modulo("contratos")),
+    db: Session = Depends(get_db),
+):
+    """Corrige la fecha de un pago YA VALIDADO sin volver a pasar por Caja/Facturación. Auditado."""
+    motivo = (payload.motivo or "").strip()
+    nueva = payload.nueva_fecha
+    contrato = _contrato_para_correccion(db, usuario, id_contrato, motivo, nueva)
+
+    pago = (
+        db.query(m.Pago)
+        .filter(m.Pago.id == id_pago, m.Pago.id_contrato == id_contrato)
+        .with_for_update()
+        .first()
+    )
+    if not pago:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Pago no encontrado")
+    if pago.estado != "validado":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Solo se corrige aquí un pago ya validado. Los demás se editan con «Editar / Corregir»",
+        )
+    if nueva > date.today():
+        raise HTTPException(status_code=422, detail="La fecha de pago no puede ser futura")
+    anterior = pago.fecha_pago
+    if nueva == anterior:
+        raise HTTPException(status_code=422, detail="La fecha nueva es igual a la actual")
+
+    # Las cuotas que ESTE pago dejó pagadas guardan la misma fecha: se corrigen juntas
+    consulta = db.query(m.CronogramaPago).filter(
+        m.CronogramaPago.id_contrato == id_contrato,
+        m.CronogramaPago.estado == m.EstadoCuotaEnum.pagada,
+        m.CronogramaPago.fecha_pago_real == anterior,
+    )
+    if pago.id_cuota:
+        consulta = consulta.filter(m.CronogramaPago.id == pago.id_cuota)
+    elif pago.cuota_desde and pago.cuota_hasta:
+        consulta = consulta.filter(m.CronogramaPago.numero_cuota.between(pago.cuota_desde, pago.cuota_hasta))
+    else:
+        consulta = None
+    cuotas_tocadas: list[int] = []
+    if consulta is not None:
+        for q in consulta.all():
+            q.fecha_pago_real = nueva
+            cuotas_tocadas.append(q.numero_cuota)
+
+    pago.fecha_pago = nueva
+
+    advertencia = None
+    if contrato.fecha_contrato and nueva < contrato.fecha_contrato:
+        advertencia = (
+            f"Ojo: la fecha del pago es anterior a la fecha del contrato ({contrato.fecha_contrato:%d/%m/%Y}). "
+            "Revisa si también hay que corregir la fecha del contrato."
+        )
+
+    aud.registrar(
+        db, usuario, "pago", pago.id, "corregir_fecha_pago",
+        {
+            "id_contrato": contrato.id,
+            "numero_contrato": contrato.numero_contrato,
+            "monto": str(pago.monto),
+            "fecha_anterior": anterior.isoformat(),
+            "fecha_nueva": nueva.isoformat(),
+            "cuotas_actualizadas": cuotas_tocadas,
+            "motivo": motivo,
+        },
+    )
+    db.commit()
+    mensaje = f"Pago corregido: {anterior:%d/%m/%Y} → {nueva:%d/%m/%Y}"
+    return {"mensaje": mensaje + (f". {advertencia}" if advertencia else ""), "advertencia": advertencia}
+
+class AjusteCuotaIn(BaseModel):
+    id_cuota: int
+    nuevo_monto: Decimal
+    motivo: str
+
+
+@router.post("/{id_contrato}/ajustar-cuota")
+def ajustar_cuota(
+    id_contrato: int,
+    payload: AjusteCuotaIn,
+    usuario: m.Usuario = Depends(require_modulo("contratos")),
+    db: Session = Depends(get_db),
+):
+    """Descuento (p. ej. por pronto pago) sobre UNA cuota pendiente. Solo baja el monto.
+    Deja auditoría y una nota en la cuota. No cambia el precio total firmado."""
+    if usuario.rol.clave not in ("admin", "gerencia"):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Solo administración o gerencia puede aplicar descuentos")
+
+    contrato = (
+        db.query(m.Contrato)
+        .filter(m.Contrato.id == id_contrato, m.Contrato.id_empresa == usuario.id_empresa)
+        .with_for_update()
+        .first()
+    )
+    if not contrato:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Contrato no encontrado")
+    _validar_acceso_proyecto(db, usuario, contrato.id_proyecto)
+
+    if contrato.estado in (m.EstadoContratoEnum.cancelado, m.EstadoContratoEnum.anulado):
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="El contrato ya está cerrado")
+    if contrato.tiene_interes:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Este contrato tiene interés: usa «Amortizar capital» o «Cancelar crédito»",
+        )
+
+    motivo = (payload.motivo or "").strip()
+    if len(motivo) < 10:
+        raise HTTPException(status_code=422, detail="Escribe el motivo del descuento (mínimo 10 caracteres)")
+
+    cuota = (
+        db.query(m.CronogramaPago)
+        .filter(m.CronogramaPago.id == payload.id_cuota, m.CronogramaPago.id_contrato == id_contrato)
+        .with_for_update()
+        .first()
+    )
+    if not cuota:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Cuota no encontrada")
+    if not cuota.requiere_pago or cuota.estado == m.EstadoCuotaEnum.pagada:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Solo se puede ajustar una cuota pendiente")
+
+    en_proceso = (
+        db.query(m.Pago.id)
+        .filter(m.Pago.id_contrato == id_contrato, m.Pago.estado.in_(["pendiente_caja", "pendiente_facturacion"]))
+        .first()
+    )
+    if en_proceso:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Hay un pago esperando a Caja/Facturación. Espera que se valide antes de ajustar",
+        )
+
+    nuevo = payload.nuevo_monto.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    actual = Decimal(cuota.monto_cuota)
+    pagado = Decimal(cuota.monto_pagado or 0)
+    if nuevo <= 0:
+        raise HTTPException(status_code=422, detail="El nuevo monto debe ser mayor a cero")
+    if nuevo >= actual:
+        raise HTTPException(status_code=422, detail="El nuevo monto debe ser menor al actual (solo se permiten descuentos)")
+    if nuevo <= pagado:
+        raise HTTPException(status_code=422, detail=f"El nuevo monto debe ser mayor a lo ya abonado (S/ {pagado})")
+
+    descuento = actual - nuevo
+
+    cuota.monto_cuota = nuevo
+    cuota.amortizacion = nuevo
+    if cuota.capital is not None:
+        cuota.capital = Decimal(cuota.capital) - descuento
+    nota = f"Descuento S/ {descuento}: cuota {actual} → {nuevo}. {motivo}"
+    cuota.observacion = nota[:300]
+
+    posteriores = (
+        db.query(m.CronogramaPago)
+        .filter(m.CronogramaPago.id_contrato == id_contrato, m.CronogramaPago.numero_cuota > cuota.numero_cuota)
+        .all()
+    )
+    for q in posteriores:
+        if q.capital is not None:
+            q.capital = Decimal(q.capital) - descuento
+
+    saldo_antes = Decimal(contrato.saldo_financiado or 0)
+    contrato.saldo_financiado = max(Decimal("0"), saldo_antes - descuento)
+
+    aud.registrar(
+        db,
+        usuario,
+        "contrato",
+        contrato.id,
+        "ajustar_cuota",
+        {
+            "numero_contrato": contrato.numero_contrato,
+            "numero_cuota": cuota.numero_cuota,
+            "monto_anterior": str(actual),
+            "monto_nuevo": str(nuevo),
+            "descuento": str(descuento),
+            "saldo_financiado_anterior": str(saldo_antes),
+            "saldo_financiado_nuevo": str(contrato.saldo_financiado),
+            "motivo": motivo,
+        },
+    )
+    db.commit()
+    return {
+        "mensaje": f"Cuota {cuota.numero_cuota} ajustada: S/ {actual} → S/ {nuevo} (descuento S/ {descuento})",
+        "descuento": str(descuento),
+    }
 
 @router.post("/{id_contrato}/pagos", response_model=s.PagoOut, status_code=status.HTTP_201_CREATED)
 async def registrar_pago(

@@ -3206,3 +3206,32 @@ textarea {
 .btn-editar-fecha:hover, .btn-editar-fecha:focus-visible { opacity: 1; background: #e6f4f1; color: #0f766e; }
 tr:hover .btn-editar-fecha, .h-fp:hover .btn-editar-fecha { opacity: 1; }
 @media (hover: none) { .btn-editar-fecha { opacity: 1; } }
+
+
+
+.kpi-anulado .kpi-label::before {
+  content: '';
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 8px;
+  border-radius: 50%;
+  vertical-align: 1px;
+  background: #dc2626;
+}
+.kpi-anulado.activo { border-color: #dc2626; box-shadow: 0 0 0 3px rgba(220, 38, 38, .15); }
+.kpi-anulado.activo .kpi-valor { color: #b91c1c; }
+
+.aviso-anulados {
+  margin: 0 0 14px;
+  padding: 10px 14px;
+  border: 1px solid #fecaca;
+  border-radius: 12px;
+  background: #fef2f2;
+  color: #991b1b;
+  font-size: 13px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}

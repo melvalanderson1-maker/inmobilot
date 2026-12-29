@@ -4,7 +4,6 @@ from decimal import Decimal, ROUND_HALF_UP
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel
 from typing import Optional
-from pydantic import BaseModel
 from sqlalchemy import String, case, cast, exists, func, literal, null, or_
 from sqlalchemy.orm import Session, aliased, joinedload, selectinload
 
@@ -234,6 +233,7 @@ def listar_contratos_paginado(
     q: Optional[str] = None,
     fase: str = "todas",
     forma: str = "todas",
+    estado: str = "vivos",
     id_ejecutivo: Optional[int] = None,
     pagina: int = 1,
     por_pagina: int = 20,
@@ -254,10 +254,24 @@ def listar_contratos_paginado(
             fase_sql.label("fase"),
         )
         .outerjoin(V, V.id_contrato == m.Contrato.id)
-        .filter(m.Contrato.id_empresa == usuario.id_empresa, m.Contrato.id_proyecto == id_proyecto)
+        .filter(
+            m.Contrato.id_empresa == usuario.id_empresa,
+            m.Contrato.id_proyecto == id_proyecto,
+            m.Contrato.estado != m.EstadoContratoEnum.anulado,
+        )
         .subquery()
     )
     todas = db.query(func.count()).select_from(sub).scalar() or 0
+    anulados = (
+        db.query(func.count(m.Contrato.id))
+        .filter(
+            m.Contrato.id_empresa == usuario.id_empresa,
+            m.Contrato.id_proyecto == id_proyecto,
+            m.Contrato.estado == m.EstadoContratoEnum.anulado,
+        )
+        .scalar()
+        or 0
+    )
     por_forma = {getattr(f, "value", f): n for f, n in db.query(sub.c.forma, func.count()).group_by(sub.c.forma).all()}
     por_fase = {f: n for f, n in db.query(sub.c.fase, func.count()).group_by(sub.c.fase).all() if f}
     ejecutivos = [
@@ -284,6 +298,10 @@ def listar_contratos_paginado(
         .outerjoin(SepEj, SepEj.id == Sep.id_ejecutivo)
         .filter(m.Contrato.id_empresa == usuario.id_empresa, m.Contrato.id_proyecto == id_proyecto)
     )
+    if estado == "anulados":
+        base = base.filter(m.Contrato.estado == m.EstadoContratoEnum.anulado)
+    else:
+        base = base.filter(m.Contrato.estado != m.EstadoContratoEnum.anulado)
     if fase == "sin_venta":
         base = base.filter(V.id.is_(None))
     elif fase != "todas":
@@ -367,6 +385,7 @@ def listar_contratos_paginado(
         "por_pagina": por_pagina,
         "facetas": {
             "todas": todas,
+            "anulados": anulados,
             "minuta": por_forma.get("contado", 0),
             "preparatorio": por_forma.get("credito", 0),
             "fases": por_fase,

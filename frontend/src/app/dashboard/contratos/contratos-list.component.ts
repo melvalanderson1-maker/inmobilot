@@ -33,6 +33,7 @@ import {
 
 interface FacetasContratos {
   todas: number;
+  anulados: number;
   minuta: number;
   preparatorio: number;
   fases: Record<string, number>;
@@ -100,7 +101,7 @@ export class ContratosListComponent implements OnInit, OnDestroy {
   pagina = signal(1);
   porPagina = signal(20);
   refrescando = signal(false);
-  facetas = signal<FacetasContratos>({ todas: 0, minuta: 0, preparatorio: 0, fases: {}, ejecutivos: [] });
+  facetas = signal<FacetasContratos>({ todas: 0, anulados: 0, minuta: 0, preparatorio: 0, fases: {}, ejecutivos: [] });
   totalProyecto = computed(() => this.facetas().todas);
   lotesLibres = signal<Lote[]>([]);
   cargando = signal(false);
@@ -116,6 +117,7 @@ export class ContratosListComponent implements OnInit, OnDestroy {
     this.busqueda();
     this.faseFiltro();
     this.formaFiltro();
+    this.soloAnulados();
     this.ejecutivoFiltro();
     untracked(() => {
       if (this.efectoInicial) {
@@ -145,6 +147,24 @@ export class ContratosListComponent implements OnInit, OnDestroy {
   // ---- Filtro por tipo de documento base (contado = Minuta, crédito = Contrato preparatorio) ----
   formaFiltro = signal<'todas' | 'contado' | 'credito'>('todas');
 
+  // ---- Ver los contratos anulados (por defecto se muestran solo los vigentes y cancelados) ----
+  soloAnulados = signal(false);
+
+  verTodos(): void {
+    this.soloAnulados.set(false);
+    this.formaFiltro.set('todas');
+  }
+
+  verForma(f: 'contado' | 'credito'): void {
+    this.soloAnulados.set(false);
+    this.formaFiltro.set(f);
+  }
+
+  verAnulados(): void {
+    this.soloAnulados.set(!this.soloAnulados());
+    this.formaFiltro.set('todas');
+  }
+
   // ---- Filtro por ejecutivo (quién registró el contrato) ----
   ejecutivoFiltro = signal<number | 'todos'>('todos');
 
@@ -168,6 +188,7 @@ export class ContratosListComponent implements OnInit, OnDestroy {
       !!this.busqueda().trim() ||
       this.faseFiltro() !== 'todas' ||
       this.formaFiltro() !== 'todas' ||
+      this.soloAnulados() ||
       this.ejecutivoFiltro() !== 'todos'
     );
   }
@@ -180,13 +201,14 @@ export class ContratosListComponent implements OnInit, OnDestroy {
     this.busqueda.set('');
     this.faseFiltro.set('todas');
     this.formaFiltro.set('todas');
+    this.soloAnulados.set(false);
     this.ejecutivoFiltro.set('todos');
   }
-
   /** El servidor ya filtró: aquí solo está la página actual */
   contratosFiltrados = computed(() => this.contratos());
 
   kpis = computed(() => ({
+    anulados: this.facetas().anulados,
     total: this.facetas().todas,
     minuta: this.facetas().minuta,
     preparatorio: this.facetas().preparatorio,
@@ -392,6 +414,7 @@ export class ContratosListComponent implements OnInit, OnDestroy {
       por_pagina: this.porPagina(),
       fase: this.faseFiltro(),
       forma: this.formaFiltro(),
+      estado: this.soloAnulados() ? 'anulados' : 'vivos',
     };
     const q = this.busqueda().trim();
     if (q) params['q'] = q;

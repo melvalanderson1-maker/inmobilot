@@ -76,20 +76,34 @@
   </section>
 
   <!-- ============ KPIs ============ -->
-  @if (!cargando() && totalProyecto() > 0) {
+  @if (!cargando() && (totalProyecto() > 0 || kpis().anulados > 0)) {
     <div class="kpis">
-      <button type="button" class="kpi" [class.activo]="formaFiltro() === 'todas'" (click)="formaFiltro.set('todas')">
+      <button type="button" class="kpi" [class.activo]="formaFiltro() === 'todas' && !soloAnulados()" (click)="verTodos()"
+              title="Contratos vigentes y cancelados (sin anulados)">
         <span class="kpi-label">Todos los contratos</span>
         <span class="kpi-valor">{{ kpis().total }}</span>
       </button>
-      <button type="button" class="kpi kpi-minuta" [class.activo]="formaFiltro() === 'contado'" (click)="formaFiltro.set('contado')">
+      <button type="button" class="kpi kpi-minuta" [class.activo]="formaFiltro() === 'contado' && !soloAnulados()" (click)="verForma('contado')">
         <span class="kpi-label">Con Minuta · al contado</span>
         <span class="kpi-valor">{{ kpis().minuta }}</span>
       </button>
-      <button type="button" class="kpi kpi-prep" [class.activo]="formaFiltro() === 'credito'" (click)="formaFiltro.set('credito')">
+      <button type="button" class="kpi kpi-prep" [class.activo]="formaFiltro() === 'credito' && !soloAnulados()" (click)="verForma('credito')">
         <span class="kpi-label">Con Contrato preparatorio · crédito</span>
         <span class="kpi-valor">{{ kpis().preparatorio }}</span>
       </button>
+      <button type="button" class="kpi kpi-anulado" [class.activo]="soloAnulados()" (click)="verAnulados()"
+              title="Contratos anulados: no cuentan como ventas ni como cobranza">
+        <span class="kpi-label">Anulados</span>
+        <span class="kpi-valor">{{ kpis().anulados }}</span>
+      </button>
+    </div>
+  }
+
+
+    @if (soloAnulados()) {
+    <div class="aviso-anulados" role="status">
+      Estás viendo los <strong>contratos anulados</strong>. No se cuentan como ventas, ni en Cobranza, ni en Reportes.
+      <button type="button" class="btn-link" (click)="verTodos()">Volver a todos los contratos</button>
     </div>
   }
 

@@ -12,6 +12,9 @@ import { ClienteService } from '../../core/services/cliente.service';
 
 import { AuthService } from '../../core/services/auth.service';
 import { ClienteBuscadorComponent } from '../../shared/cliente-buscador/cliente-buscador.component';
+
+
+import { ConyugeSugeridoComponent } from '../../shared/conyuge-sugerido/conyuge-sugerido.component';
 import { Venta, DocumentoUbicacion, DocumentoUbicacionCreate, CronogramaCuota, Pago, Cliente, Contrato ,ResumenDesistimiento} from '../../core/models';
 
 type EstadoPaso = 'hecho' | 'actual' | 'pendiente';
@@ -40,7 +43,7 @@ interface DocTramite {
 @Component({
   selector: 'app-venta-detalle',
   standalone: true,
-  imports: [FormsModule, DecimalPipe, TitleCasePipe, ClienteBuscadorComponent],
+  imports: [FormsModule, DecimalPipe, TitleCasePipe, ClienteBuscadorComponent,ConyugeSugeridoComponent],
   templateUrl: './venta-detalle.component.html',
   styleUrl: './venta-detalle.component.css',
 })
@@ -807,6 +810,18 @@ export class VentaDetalleComponent implements OnInit, OnDestroy {
     this.rolNuevoComprador = 'copropietario';
     this.motivoComprador = '';
     this.mostrarComprador.set(true);
+  }
+
+
+  sugerirConyuge(c: Cliente): void {
+    this.abrirComprador();
+    this.clienteElegido = c;
+    this.rolNuevoComprador = 'conyuge';
+  }
+
+
+  documentosDe(v: Venta): string[] {
+    return v.clientes.map((c) => c.numero_documento);
   }
 
   confirmarComprador(): void {

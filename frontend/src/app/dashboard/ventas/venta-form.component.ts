@@ -13,6 +13,8 @@ import { ApiService } from '../../core/services/api.service';
 import { AuthService } from '../../core/services/auth.service';
 import { ClienteBuscadorComponent } from '../../shared/cliente-buscador/cliente-buscador.component';
 
+import { ConyugeSugeridoComponent } from '../../shared/conyuge-sugerido/conyuge-sugerido.component';
+
 import { BorradorService } from '../../core/services/borrador.service';
 import { comprimirImagen } from '../../core/utils/comprimir-imagen';
 
@@ -53,7 +55,7 @@ interface Simulado {
 @Component({
   selector: 'app-venta-form',
   standalone: true,
-  imports: [FormsModule, DecimalPipe, ClienteBuscadorComponent],
+  imports: [FormsModule, DecimalPipe, ClienteBuscadorComponent,ConyugeSugeridoComponent],
   templateUrl: './venta-form.component.html',
   styleUrl: './venta-form.component.css',
 })
@@ -164,6 +166,16 @@ export class VentaFormComponent implements OnInit, OnDestroy {
   get titularRepresentante(): string {
     const c: any = this.titularAlterno() ?? this.separacion()?.cliente;
     return c?.tipo_persona === 'juridica' ? (c?.representante_legal ?? '') : '';
+  }
+
+  get documentosCompradores(): string[] {
+    const separante = this.separacion()?.cliente;
+    const figuraSeparante = !this.titularAlterno() || this.separanteRol() !== 'ninguno';
+    return [
+      figuraSeparante ? separante?.numero_documento : undefined,
+      this.titularAlterno()?.numero_documento,
+      ...this.extras().map((e) => e.cliente.numero_documento),
+    ].filter(Boolean) as string[];
   }
   conyugeDisponible = computed(() => {
     const cy = this.conyugeTitular();

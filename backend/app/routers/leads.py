@@ -107,3 +107,5 @@ def crear_seguimiento(
     db.commit()
     db.refresh(seguimiento)
     return seguimiento
+
+

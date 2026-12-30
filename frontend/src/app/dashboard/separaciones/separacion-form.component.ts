@@ -10,6 +10,8 @@ import { SeparacionService } from '../../core/services/separacion.service';
 import { ToastService } from '../../core/services/toast.service';
 import { Cliente, FormaPago, Lote, Manzana, Proforma } from '../../core/models';
 import { ClienteBuscadorComponent } from '../../shared/cliente-buscador/cliente-buscador.component';
+
+import { ConyugeSugeridoComponent } from '../../shared/conyuge-sugerido/conyuge-sugerido.component';
 import { BorradorService } from '../../core/services/borrador.service';
 
 
@@ -33,7 +35,7 @@ type FormSeparacion = {
 @Component({
   selector: 'app-separacion-form',
   standalone: true,
-  imports: [CommonModule, FormsModule, ClienteBuscadorComponent],
+  imports: [CommonModule, FormsModule, ClienteBuscadorComponent,ConyugeSugeridoComponent],
   templateUrl: './separacion-form.component.html',
   styleUrl: './separacion-form.component.css',
 })

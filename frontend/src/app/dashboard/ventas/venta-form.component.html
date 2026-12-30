@@ -328,6 +328,13 @@
               }
             </ul>
 
+            @if (puedeAgregarMas()) {
+              @for (id of idsExcluidos(); track id) {
+                <app-conyuge-sugerido [idCliente]="id" [excluidos]="documentosCompradores"
+                  (agregar)="agregarComprador($event, 'conyuge'); guardarBorrador(true)" />
+              }
+            }
+
             @if (extras().length === 0 && !agregando()) {
               <p class="vf-muted">Agrega al cónyuge o copropietarios si la venta tiene más de un titular.</p>
             }
@@ -346,11 +353,6 @@
 
             @if (agregando()) {
               <div class="vf-add-box">
-                @if (conyugeDisponible()) {
-                  <button type="button" class="vf-btn vf-btn-soft vf-btn-block" (click)="usarConyuge()" [disabled]="creandoConyuge()">
-                    {{ creandoConyuge() ? 'Cargando...' : 'Usar al cónyuge: ' + conyugeTitular()!.nombres + ' ' + conyugeTitular()!.apellidos }}
-                  </button>
-                }
                 <app-cliente-buscador
                   [excluirIds]="idsExcluidos()"
                   (seleccionado)="agregarComprador($event)"

@@ -651,6 +651,13 @@
             }
           </ul>
 
+          @if (puedeAgregarComprador()) {
+            @for (c of v.clientes; track c.id_cliente) {
+              <app-conyuge-sugerido [idCliente]="c.id_cliente" [excluidos]="documentosDe(v)"
+                (agregar)="sugerirConyuge($event)" />
+            }
+          }
+
           <header class="vd-panel-head vd-panel-head--sub">
             <h2>Lote</h2>
             @if (v.lote?.sunarp_url) {

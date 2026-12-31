@@ -962,7 +962,7 @@ class ReasignarClienteIn(BaseModel):
 def reasignar_cliente(
     id_cliente: int,
     payload: ReasignarClienteIn,
-    usuario: m.Usuario = Depends(require_permiso("editar_cliente")),
+    usuario: m.Usuario = Depends(require_permiso("reasignar_cliente")),
     db: Session = Depends(get_db),
 ):
     """Pasa el cliente a otro ejecutivo. Requiere el permiso reasignar_cliente. Queda en auditoría."""

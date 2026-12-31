@@ -51,7 +51,9 @@ export class ConyugeSugeridoComponent implements OnChanges, OnDestroy {
     this.sub = this.clienteService.obtener(this.idCliente).subscribe({
       next: (c) => {
         this.titular.set(c.tipo_persona === 'juridica' ? c.razon_social || c.nombres : `${c.nombres} ${c.apellidos}`);
-        this.conyuge.set(c.conyuge ?? null);
+        // Convertir al cónyuge en cliente exige ser dueño del cliente (el backend responde 403 si no).
+        // En modo "solo aviso" no se llama al backend, así que siempre se muestra.
+        this.conyuge.set(this.soloAviso || c.es_editable !== false ? (c.conyuge ?? null) : null);
       },
       error: () => this.conyuge.set(null),
     });

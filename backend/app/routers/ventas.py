@@ -1006,11 +1006,20 @@ async def agregar_comprador(
         ).first()
         if not existe:
             db.add(m.ContratoCliente(id_contrato=venta.id_contrato, id_cliente=cliente.id, rol=payload.rol))
+    # El documento generado (sin firmar) no incluye al nuevo comprador: hay que regenerarlo
+    doc_reiniciado = False
+    if venta.documento_generado_url and not venta.documento_firmado_url:
+        venta.documento_generado_url = None
+        if venta.estado == m.EstadoVentaEnum.documento_generado:
+            venta.estado = m.EstadoVentaEnum.iniciada
+        doc_reiniciado = True
+
     aud.registrar(
         db, usuario, "venta", venta.id, "agregar_comprador",
         {
             "id_cliente": cliente.id, "rol": payload.rol.value,
-            "documento_ya_generado": bool(venta.documento_generado_url),
+            "documento_ya_generado": doc_reiniciado,
+            "documento_reiniciado": doc_reiniciado,
             "despues_de_firma": despues_de_firma, "motivo": motivo or None,
         },
     )
@@ -1041,9 +1050,17 @@ async def quitar_comprador(
         db.query(m.ContratoCliente).filter(
             m.ContratoCliente.id_contrato == venta.id_contrato, m.ContratoCliente.id_cliente == id_cliente
         ).delete(synchronize_session=False)
+    # El documento generado (sin firmar) aún nombra al comprador quitado: hay que regenerarlo
+    doc_reiniciado = False
+    if venta.documento_generado_url and not venta.documento_firmado_url:
+        venta.documento_generado_url = None
+        if venta.estado == m.EstadoVentaEnum.documento_generado:
+            venta.estado = m.EstadoVentaEnum.iniciada
+        doc_reiniciado = True
+
     aud.registrar(
         db, usuario, "venta", venta.id, "quitar_comprador",
-        {"id_cliente": id_cliente, "rol": vc.rol.value, "documento_ya_generado": bool(venta.documento_generado_url)},
+        {"id_cliente": id_cliente, "rol": vc.rol.value, "documento_reiniciado": doc_reiniciado},
     )
     db.commit()
 

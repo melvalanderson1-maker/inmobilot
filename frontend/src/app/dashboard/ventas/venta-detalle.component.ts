@@ -260,6 +260,20 @@ export class VentaDetalleComponent implements OnInit, OnDestroy {
       const [y2, m2, d2] = ultima.split('-').map(Number);
       if (y1 && y2) return Math.max((y2 - y1) * 12 + (m2 - m1) + (d2 > d1 ? 1 : 0), 1);
     }
+
+    // Plazo REAL: meses entre el pago de la inicial y la última cuota del cronograma vigente.
+    // (El valor guardado al crear la venta puede haber quedado desactualizado si luego se
+    // corrigieron fechas o se regeneró el cronograma.)
+    const fechasCuotas = this.cronogramaPagos()
+      .map((c) => String(c.fecha_pago_programada ?? '').slice(0, 10))
+      .filter((f) => f.length === 10)
+      .sort();
+    const [y1, m1] = String(dc.fecha_deposito ?? '').slice(0, 10).split('-').map(Number);
+    if (fechasCuotas.length && y1 && m1) {
+      const [y2, m2] = fechasCuotas[fechasCuotas.length - 1].split('-').map(Number);
+      if (y2 && m2) return Math.max((y2 - y1) * 12 + (m2 - m1), 1);
+    }
+
     if (dc.plazo_meses != null) return Number(dc.plazo_meses);
     if (dc.plazo_anios != null) return Number(dc.plazo_anios) * 12;
     return null;

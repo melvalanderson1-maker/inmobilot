@@ -1081,6 +1081,16 @@ def corregir_fecha_pago(
 
     pago.fecha_pago = nueva
 
+    # Si es la inicial, la venta y el contrato guardan copias de esa fecha: se mantienen iguales
+    if pago.tipo == "inicial":
+        venta_ini = db.query(m.Venta).filter(m.Venta.id_contrato == id_contrato).first()
+        if venta_ini and venta_ini.datos_credito:
+            nuevo_dc = dict(venta_ini.datos_credito)
+            nuevo_dc["fecha_deposito"] = nueva.isoformat()
+            venta_ini.datos_credito = nuevo_dc
+        if contrato.fecha_inicio_interes is None:
+            contrato.fecha_abono = nueva
+
     advertencia = None
     if contrato.fecha_contrato and nueva < contrato.fecha_contrato:
         advertencia = (

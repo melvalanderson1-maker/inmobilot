@@ -268,7 +268,13 @@ export class VentaDetalleComponent implements OnInit, OnDestroy {
       .map((c) => String(c.fecha_pago_programada ?? '').slice(0, 10))
       .filter((f) => f.length === 10)
       .sort();
-    const [y1, m1] = String(dc.fecha_deposito ?? '').slice(0, 10).split('-').map(Number);
+    // La fecha de referencia es la del pago real de la inicial (validado); si aún no hay, la guardada en la venta
+    const fechaInicial =
+      this.pagos()
+        .filter((p) => p.tipo === 'inicial' && p.estado === 'validado')
+        .map((p) => String(p.fecha_pago).slice(0, 10))
+        .sort()[0] ?? String(dc.fecha_deposito ?? '').slice(0, 10);
+    const [y1, m1] = fechaInicial.split('-').map(Number);
     if (fechasCuotas.length && y1 && m1) {
       const [y2, m2] = fechasCuotas[fechasCuotas.length - 1].split('-').map(Number);
       if (y2 && m2) return Math.max((y2 - y1) * 12 + (m2 - m1), 1);
